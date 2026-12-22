@@ -91,7 +91,7 @@ const siteNamesServer = DEPLOYED ? await fetch(`${base}config.js?e2e=${Date.now(
 if (DEPLOYED) console.log(siteNamesServer ? `${base} names ${DEPLOYED} in its own config.js: the pages run as a visitor gets them` : `${base} does not name ${DEPLOYED} yet: config.js is answered by this test, in its own browsers only`);
 /** A browser of its own, pointed at the server by the file a deployment changes: config.js. */
 async function device(viewport) {
-  const ctx = await browser.newContext({ viewport, locale: 'en-GB', deviceScaleFactor: Number(process.env.SHOT_SCALE ?? 1) });
+  const ctx = await browser.newContext({ viewport, locale: 'en-GB', timezoneId: 'Asia/Kuala_Lumpur', deviceScaleFactor: Number(process.env.SHOT_SCALE ?? 1) }); // the clock of a visitor in Malaysia
   if (!siteNamesServer) await ctx.route('**/config.js', (route) => route.fulfill({ contentType: 'text/javascript', body: `export const API_BASE = '${api}';` }));
   return ctx;
 }

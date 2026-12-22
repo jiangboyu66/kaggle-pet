@@ -60,7 +60,7 @@ async function payAs(page, button, { wait = 2100 } = {}) {
 }
 
 try {
-  const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 }, deviceScaleFactor: Number(process.env.SHOT_SCALE ?? 1), locale: 'en-GB' }); // SHOT_SCALE=2 for pictures people will look at
+  const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 }, deviceScaleFactor: Number(process.env.SHOT_SCALE ?? 1), locale: 'en-GB', timezoneId: 'Asia/Kuala_Lumpur' }); // SHOT_SCALE=2 for pictures people will look at
   const page = watch(await ctx.newPage());
 
   // 1. A first visit needs no file and no reading: the made-up campaign is already there. The other pages say what to do.
