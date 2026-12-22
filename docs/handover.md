@@ -1,20 +1,22 @@
 # Deployment and handover
 
-Written for someone who does not write code. Part A gets the demo online. Part B is what must happen before real donors and real money. Part C lists questions for local professionals; we give no legal advice.
+Written for someone who does not write code. Part A gets the demo online. Part B adds the server. Part C is what must happen before real donors and real money. Part D is what to watch. Part E lists questions for local professionals; we give no legal advice.
+
+Everything here is a demo: simulated payments, made-up donors, no money moves. It has not been used by a rescue group.
 
 ## A. Put the demo online (15 minutes)
 
 You need a free GitHub account.
 
-1. Open https://github.com/jiangboyu66/kaggle-pet and click **Fork**. You now have your own copy.
+1. Open https://github.com/jiangboyu66/kaggle-pet and click **Fork**. On the page that follows, make sure the box **Copy the main branch only** is not ticked, so that the branch called `gh-pages` comes along. You now have your own copy.
 2. In your copy, open **Settings → Pages**.
 3. Under **Build and deployment**, set **Source** to "Deploy from a branch", choose the branch **gh-pages** and the folder **/ (root)**, and click **Save**.
 4. Wait about a minute. The page shows the address of your site, in the form `https://YOUR-NAME.github.io/kaggle-pet/`.
-5. Open that address. Click **Load demo donor file**. If you see a ranked list, it works.
+5. Open that address. A list of made-up donors appears, with the people to ask this month at the top. If you see it, it works.
 
-Nothing else is needed. There is no server, no database and no bill. The site does not sleep or expire.
+Nothing else is needed for this mode. There is no server, no database and no bill, and the site does not sleep or expire. The footer of every page says "Browser-only mode": everything is kept in the visitor's own browser, so a gift made on one phone is seen only on that phone.
 
-**To use your own gift log:** export three columns from your records: who gave, when (YYYY-MM-DD is safest; day-first dates such as 31/12/2025 are also read) and how much. Save as CSV and click **Upload CSV**. Common column names in English and Malay are recognised; if the app cannot tell the columns apart it shows the first rows and asks you to pick. A column that says whether the donor agreed to be contacted is respected: only people marked "yes" are asked, and an empty or unclear cell counts as not agreed. If the file has no such column, the app says it cannot tell who agreed and leaves that check to you. The file is read inside your browser and is not sent anywhere.
+**To try your own gift log:** export three columns from your records: who gave, when (YYYY-MM-DD is safest; day-first dates such as 31/12/2025 are also read) and how much. Save as CSV and click **Upload CSV**. Common column names in English and Malay are recognised; if the app cannot tell the columns apart it shows the first rows and asks you to pick. A column that says whether the donor agreed to be contacted is respected: only people marked "yes" are asked, and an empty or unclear cell counts as not agreed. If the file has no such column, the app says it cannot tell who agreed and leaves that check to you. The file is read inside your browser and is not sent anywhere. **On the public demo, use made-up or anonymised rows, not real donors.**
 
 **To add a vet bill:** open **Bills and ledger**, click **Add a vet bill**, and fill in the animal, the clinic, the invoice number and the amount. Then a different person opens the same page, compares the entry with the invoice, confirms it with the clinic, ticks the three boxes and signs with their name. Only then can an appeal point at the bill.
 
@@ -22,30 +24,57 @@ Nothing else is needed. There is no server, no database and no bill. The site do
 
 **To change the wording or the demo animals:** edit the files in `site/` (for example `site/js/demo.js`), then ask a developer to run `bash scripts/publish-pages.sh`, which copies `site/` to the `gh-pages` branch.
 
-**If something breaks:** click **Reset the demo** at the bottom of any page. It clears the data kept in that browser.
+**If something breaks:** click **Reset the demo** at the bottom of any page. It clears the data kept in that browser (in server mode it also deletes that browser's demo space on the server).
 
-## B. Before real donors and real money
+## B. Add the server (15 minutes, free plan)
 
-The demo is safe to show because it moves no money and stores nothing outside the visitor's browser. A real deployment needs these changes, in this order. Each needs a developer.
+With the server, the links are signed by a key no page can read, a gift is recorded only when the server has checked the payment event, and the fundraiser sees on their computer what a donor did on a phone.
+
+You need a free Cloudflare account and a computer with Node.js 22 or newer. Creating the account and accepting Cloudflare's terms is for you to do. The exact commands are in [`server/README.md`](../server/README.md); in outline:
+
+1. In a terminal, in the folder `server/`, run `npm install`, then `npx wrangler login` (a browser window opens for you to sign in), then `npx wrangler deploy`. The last command creates the server and its database and prints the server's address.
+2. Give the server its secret: a random text of 32 characters or more, which you paste when `npx wrangler secret put SIGNING_SECRET` asks for it. Do not write it down in the repository, in a chat or in an email. If it is lost, set a new one: links made before then stop working, and a payment in progress at that moment is not recorded. The ledgers already stored are untouched.
+3. From the repository's main folder run `npm run check-server -- <the server's address>`. Every line should say `ok`.
+4. Put the server's address in `site/config.js`, publish the site again (`bash scripts/publish-pages.sh`), and check that the footer of every page now says "Server mode".
+
+To go back, empty the address in `site/config.js` and publish again.
+
+**Optional: Billplz's sandbox.** With a Billplz *sandbox* account (separate from a real Billplz account) and three more secrets, a donor's checkout goes through Billplz's test environment. Steps are in `server/README.md`. This adapter has not yet been run against the real sandbox: make one test gift before showing it to anyone.
+
+**What the free plan allows** (Cloudflare's price list, read 22 December 2026): 100,000 requests a day and 100,000 database rows written a day. When a day's allowance is used up nothing is charged: the server stops answering until 08:00 Malaysia time and the site shows "Not connected". The free plan needs no payment card. If you move to a paid plan, set a spending alert first.
+
+## C. Before real donors and real money
+
+Each of these needs a developer, and some need a lawyer or an accountant first (Part E).
 
 1. **Choose who collects.** One registered organisation must be the merchant with the payment provider. The software does not hold funds; that organisation does, including any surplus when gifts exceed a bill. Decide in writing what happens to a surplus if the rescuer has no next bill.
-2. **Open a payment provider account** in that organisation's name and get its test keys.
-3. **Run the ledger on a server.** Move the modules in `site/js/core/` behind a small server (for example a Cloudflare Worker with a database). The ledger needs a store with two operations, `read` and `append`. Keep the signing key on the server only. The demo's key is public and must never be reused. Until this is done a gift made on a donor's phone is recorded only on that phone.
-3a. **Give people accounts.** A bill must be checked by someone other than the rescuer who added it. The demo compares typed names; a real deployment needs sign-in so that rule means something. The same goes for recording payouts and releasing gifts held for review.
-4. **Write the provider adapter.** Implement the two methods described at the top of `site/js/core/payments.js` for the chosen gateway, verify its callback signature, and run the existing ledger tests against it.
-5. **Move off GitHub Pages.** GitHub's terms say Pages is not for sites that handle sensitive transactions. Use a host that allows it.
+2. **Give people accounts.** The demo has no sign-in. Whoever opens the page is the fundraiser, the bill checker and the payer at once, and "a bill is checked by someone else" compares typed names. A real deployment needs staff accounts, with adding a bill, checking a bill, recording a payout and releasing a held gift as separate permissions.
+3. **Open a real payment provider account** in the collecting organisation's name. Point the server's adapter at the provider's production address, make test payments in the provider's test mode first, and run the existing tests against it.
+4. **Turn off browser-only mode** and remove the "demo space" idea: one organisation, one ledger, backed up.
+5. **Move the site off GitHub Pages.** GitHub's terms say Pages is not for sites that handle sensitive transactions or run as an online business.
 6. **Send appeals through a channel donors agreed to.** The demo writes the links and messages but sends nothing. Keep the opt-out list with the gift log: a donor who clicks “Don’t ask me again” must stay off every later list.
 7. **Keep two jobs staffed.** Someone must check each new bill against its invoice and with the clinic. Someone must look at gifts held for review and record payouts to clinics. Neither job is automated, on purpose.
-8. **Measure before trusting the numbers.** The share of donors who answer differs a lot between organisations. As soon as 100 asks have a result, the main page offers to set “Gifts per 100 asks” from your own results; use it. The ranking check on the same page needs 10,000 finished appeals before it gives a verdict, and even then it catches a harmful ranking more easily than it confirms a helpful one. One shelter will not reach that; a platform holding many groups' records can. Until then keep the default order (model and hand rule together) or switch “Rank by” to the hand rule. If you can spare them, send a few asks to people chosen at random from outside the top of the list: that is what lets anyone measure whether a ranking works.
-9. **Set up monitoring**: an uptime check on the site and the server, and a spending alert on any paid messaging account.
+8. **Measure before trusting the numbers.** The share of donors who answer differs a lot between organisations. As soon as 100 asks have a result, the main page offers to set “Gifts per 100 asks” from your own results; use it. If you can, leave one eligible donor in five unasked, chosen at random, for the first campaign: that is the only way to learn whether asking brings in money that would not have come anyway. The notebook (section 8) says how many donors that takes. The ranking check on the main page needs 10,000 finished appeals before it gives a verdict; one shelter will not reach that, and a platform holding many groups' records can. Until then keep the default order (model and hand rule together) or switch “Rank by” to the hand rule.
 
-## C. Questions for local professionals
+## D. What to watch
+
+None of this is switched on today. Each line says what it would take.
+
+| What | Why | How | State |
+|---|---|---|---|
+| The site answers | Judges and donors must be able to open it | Any free uptime checker pointed at the site's address, alerting by email | **To be configured** by the owner |
+| The server answers | In server mode nothing is recorded while it is down | The same checker pointed at `<server address>/api/health`, which also reports the day's usage | **To be configured**, after the server is deployed |
+| The day's free allowance | Past it the server stops until 08:00 Malaysia time | The numbers in `/api/health`, and Cloudflare's dashboard | **To be configured**, after the server is deployed |
+| Spending | No paid service is used, so there is nothing to cap today | If a paid plan or a paid message service is added: a hard monthly limit and an alert, set in that service's own billing page, before the first message | Not needed yet |
+| Gifts held for review, bills waiting for a check | They need a person | The "Bills and ledger" page lists both | Manual |
+
+## E. Questions for local professionals
 
 We are not lawyers or accountants. Please put these to people who are, in Malaysia, before going live.
 
 - **Fundraising permission.** Does the collecting organisation need a licence or permit to solicit donations from the public online, and does it differ by state?
-- **Personal data (PDPA).** Did past donors consent to be contacted again for fundraising? What notice and opt-out must each message carry? May gift histories be processed by a model, and where may the data be stored?
-- **Messaging rules.** What opt-in does WhatsApp or SMS marketing require, and what do the telecom and platform rules say about unsolicited appeals?
+- **Personal data (PDPA).** Did past donors consent to be contacted again for fundraising? What notice and opt-out must each message carry? May gift histories be processed by a model? May the ledger and the appeals be stored on servers outside Malaysia, as a Cloudflare database would be?
+- **Messaging rules.** What opt-in does WhatsApp or SMS marketing require, does a fundraising appeal count as marketing, and what do the telecom and platform rules say about unsolicited appeals?
 - **Tax receipts.** Is the organisation approved to issue tax-deductible receipts, and what must a receipt contain? The demo's receipt is not a tax receipt.
 - **Payments.** What identity checks does the payment provider require for a nonprofit? Are there reporting thresholds for large or repeated donations?
 - **Paying clinics.** Can donations be paid directly to a veterinary clinic on a rescuer's behalf, and what records must the organisation keep?
@@ -53,6 +82,7 @@ We are not lawyers or accountants. Please put these to people who are, in Malays
 - **The optional RM 2 for the platform.** How must it be described to donors, and is it a donation or a fee for tax and receipt purposes?
 - **Refunds and complaints.** What is the organisation's refund policy, and who handles disputes?
 - **Animal images and stories.** Who owns the photos and text used in appeals, and is the rescuer's consent recorded?
+- **Holding back a random group.** Is it acceptable to the organisation, and to its donors, that some donors are deliberately not asked in a first campaign so that the effect of asking can be measured?
 
 ## Who to contact
 
