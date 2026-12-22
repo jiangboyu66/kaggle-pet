@@ -1,0 +1,78 @@
+// Smoke test for a running Second Gift server: walks the path a gift takes and checks what the server answers.
+// It creates one demo space, uses it, and deletes it again. Nothing else on the server is touched.
+//
+//   node scripts/check-server.mjs https://second-gift.<your-subdomain>.workers.dev
+//   node scripts/check-server.mjs http://127.0.0.1:8787 --origin http://127.0.0.1:8080
+import { Ledger, MemoryStore } from '../site/js/core/ledger.js';
+import { DEMO_BILLS } from '../site/js/demo.js';
+
+const base = (process.argv[2] ?? '').replace(/\/+$/, '');
+const originAt = process.argv.indexOf('--origin');
+const origin = originAt > 0 ? process.argv[originAt + 1] : 'https://jiangboyu66.github.io';
+if (!/^https?:\/\//.test(base)) { console.error('Usage: node scripts/check-server.mjs <server address> [--origin <site address>]'); process.exit(2); }
+
+let failed = 0;
+const check = (ok, what, detail = '') => { console.log(`${ok ? '  ok  ' : ' FAIL '} ${what}${ok || !detail ? '' : '  → ' + detail}`); if (!ok) failed += 1; };
+async function call(method, path, { body, key, headers = {} } = {}) {
+  const res = await fetch(base + path, { method, redirect: 'manual', body: body === undefined ? undefined : typeof body === 'string' ? body : JSON.stringify(body),
+    headers: { Origin: origin, ...(body !== undefined ? { 'Content-Type': 'application/json' } : {}), ...(key ? { Authorization: 'Bearer ' + key } : {}), ...headers } });
+  const text = await res.text();
+  let json = null; try { json = JSON.parse(text); } catch { /* not JSON */ }
+  return { status: res.status, json, headers: res.headers };
+}
+const rand = () => Math.random().toString(36).slice(2, 12).padEnd(10, '0');
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+const health = await call('GET', '/api/health');
+check(health.status === 200 && health.json?.ok === true, 'the server answers and its database is reachable', JSON.stringify(health.json));
+check(health.json?.configured === true, 'the signing secret is set');
+check(health.headers.get('access-control-allow-origin') === origin, `browsers on ${origin} may call it`, 'ALLOWED_ORIGINS does not include this site');
+console.log(`        providers: ${(health.json?.providers ?? []).join(', ')} · rows written today: ${health.json?.usedToday?.writes ?? '?'}`);
+if (!health.json?.configured) { console.log('\nThe server is not set up yet. Set SIGNING_SECRET and try again.'); process.exit(1); }
+
+const made = await call('POST', '/api/spaces');
+check(made.status === 201, 'a demo space can be started', JSON.stringify(made.json));
+const { space, adminKey: key } = made.json ?? {};
+try {
+  const appealId = 'ap_' + rand();
+  const signed = await call('POST', `/api/spaces/${space}/appeals`, { key, body: { appeals: [{ appealId, donorId: 'D-check', billId: 'bill-kopi', ladder: [2000, 3000, 5000], fees: 'billplz_basic' }] } });
+  const token = signed.json?.results?.[0]?.token;
+  check(!!token, 'the server signs an appeal link', JSON.stringify(signed.json));
+  const [bodyPart, sig] = String(token).split('.');
+  const edited = Buffer.from(JSON.stringify({ ...JSON.parse(Buffer.from(bodyPart, 'base64url')), billId: 'bill-oyen' })).toString('base64url');
+  check((await call('POST', '/api/donor/open', { body: { token: `${edited}.${sig}` } })).status === 401, 'a link edited by hand is refused');
+  check((await call('POST', '/api/donor/open', { body: { token } })).status === 200, 'the donor’s page can open the link');
+  await sleep(1500);
+  const donationId = 'don_' + rand();
+  const pledged = await call('POST', '/api/donor/pledge', { body: { token, donationId, giftSen: 3000, secondsOnPage: 5 } });
+  const paymentId = pledged.json?.payment?.paymentId;
+  check(pledged.status === 200 && pledged.json?.payment?.amountSen === 3000, 'a pledge opens one checkout for RM 30', JSON.stringify(pledged.json));
+  const twice = await call('POST', '/api/donor/pledge', { body: { token, donationId, giftSen: 3000, secondsOnPage: 5 } });
+  check(twice.json?.payment?.paymentId === paymentId, 'the same pledge sent again gets the same checkout');
+  const forged = JSON.stringify({ id: 'evt_forged', type: 'payment.succeeded', paymentId, intentId: donationId, amountSen: 3000, currency: 'MYR', payee: 'sandbox-collection' });
+  const lie = await call('POST', '/api/webhooks/simulated', { body: forged, headers: { 'X-SG-Timestamp': String(Date.now()), 'X-SG-Signature': 'f'.repeat(64) } });
+  check(lie.status === 401, 'a payment confirmation the page made up is refused', `HTTP ${lie.status}`);
+  const before = (await call('GET', `/api/spaces/${space}/entries`, { key })).json?.entries ?? [];
+  check(before.length === 1 && before[0].type === 'pledged', 'so far the ledger holds the pledge and nothing else', before.map((e) => e.type).join(','));
+  const clicks = await Promise.all(Array.from({ length: 6 }, () => call('POST', '/api/donor/settle', { body: { token, paymentId, outcome: 'succeeded' } })));
+  const said = clicks.map((r) => r.json?.status);
+  check(said.filter((x) => x === 'applied').length === 1 && said.filter((x) => x === 'duplicate').length === 5, 'six “pay” clicks at the same moment record one payment', said.join(','));
+  const again = await call('POST', '/api/donor/redeliver', { body: { token, paymentId } });
+  check(again.json?.status === 'duplicate' && again.json?.before === again.json?.after, 'the bank’s repeat of its confirmation adds nothing', JSON.stringify(again.json));
+  const entries = (await call('GET', `/api/spaces/${space}/entries`, { key })).json?.entries ?? [];
+  check(entries.map((e) => e.type).join(',') === 'pledged,paid,allocated', 'the ledger reads: pledged, paid, assigned', entries.map((e) => e.type).join(','));
+  const copy = new Ledger({ store: new MemoryStore(entries), secret: 'not-needed-to-verify', bills: DEMO_BILLS });
+  const chain = await copy.verify();
+  check(chain.ok, 'every fingerprint in the server’s ledger checks out when recomputed here');
+  check(copy.bills()['bill-kopi']?.countedSen === 2955, 'RM 29.55 counts towards the bill after the provider’s fee of RM 0.45', String(copy.bills()['bill-kopi']?.countedSen));
+  const wrongPayee = await call('POST', `/api/spaces/${space}/commands`, { key, body: { op: 'disburse', args: [donationId, { payee: 'A person', payoutRef: 'X' }] } });
+  check(wrongPayee.status === 409, 'a payout to anyone but the clinic is refused', wrongPayee.json?.error);
+  const paidOut = await call('POST', `/api/spaces/${space}/commands`, { key, body: { op: 'disburse', args: [donationId, { payee: 'Klinik Haiwan Contoh Tiga', payoutRef: 'CHECK-1' }] } });
+  check(paidOut.status === 200, 'the payout to the clinic is recorded', paidOut.json?.error);
+  check((await call('GET', `/api/spaces/${space}/entries`, { key: 'not-the-key' })).status === 403, 'the ledger cannot be read without the space’s key');
+} finally {
+  const gone = await call('POST', `/api/spaces/${space}/delete`, { key });
+  check(gone.json?.deleted === true, 'the test space is deleted again');
+}
+console.log(failed ? `\n${failed} check(s) failed.` : '\nAll checks passed.');
+process.exit(failed ? 1 : 0);

@@ -14,7 +14,7 @@ async function pledgeAndPay(ledger, provider, id, amountSen = 2000) {
   await ledger.pledge({ donationId: id, amountSen, donorId: 'd1', appealId: 'ap1', billId: 'bill1', rail: 'duitnow_qr' });
   const pay = await provider.createPayment({ intentId: id, amountSen, rail: 'duitnow_qr', reference: 'bill1' });
   const cb = await provider.simulate(pay.paymentId, 'succeeded');
-  return { pay, cb, result: await ledger.applyCallback(cb.rawBody, cb.signature) };
+  return { pay, cb, result: await ledger.applyCallback(cb.rawBody, cb.signature, cb.timestamp) };
 }
 
 test('full path: pledged, paid, allocated, disbursed', async () => {
@@ -36,7 +36,7 @@ test('the same callback delivered five times, at once, is applied once', async (
   await ledger.pledge({ donationId: 'don1', amountSen: 2000, donorId: 'd1', appealId: 'ap1', billId: 'bill1', rail: 'duitnow_qr' });
   const pay = await provider.createPayment({ intentId: 'don1', amountSen: 2000, rail: 'duitnow_qr' });
   const cb = await provider.simulate(pay.paymentId);
-  const results = await Promise.all(Array.from({ length: 5 }, () => ledger.applyCallback(cb.rawBody, cb.signature)));
+  const results = await Promise.all(Array.from({ length: 5 }, () => ledger.applyCallback(cb.rawBody, cb.signature, cb.timestamp)));
   assert.equal(results.filter((r) => r.status === 'applied').length, 1);
   assert.equal(results.filter((r) => r.status === 'duplicate').length, 4);
   assert.equal(ledger.entries().filter((e) => e.type === 'paid').length, 1);
@@ -51,8 +51,8 @@ test('double click on pay: one payment, one pledge, and a retried settlement rep
   assert.equal(p1.paymentId, p2.paymentId);
   const c1 = await provider.simulate(p1.paymentId), c2 = await provider.simulate(p1.paymentId);
   assert.equal(c1.rawBody, c2.rawBody);
-  await ledger.applyCallback(c1.rawBody, c1.signature);
-  assert.equal((await ledger.applyCallback(c2.rawBody, c2.signature)).status, 'duplicate');
+  await ledger.applyCallback(c1.rawBody, c1.signature, c1.timestamp);
+  assert.equal((await ledger.applyCallback(c2.rawBody, c2.signature, c2.timestamp)).status, 'duplicate');
 });
 
 test('a callback with a bad signature, an edited body, or a missing field is rejected and writes nothing', async () => {
@@ -60,9 +60,9 @@ test('a callback with a bad signature, an edited body, or a missing field is rej
   await ledger.pledge({ donationId: 'don1', amountSen: 2000, donorId: 'd1', appealId: 'ap1', billId: 'bill1', rail: 'duitnow_qr' });
   const pay = await provider.createPayment({ intentId: 'don1', amountSen: 2000, rail: 'duitnow_qr' });
   const cb = await provider.simulate(pay.paymentId);
-  await assert.rejects(ledger.applyCallback(cb.rawBody, 'deadbeef'), /signature/);
-  await assert.rejects(ledger.applyCallback(cb.rawBody.replace('2000', '9000'), cb.signature), /signature/);
-  await assert.rejects(ledger.applyCallback(cb.rawBody, undefined), /signature/);
+  await assert.rejects(ledger.applyCallback(cb.rawBody, 'deadbeef', cb.timestamp), /signature/);
+  await assert.rejects(ledger.applyCallback(cb.rawBody.replace('2000', '9000'), cb.signature, cb.timestamp), /signature/);
+  await assert.rejects(ledger.applyCallback(cb.rawBody, undefined, cb.timestamp), /signature/);
   await assert.rejects(verifyEvent('{"id":"e"}', await (async () => { const { hmacHex } = await import('../site/js/core/crypto.js'); return hmacHex(SECRET, '{"id":"e"}'); })(), SECRET), /missing/);
   assert.equal(ledger.entries().length, 1);
 });
@@ -71,11 +71,11 @@ test('a signed payment with no pledge, or for the wrong amount, goes to review a
   const { ledger, provider } = setup();
   const orphan = await provider.createPayment({ intentId: 'ghost', amountSen: 5000, rail: 'fpx' });
   const cb = await provider.simulate(orphan.paymentId);
-  assert.equal((await ledger.applyCallback(cb.rawBody, cb.signature)).status, 'review');
+  assert.equal((await ledger.applyCallback(cb.rawBody, cb.signature, cb.timestamp)).status, 'review');
   await ledger.pledge({ donationId: 'don2', amountSen: 2000, donorId: 'd1', appealId: 'ap1', billId: 'bill1', rail: 'fpx' });
   const wrong = await provider.createPayment({ intentId: 'don2', amountSen: 100, rail: 'fpx' });
   const cb2 = await provider.simulate(wrong.paymentId);
-  assert.equal((await ledger.applyCallback(cb2.rawBody, cb2.signature)).status, 'review');
+  assert.equal((await ledger.applyCallback(cb2.rawBody, cb2.signature, cb2.timestamp)).status, 'review');
   assert.equal(ledger.state('don2'), 'pledged');
   assert.equal(ledger.bills().bill1.receivedSen, 0);
 });
@@ -92,7 +92,7 @@ test('state machine refuses impossible moves', async () => {
   await ledger.allocate('don3', 'bill1');
   await ledger.disburse('don3', { payee: 'clinic1', payoutRef: 'TRF-2' });
   const refund = await provider.simulate(pay.paymentId, 'refunded');
-  assert.equal((await ledger.applyCallback(refund.rawBody, refund.signature)).status, 'review'); // money already left
+  assert.equal((await ledger.applyCallback(refund.rawBody, refund.signature, refund.timestamp)).status, 'review'); // money already left
   assert.equal(ledger.state('don3'), 'disbursed');
 });
 
@@ -100,14 +100,14 @@ test('refund before payout, and a failed payment', async () => {
   const { ledger, provider } = setup();
   const { pay } = await pledgeAndPay(ledger, provider, 'don1');
   const refund = await provider.simulate(pay.paymentId, 'refunded');
-  assert.equal((await ledger.applyCallback(refund.rawBody, refund.signature)).status, 'applied');
+  assert.equal((await ledger.applyCallback(refund.rawBody, refund.signature, refund.timestamp)).status, 'applied');
   assert.equal(ledger.state('don1'), 'refunded');
   assert.equal(ledger.bills().bill1.receivedSen, 0);
   assert.equal(ledger.bills().bill1.refundedSen, 2000);
   await ledger.pledge({ donationId: 'don2', amountSen: 3000, donorId: 'd2', appealId: 'ap2', billId: 'bill1', rail: 'fpx' });
   const p = await provider.createPayment({ intentId: 'don2', amountSen: 3000, rail: 'fpx' });
   const failed = await provider.simulate(p.paymentId, 'failed');
-  await ledger.applyCallback(failed.rawBody, failed.signature);
+  await ledger.applyCallback(failed.rawBody, failed.signature, failed.timestamp);
   assert.equal(ledger.state('don2'), 'failed');
   await assert.rejects(provider.simulate((await provider.createPayment({ intentId: 'don9', amountSen: 100, rail: 'fpx' })).paymentId, 'refunded'), /not been paid/);
 });
@@ -175,7 +175,7 @@ test('a refund gives a bill its room back, and a later gift fills it', async () 
   await ledger.allocate('g2', 'bill1');
   assert.deepEqual(ledger.bills({ bill1: 10000 }).bill1.shares, { g1: 9850, g2: 150 });
   const refund = await provider.simulate(pay.paymentId, 'refunded');
-  await ledger.applyCallback(refund.rawBody, refund.signature);
+  await ledger.applyCallback(refund.rawBody, refund.signature, refund.timestamp);
   const b = ledger.bills({ bill1: 10000 }).bill1;
   assert.deepEqual(b.shares, { g2: 9850 });
   assert.equal(b.surplusSen, 0);
@@ -197,14 +197,14 @@ test('review flags: a flagged gift is settled when it is assigned; a stray payme
   assert.equal(Ledger.openFlags(ledger.entries()).length, 0, 'nothing to check while no money has arrived');
   const pay = await provider.createPayment({ intentId: 'fast', amountSen: 2000, rail: 'duitnow_qr' });
   const cb = await provider.simulate(pay.paymentId);
-  await ledger.applyCallback(cb.rawBody, cb.signature);
+  await ledger.applyCallback(cb.rawBody, cb.signature, cb.timestamp);
   assert.equal(Ledger.openFlags(ledger.entries()).length, 1);
   await ledger.allocate('fast', 'bill1');
   assert.equal(Ledger.openFlags(ledger.entries()).length, 0, 'approving the gift settles its flag');
 
   const orphan = await provider.createPayment({ intentId: 'ghost', amountSen: 5000, rail: 'fpx' });
   const cb2 = await provider.simulate(orphan.paymentId);
-  const { entry } = await ledger.applyCallback(cb2.rawBody, cb2.signature);
+  const { entry } = await ledger.applyCallback(cb2.rawBody, cb2.signature, cb2.timestamp);
   assert.deepEqual(Ledger.openFlags(ledger.entries()).map((f) => f.seq), [entry.seq]);
   const answer = await ledger.resolve(entry.seq, 'Refunded by hand at the provider.');
   assert.equal(answer.resolvesSeq, entry.seq);
@@ -250,7 +250,7 @@ test('a tip for the platform is kept apart from the bill, and carries its own sh
   await ledger.pledge({ donationId: 'don1', amountSen: 5200, tipSen: 200, donorId: 'd1', appealId: 'ap1', billId: 'bill1', rail: 'duitnow_qr' });
   const pay = await provider.createPayment({ intentId: 'don1', amountSen: 5200, rail: 'duitnow_qr' });
   const cb = await provider.simulate(pay.paymentId);
-  await ledger.applyCallback(cb.rawBody, cb.signature);                       // fee: 1.5% of 5200 = 78
+  await ledger.applyCallback(cb.rawBody, cb.signature, cb.timestamp);                       // fee: 1.5% of 5200 = 78
   assert.deepEqual(Ledger.split(ledger.entries(), 'don1'), { gift: 4925, tip: 197, fee: 78, charged: 5200 });
   await ledger.allocate('don1', 'bill1');
   const b = ledger.bills().bill1;
@@ -267,9 +267,9 @@ test('a refunded gift takes its tip back with it', async () => {
   await ledger.pledge({ donationId: 'don1', amountSen: 5200, tipSen: 200, donorId: 'd1', appealId: 'ap1', billId: 'bill1', rail: 'duitnow_qr' });
   const pay = await provider.createPayment({ intentId: 'don1', amountSen: 5200, rail: 'duitnow_qr' });
   let cb = await provider.simulate(pay.paymentId);
-  await ledger.applyCallback(cb.rawBody, cb.signature);
+  await ledger.applyCallback(cb.rawBody, cb.signature, cb.timestamp);
   cb = await provider.simulate(pay.paymentId, 'refunded');
-  await ledger.applyCallback(cb.rawBody, cb.signature);
+  await ledger.applyCallback(cb.rawBody, cb.signature, cb.timestamp);
   assert.deepEqual(Ledger.platformTips(ledger.entries()), { tipsSen: 0, donations: 0 });
   assert.equal(Ledger.giftsByDonor(ledger.entries()).size, 0);
 });
@@ -289,7 +289,7 @@ test('a checkout that was opened and left is closed after the time limit, and a 
   assert.equal(ledger.state('new'), 'pledged');
   assert.equal(await ledger.expirePledges(30 * 60_000), 0);                   // running it again changes nothing
   const cb = await provider.simulate(pay.paymentId);
-  assert.equal((await ledger.applyCallback(cb.rawBody, cb.signature)).status, 'review');
+  assert.equal((await ledger.applyCallback(cb.rawBody, cb.signature, cb.timestamp)).status, 'review');
   assert.equal(ledger.bills().bill1.netSen, 0);
 });
 
@@ -321,7 +321,7 @@ test('a bill cannot receive a gift until someone other than its rescuer has veri
   await pledge('don1');
   const pay = await provider.createPayment({ intentId: 'don1', amountSen: 2000, rail: 'duitnow_qr' });
   const cb = await provider.simulate(pay.paymentId);
-  await ledger.applyCallback(cb.rawBody, cb.signature);
+  await ledger.applyCallback(cb.rawBody, cb.signature, cb.timestamp);
   await ledger.allocate('don1', 'b1');
   // Money for a bill goes to the clinic named on it and to nobody else.
   await assert.rejects(ledger.disburse('don1', { payee: 'Aina', payoutRef: 'TRF-1' }), /only be paid to Klinik Satu/);
@@ -360,7 +360,7 @@ test('a bill on file caps its own payouts without being told the amount', async 
     await ledger.pledge({ donationId: id, amountSen: 2000, donorId: id, appealId: 'ap-' + id, billId: 'small', rail: 'duitnow_qr' });
     const pay = await provider.createPayment({ intentId: id, amountSen: 2000, rail: 'duitnow_qr' });
     const cb = await provider.simulate(pay.paymentId);
-    await ledger.applyCallback(cb.rawBody, cb.signature);
+    await ledger.applyCallback(cb.rawBody, cb.signature, cb.timestamp);
     await ledger.allocate(id, 'small');
   }
   assert.deepEqual(ledger.bills().small.shares, { g1: 1970, g2: 1030 });
@@ -408,7 +408,7 @@ test('money above a bill is used for the same rescuer’s next bill, by a record
     await ledger.pledge({ donationId: id, amountSen, donorId: id, appealId: 'ap-' + id, billId, rail: 'duitnow_qr' });
     const pay = await provider.createPayment({ intentId: id, amountSen, rail: 'duitnow_qr' });
     const cb = await provider.simulate(pay.paymentId);
-    await ledger.applyCallback(cb.rawBody, cb.signature);
+    await ledger.applyCallback(cb.rawBody, cb.signature, cb.timestamp);
     await ledger.allocate(id, billId);
   };
   await give('g1', 'first', 30000);                                  // RM 300, fee RM 4.50: RM 295.50 for a RM 100 bill
@@ -465,7 +465,7 @@ test('money carried to a bill that already has gifts waiting is capped at what t
     await ledger.pledge({ donationId: id, amountSen, donorId: id, appealId: 'ap-' + id, billId, rail: 'duitnow_qr' });
     const pay = await provider.createPayment({ intentId: id, amountSen, rail: 'duitnow_qr' });
     const cb = await provider.simulate(pay.paymentId);
-    await ledger.applyCallback(cb.rawBody, cb.signature);
+    await ledger.applyCallback(cb.rawBody, cb.signature, cb.timestamp);
     await ledger.allocate(id, billId);
   }
   await ledger.disburse('g1', { payee: 'Klinik Satu', payoutRef: 'P1' });
@@ -513,4 +513,96 @@ test('“not this time” is recorded once per appeal and closes nothing else', 
   assert.equal(Ledger.optedOut(ledger.entries()).size, 0, 'skipping one appeal is not asking never to be contacted');
   await assert.rejects(() => ledger.skip('d1', ''), /Unknown appeal/);
   assert.ok((await ledger.verify()).ok);
+});
+
+// ---------- what a payment must say before it counts ----------
+function payeeSetup({ payee = 'org-collection' } = {}) {
+  let t = 1_700_000_000_000;
+  const clock = { now: () => (t += 1), skip: (ms) => { t += ms; } };
+  const store = new MemoryStore();
+  const ledger = new Ledger({ store, secret: SECRET, now: clock.now, expect: { currency: 'MYR', payee: 'org-collection' }, deliveryToleranceMs: 5 * 60_000 });
+  const provider = new SandboxProvider({ secret: SECRET, now: clock.now, payee });
+  return { store, ledger, provider, clock };
+}
+async function openPledge(ledger, provider, id = 'don1', amountSen = 2000) {
+  await ledger.pledge({ donationId: id, amountSen, donorId: 'd1', appealId: 'ap1', billId: 'bill1', rail: 'duitnow_qr' });
+  return provider.createPayment({ intentId: id, amountSen, rail: 'duitnow_qr', reference: 'bill1' });
+}
+const signedEvent = async (event, at) => {
+  const { hmacHex, canonical } = await import('../site/js/core/crypto.js');
+  const rawBody = canonical(event);
+  return { rawBody, timestamp: at, signature: await hmacHex(SECRET, `${at}.${rawBody}`) };
+};
+
+test('a delivery is bound to the time it was signed: an old one is refused, a moved time breaks the signature, a fresh retry is a duplicate', async () => {
+  const { ledger, provider, clock } = payeeSetup();
+  const pay = await openPledge(ledger, provider);
+  const first = await provider.simulate(pay.paymentId);
+  await assert.rejects(ledger.applyCallback(first.rawBody, first.signature), /signature/, 'a delivery without its signing time is not accepted');
+  await assert.rejects(ledger.applyCallback(first.rawBody, first.signature, first.timestamp + 60_000), /signature/, 'the time cannot be changed without the key');
+  clock.skip(6 * 60_000);
+  await assert.rejects(ledger.applyCallback(first.rawBody, first.signature, first.timestamp), /too long ago/);
+  assert.equal(ledger.state('don1'), 'pledged', 'nothing was applied');
+  const retry = await provider.simulate(pay.paymentId); // the provider sends the same event again, signed now
+  assert.equal(JSON.parse(retry.rawBody).id, JSON.parse(first.rawBody).id);
+  assert.notEqual(retry.signature, first.signature);
+  assert.equal((await ledger.applyCallback(retry.rawBody, retry.signature, retry.timestamp)).status, 'applied');
+  const again = await provider.simulate(pay.paymentId);
+  assert.equal((await ledger.applyCallback(again.rawBody, again.signature, again.timestamp)).status, 'duplicate');
+  assert.equal(ledger.entries().filter((e) => e.type === 'paid').length, 1);
+});
+
+test('money in another currency or paid to another account is not counted: it goes to a person', async () => {
+  for (const [change, words] of [[{ currency: 'USD' }, /is in USD, not MYR/], [{ currency: undefined }, /unnamed currency/], [{ payee: 'someone-else' }, /not the collecting organisation/]]) {
+    const { ledger, provider, clock } = payeeSetup();
+    const pay = await openPledge(ledger, provider);
+    const good = JSON.parse((await provider.simulate(pay.paymentId)).rawBody);
+    const cb = await signedEvent({ ...good, id: 'evt_changed', ...change }, clock.now());
+    const r = await ledger.applyCallback(cb.rawBody, cb.signature, cb.timestamp);
+    assert.equal(r.status, 'review');
+    assert.match(r.entry.reason, words);
+    assert.equal(ledger.state('don1'), 'pledged');
+    assert.equal(ledger.bills()['bill1'].netSen, 0);
+  }
+  // A provider set up with the wrong account is caught the same way.
+  const { ledger, provider } = payeeSetup({ payee: 'a-personal-account' });
+  const pay = await openPledge(ledger, provider);
+  const cb = await provider.simulate(pay.paymentId);
+  assert.equal((await ledger.applyCallback(cb.rawBody, cb.signature, cb.timestamp)).status, 'review');
+});
+
+test('a refund of part of a payment is not applied: the gift stays as it is and a person is told', async () => {
+  const { ledger, provider, clock } = payeeSetup();
+  const pay = await openPledge(ledger, provider, 'don1', 5000);
+  const paid = await provider.simulate(pay.paymentId);
+  await ledger.applyCallback(paid.rawBody, paid.signature, paid.timestamp);
+  const full = JSON.parse((await provider.simulate(pay.paymentId, 'refunded')).rawBody);
+  const part = await signedEvent({ ...full, id: 'evt_part', amountSen: 2000 }, clock.now());
+  const r = await ledger.applyCallback(part.rawBody, part.signature, part.timestamp);
+  assert.equal(r.status, 'review');
+  assert.match(r.entry.reason, /partial refund is not applied automatically/);
+  assert.equal(ledger.state('don1'), 'paid');
+  assert.equal(Ledger.openFlags(ledger.entries()).length, 1, 'it waits for a person');
+  const whole = await signedEvent(full, clock.now());
+  assert.equal((await ledger.applyCallback(whole.rawBody, whole.signature, whole.timestamp)).status, 'applied');
+  assert.equal(ledger.state('don1'), 'refunded');
+});
+
+test('events out of order never move money: success after failure, refund before payment, a second success', async () => {
+  const { ledger, provider, clock } = payeeSetup();
+  const pay = await openPledge(ledger, provider);
+  const template = { type: 'payment.succeeded', paymentId: pay.paymentId, intentId: 'don1', amountSen: 2000, currency: 'MYR', payee: 'org-collection', rail: 'duitnow_qr', feeSen: 30, sandbox: true };
+  const send = async (event) => { const cb = await signedEvent(event, clock.now()); return ledger.applyCallback(cb.rawBody, cb.signature, cb.timestamp); };
+  assert.equal((await send({ ...template, id: 'e1', type: 'payment.refunded' })).status, 'review', 'a refund before any payment');
+  assert.equal((await send({ ...template, id: 'e2', type: 'payment.failed', feeSen: 0 })).status, 'applied');
+  const late = await send({ ...template, id: 'e3' });
+  assert.equal(late.status, 'review', 'a payment for a pledge that was already closed');
+  assert.match(late.entry.reason, /arrived while the donation was failed/);
+  assert.equal(ledger.bills()['bill1'].netSen, 0);
+  const b = payeeSetup(), pay2 = await openPledge(b.ledger, b.provider);
+  const ok = await b.provider.simulate(pay2.paymentId);
+  await b.ledger.applyCallback(ok.rawBody, ok.signature, ok.timestamp);
+  const second = await signedEvent({ ...JSON.parse(ok.rawBody), id: 'evt_second_success' }, b.clock.now());
+  assert.equal((await b.ledger.applyCallback(second.rawBody, second.signature, second.timestamp)).status, 'review', 'a different event claiming the same payment again');
+  assert.equal(b.ledger.entries().filter((e) => e.type === 'paid').length, 1);
 });

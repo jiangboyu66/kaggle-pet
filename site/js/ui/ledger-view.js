@@ -149,7 +149,7 @@ function renderReview() {
       const why = open.filter((f) => f.donationId === id).map((f) => f.reason).join(' ') || 'Paid but not yet assigned.';
       return h('div', { class: 'note warn' }, h('strong', {}, `${rm(pledged.amountSen)} for ${animal(pledged.billId)}. `), why, ' ',
         h('button', { onclick: guard(() => ledger.allocate(id, pledged.billId)) }, 'Approve and assign'), ' ',
-        h('button', { onclick: guard(async () => { const cb = await provider().simulate(paid.paymentId, 'refunded'); await ledger.applyCallback(cb.rawBody, cb.signature); }) }, 'Refund (simulated)'));
+        h('button', { onclick: guard(async () => { const cb = await provider().simulate(paid.paymentId, 'refunded'); await ledger.applyCallback(cb.rawBody, cb.signature, cb.timestamp); }) }, 'Refund (simulated)'));
     }),
     loose.map((f) => h('div', { class: 'note warn' }, h('strong', {}, `Entry #${f.seq}${f.amountSen ? ', ' + rm(f.amountSen) : ''}. `), f.reason, ' ',
       h('button', { onclick: guard(() => ledger.resolve(f.seq)) }, 'Mark as checked'))));

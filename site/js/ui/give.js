@@ -211,7 +211,7 @@ async function checkout(payment, resumed) {
     try {
       const leftBefore = leftFor(bill);
       const cb = await provider().simulate(payment.paymentId, outcome);
-      const result = await ledger.applyCallback(cb.rawBody, cb.signature);
+      const result = await ledger.applyCallback(cb.rawBody, cb.signature, cb.timestamp);
       if (outcome === 'failed') {
         donationId = undefined;
         if (cancelled) {
@@ -287,7 +287,7 @@ function receipt(payment, cb, result, held, leftBefore) {
       h('p', { class: 'small muted' }, 'Payment providers sometimes deliver the same confirmation twice. This sends it again.'),
       h('button', { onclick: async () => {
         const before = ledger.entries().length;
-        const r = await ledger.applyCallback(cb.rawBody, cb.signature);
+        const r = await ledger.applyCallback(cb.rawBody, cb.signature, cb.timestamp);
         fill(again, h('div', { class: 'note ok', role: 'status' }, `Delivered the same payment callback again: ${r.status}. Ledger entries before ${before}, after ${ledger.entries().length}. Nothing was counted twice.`));
       } }, 'Test: deliver the callback again'), again)),
     held ? null : thankYouCard(bill, closed),

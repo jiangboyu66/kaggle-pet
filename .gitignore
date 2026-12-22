@@ -12,3 +12,7 @@ __pycache__/
 .ipynb_checkpoints/
 out/
 notebook/out/
+
+# Wrangler (Cloudflare) local state and local secrets
+.wrangler/
+.dev.vars

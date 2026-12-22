@@ -1,0 +1,24 @@
+// Cloudflare Workers configuration for the Second Gift server.
+// Deploy with:  npx wrangler deploy   (from this folder). See README.md here for the full steps.
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "second-gift",
+  "main": "src/worker.js",
+  "compatibility_date": "2026-11-01",
+  "compatibility_flags": ["nodejs_compat"],
+  "workers_dev": true,
+  "preview_urls": false,
+  "observability": { "enabled": true },
+  // The database. With no id here, Wrangler creates it on the first deploy and remembers it.
+  "d1_databases": [{ "binding": "DB", "database_name": "second-gift" }],
+  "vars": {
+    // The public site that may call this server from a browser, and where donors are sent back to.
+    "SITE_URL": "https://jiangboyu66.github.io/kaggle-pet",
+    "ALLOWED_ORIGINS": "https://jiangboyu66.github.io"
+  }
+  // Secrets are NOT in this file. Set them in the Cloudflare dashboard or with `npx wrangler secret put <NAME>`:
+  //   SIGNING_SECRET            required: any random text of 32 characters or more
+  //   BILLPLZ_API_KEY           optional: Billplz SANDBOX secret key
+  //   BILLPLZ_COLLECTION_ID     optional: Billplz SANDBOX collection id
+  //   BILLPLZ_X_SIGNATURE_KEY   optional: Billplz SANDBOX X Signature key
+}

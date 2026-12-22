@@ -41,9 +41,15 @@ export class Ledger {
    *   lock: runs a write while nobody else is writing to the same store (another tab, another server process).
    *   bills: bills that were checked before this ledger existed. They count as verified from the start.
    *   strictBills: accept gifts and payouts only for bills that are on file and verified.
+   *   expect: what every payment must say. `currency` and `payee` (one account, or a list of them) are compared with
+   *     the provider's event; money in another currency or paid to another account is not counted and goes to a person.
+   *   deliveryToleranceMs: with this set, a payment callback must carry its signing time and be this fresh.
+   *   sha256: the function that fingerprints an entry. The browser's own is used unless a server passes a faster one;
+   *     both give the same fingerprints.
+   *   maxEntries: the ledger refuses new lines beyond this many. A public demo uses it so one visitor cannot fill the database.
    */
-  constructor({ store, secret, now = Date.now, lock = (fn) => fn(), bills = [], strictBills = false }) {
-    Object.assign(this, { store, secret, now, lock, builtinBills: bills, strictBills });
+  constructor({ store, secret, now = Date.now, lock = (fn) => fn(), bills = [], strictBills = false, expect = {}, deliveryToleranceMs, sha256 = sha256Hex, maxEntries = Infinity }) {
+    Object.assign(this, { store, secret, now, lock, builtinBills: bills, strictBills, expect, deliveryToleranceMs, sha256, maxEntries });
     this.queue = Promise.resolve();
   }
 
@@ -55,9 +61,10 @@ export class Ledger {
       const draft = await build(this.store.read());
       if (!draft) return null;
       const all = this.store.read();
+      if (all.length >= this.maxEntries) throw new Error(`This ledger is full: it holds ${all.length} lines, the most a demo space may have. Start a new demo to carry on.`);
       const prev = all.length ? all[all.length - 1].hash : GENESIS;
       const entry = { seq: all.length + 1, at: this.now(), ...draft, prev };
-      entry.hash = await sha256Hex(prev + canonical(entry));
+      entry.hash = await this.sha256(prev + canonical(entry));
       this.store.append(Object.freeze(entry));
       return entry;
     }));
@@ -111,10 +118,12 @@ export class Ledger {
 
   /**
    * Applies a provider callback. The signature is checked first; a repeated event changes nothing.
+   * An event that does not fit (no such pledge, another amount, another currency, another account, the wrong moment)
+   * is never applied: it becomes a flag for a person. That includes a refund of part of a payment.
    * @returns {Promise<{status:'applied'|'duplicate'|'review', entry?:object}>}
    */
-  async applyCallback(rawBody, signature) {
-    const event = await verifyEvent(rawBody, signature, this.secret);
+  async applyCallback(rawBody, signature, timestamp) {
+    const event = await verifyEvent(rawBody, signature, this.secret, { timestamp, now: this.now(), toleranceMs: this.deliveryToleranceMs });
     let status = 'applied';
     const entry = await this.#write((entries) => {
       if (entries.some((e) => e.eventId === event.id)) { status = 'duplicate'; return null; }
@@ -124,14 +133,16 @@ export class Ledger {
       const type = { 'payment.succeeded': 'paid', 'payment.failed': 'failed', 'payment.refunded': 'refunded' }[event.type];
       const problem = !pledged ? 'No pledge matches this payment.'
         : !type ? `Unknown event type ${event.type}.`
-        : pledged.amountSen !== event.amountSen ? 'Paid amount differs from the pledged amount.'
+        : this.expect.currency && event.currency !== this.expect.currency ? `The payment is in ${event.currency ? String(event.currency).slice(0, 8) : 'an unnamed currency'}, not ${this.expect.currency}.`
+        : this.expect.payee && ![].concat(this.expect.payee).includes(event.payee) ? 'The payment went to an account that is not the collecting organisation’s.'
+        : pledged.amountSen !== event.amountSen ? (type === 'refunded' ? 'The refund is for a different amount than was paid. A partial refund is not applied automatically.' : 'Paid amount differs from the pledged amount.')
         : !NEXT[current].includes(type) ? `Payment event ${event.type} arrived while the donation was ${current}.`
         : null;
       if (problem) {
         status = 'review';
         return { type: 'review', donationId, amountSen: event.amountSen, eventId: event.id, reason: problem };
       }
-      return { type, donationId, amountSen: pledged.amountSen, eventId: event.id, paymentId: event.paymentId, feeSen: event.feeSen ?? 0, rail: event.rail, sandbox: event.sandbox === true };
+      return { type, donationId, amountSen: pledged.amountSen, eventId: event.id, paymentId: event.paymentId, feeSen: event.feeSen ?? 0, rail: event.rail, sandbox: event.sandbox === true, ...(event.feeEstimated === true ? { feeEstimated: true } : {}) };
     });
     return { status, entry };
   }
@@ -279,6 +290,18 @@ export class Ledger {
       if (done) closed += 1;
     }
     return closed;
+  }
+
+  /**
+   * Closes one pledge that will not be paid, for example because the payment provider refused to open a checkout.
+   * Does nothing if the pledge has already moved on.
+   */
+  closePledge(donationId, reason = 'Checkout could not be opened.') {
+    return this.#write((entries) => {
+      if (Ledger.stateOf(entries, donationId) !== 'pledged') return null;
+      const first = entries.find((e) => e.donationId === donationId);
+      return { type: 'failed', donationId, amountSen: first.amountSen, reason: String(reason).slice(0, 200) };
+    });
   }
 
   /** Flags something for a person to look at. Does not change any donation's state. */
@@ -515,7 +538,7 @@ export class Ledger {
     let prev = GENESIS;
     for (const [i, entry] of this.entries().entries()) {
       const { hash, ...rest } = entry;
-      if (entry.seq !== i + 1 || entry.prev !== prev || hash !== (await sha256Hex(prev + canonical(rest)))) return { ok: false, brokenAt: i + 1 };
+      if (entry.seq !== i + 1 || entry.prev !== prev || hash !== (await this.sha256(prev + canonical(rest)))) return { ok: false, brokenAt: i + 1 };
       prev = hash;
     }
     return { ok: true, entries: this.entries().length };
