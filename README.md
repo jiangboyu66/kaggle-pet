@@ -63,6 +63,7 @@ npm run serve      # http://localhost:8080
 npm run e2e        # drives the whole flow in Chrome, 20 steps
 node scripts/abuse-sim.mjs   # bots and simulated donors against the abuse checks
 node scripts/make-media.mjs  # rebuilds the cover from the model file (and screenshots from a test run)
+npm run film -- out         # films the product as it runs: out/walkthrough.mp4 with captions (needs ffmpeg)
 ```
 
 To rebuild the model, run the notebook; it downloads the two public datasets it names and takes about five minutes. It writes `model.json` and four fixture files. Copy `model.json` to `site/model/` and the fixtures to `tests/fixtures/`, then run `npm test`. Two full runs give byte-identical files.
@@ -76,6 +77,7 @@ To rebuild the model, run the notebook; it downloads the two public datasets it 
 | `site/model/model.json` | The model, exactly as exported by the notebook |
 | `notebook/` | The analysis. `.py` is the source (jupytext); `.ipynb` is the executed copy |
 | `tests/` | Unit tests, parity fixtures and the browser test |
+| `scripts/` | Publishing, the abuse simulation, and the scripts that make the cover, the screenshots and the walkthrough film from the running product |
 | `docs/` | Architecture decisions, unit economics, handover notes, write-up, video script and a note on where AI tools were used |
 | `PROJECT.md` | Working log of decisions and open questions (in Chinese) |
 
