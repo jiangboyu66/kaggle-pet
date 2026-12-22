@@ -2,15 +2,32 @@
 
 ## What is ready
 
-`scripts/make-walkthrough.mjs` films the product as it runs and writes `walkthrough.mp4`: 2 minutes 54 seconds, 1920×1080, no sound, with the words below shown as captions under the picture. Run it with `npm run film -- <folder>` (it needs Chrome and ffmpeg).
+`scripts/make-walkthrough.mjs` films the product as it runs and writes `walkthrough.mp4`: 2 minutes 50 seconds, 1920×1080, no sound, with the words below shown as captions under the picture. Run it with `npm run film -- <folder>` (it needs Chrome and ffmpeg). With `BASE=<address of the public demo>` it films the public demo, after checking that the demo serves exactly the files in `site/`.
 
-Everything the product shows in the film is real: a browser opens the pages in `site/`, clicks, types and pays through the sandbox, and each picture is a screenshot of that browser. The film adds only its own frame: the caption band, the pointer, the outline of a phone, the bubble around the message the app wrote, two charts copied from the notebook, the cost table read from `docs/writeup.md`, and the closing card. The pages are served from a local copy of the files behind the live demo, so the appeal link in the film starts with `127.0.0.1`. The closing card says so.
+The film of 22 December 2026 was shot that way, against https://jiangboyu66.github.io/kaggle-pet/, so the address bar and the appeal link in the picture are the public ones. The demo was in browser-only mode: no server was deployed, and the page says so in its footer and next to the reviewers' tests.
 
-The film script checks what it is about to say. It stops with an error if the new donor is not on the list to ask, is not asked for RM 50, was not last seen 14 months ago, or if the app does not choose DuitNow QR for that gift.
+Everything the product shows in the film is real: a browser opens the pages, clicks, types and pays through the simulated checkout, and each picture is a screenshot of that browser. The film adds only its own frame: the caption band, the pointer, the outline of a phone, the bubble around the message the app wrote, two charts copied from the notebook, the cost table read from `docs/writeup.md`, and the closing card.
+
+Before the camera starts, the script puts one vet bill on file through the product's own form (Comel, a cat, RM 260 at a made-up clinic). The film opens with that bill waiting to be checked.
+
+The film has five parts, in the order the judges' first pass needs: the problem and who pays, a new input that changes the decision, a simulated payment recorded once, the tests with the ranges where the model loses, and cost and limits.
+
+## What the script checks while it films
+
+It stops with an error, and makes no film, if any of these is not true on the page:
+
+- the opening list asks 25 people;
+- the donor typed in by hand is asked, for RM 50, with a last gift 14 months ago;
+- the page names who is now asked and who left the list, with the reason;
+- the hand rule's list is shown next to the app's and the two differ;
+- after the change from 25 asks to 15, ten people leave the list and the new donor is still asked;
+- the receipt shows a provider fee of RM 0.75 and RM 49.25 for the bill;
+- after two clicks on "Give" and two clicks on "payment succeeded", the ledger holds exactly one "pledged" line and one "paid" line;
+- the cost table in the write-up still has its hosting row.
 
 ## Two ways to use it
 
-**A. With your voice (better).** Play `walkthrough.mp4` in any editor that can record a voice-over, read each line when its caption appears, export at 1080p and check the length is still under 3:00. The pace is about 125 words a minute.
+**A. With your voice (better).** Play `walkthrough.mp4` in any editor that can record a voice-over, read each line when its caption appears, export at 1080p and check the length is still under 3:00. The pace is about 130 words a minute.
 
 **B. As it is.** The captions carry the whole story, so the silent file can be uploaded unchanged.
 
@@ -20,59 +37,69 @@ Either way: upload to YouTube as Public or Unlisted, then open the link in a pri
 
 | Time | Scene | Words to say |
 |---|---|---|
-| 0:00–0:05 | 1 · The problem | The hosts say most rescuers pay vet bills from their own pocket. |
-| 0:05–0:11 | 1 · The problem | Every rescue group has people who gave once and were never asked again. |
-| 0:11–0:16 | 1 · The problem | Second Gift picks which past donors to ask, and how much. |
-| 0:16–0:22 | 1 · The problem | They pay for one checked vet bill. The money goes to the clinic. |
-| 0:22–0:29 | 2 · A bill is added and checked | A rescuer adds a vet bill: animal, clinic, invoice number, amount. |
-| 0:29–0:36 | 2 · A bill is added and checked | It takes no gifts until a second person has checked the invoice with the clinic. |
-| 0:36–0:41 | 2 · A bill is added and checked | Now the bill is open, and it shows who checked it. |
-| 0:41–0:46 | 3 · Who to ask | The fundraiser loads the group’s gift log: donor, date, amount. |
-| 0:46–0:53 | 3 · Who to ask | A small model in the browser orders past donors by what one ask should bring in. |
-| 0:53–1:00 | 3 · Who to ask | Here is a donor it has never seen: three gifts, the last fourteen months ago. |
-| 1:00–1:06 | 3 · Who to ask | Ask, for fifty ringgit, by DuitNow QR. |
-| 1:06–1:10 | 3 · Who to ask | Recent givers and people who opted out are set aside. |
-| 1:10–1:16 | 4 · The appeal | The app writes the appeal: a signed personal link and a short message. |
-| 1:16–1:22 | 4 · The appeal | The group sends it with its own tool. The app sends nothing. |
-| 1:22–1:29 | 5 · The donor | On a phone, the donor sees one animal, one checked bill, and what is still missing. |
-| 1:29–1:36 | 5 · The donor | They pick an amount and pay. It is a sandbox: no real money moves. |
-| 1:36–1:41 | 5 · The donor | The receipt follows the gift, and there is a card to keep. |
-| 1:41–1:47 | 6 · The ledger | Every step is a new line in a ledger that is never edited. |
-| 1:47–1:54 | 6 · The ledger | The payout goes to the clinic, never to a person, never above the bill. |
-| 1:54–1:58 | 7 · Does the model help? | Does the model help? We tested on real donations. |
-| 1:58–2:03 | 7 · Does the model help? | Ninety-six thousand lapsed donors of a US charity, unseen in training. |
-| 2:03–2:13 | 7 · Does the model help? | Asking the likeliest givers was no better than random. Our model beat the best hand rule by about ten percent. |
-| 2:13–2:21 | 8 · A second charity | On a second charity the model alone raised more than a third less than a one-line rule. |
-| 2:21–2:30 | 8 · A second charity | So the app ranks by model and rule together: ahead of the rule in six of eight comparisons, behind in none. |
-| 2:30–2:35 | 8 · A second charity | One later cut went against it. The write-up shows it. |
-| 2:35–2:40 | 9 · Cost and limits | Hosting and inference cost nothing: static files and a forty-two-number model. |
-| 2:40–2:44 | 9 · Cost and limits | The real costs are payment fees and paid messages. |
-| 2:44–2:50 | 9 · Cost and limits | Limits: American test data, simulated payments, and no Malaysian donor asked yet. |
+| 0:00–0:05 | 1 · The problem, and who pays | The hosts say most rescuers pay vet bills from their own pocket. |
+| 0:05–0:10 | 1 · The problem, and who pays | Second Gift asks the right past donors to pay one vet bill. |
+| 0:10–0:16 | 1 · The problem, and who pays | A second person checks each bill with the clinic before it can take gifts. |
+| 0:16–0:21 | 1 · The problem, and who pays | The money goes to the clinic, never to a person. |
+| 0:22–0:31 | 2 · A new input changes the decision | From a gift log, a small model in the browser orders past donors by what one ask should bring in. |
+| 0:31–0:37 | 2 · A new input changes the decision | Here is a donor it has never seen: three gifts, the last fourteen months ago. |
+| 0:37–0:44 | 2 · A new input changes the decision | She is asked, for fifty ringgit. The page says who left the list, and why. |
+| 0:44–0:50 | 2 · A new input changes the decision | Next to it: what the one-line hand rule would do with the same donors. |
+| 0:50–0:57 | 2 · A new input changes the decision | Change how many people you can ask, and it says who is no longer asked. |
+| 0:57–1:02 | 2 · A new input changes the decision | People who said no, or never said yes, are set aside. |
+| 1:02–1:10 | 3 · A simulated payment, recorded once | The app writes her appeal: a signed personal link and a short message. The group sends it itself. |
+| 1:10–1:15 | 3 · A simulated payment, recorded once | On her phone: one animal, one checked bill, and what is still missing. |
+| 1:15–1:20 | 3 · A simulated payment, recorded once | She gives fifty ringgit. Payments are simulated: no money moves. |
+| 1:20–1:23 | 3 · A simulated payment, recorded once | Two clicks on pay still make one payment. |
+| 1:23–1:28 | 3 · A simulated payment, recorded once | The receipt shows the provider’s fee and what reaches the bill. |
+| 1:28–1:34 | 3 · A simulated payment, recorded once | The same confirmation delivered twice counts once. A made-up one is refused. |
+| 1:34–1:40 | 3 · A simulated payment, recorded once | Every step is a new line in a ledger that is never edited. |
+| 1:40–1:44 | 3 · A simulated payment, recorded once | The payout goes to the clinic, never above the bill. |
+| 1:44–1:54 | 4 · Does the model help? | Does the model help? On ninety-six thousand unseen donors of a US charity, asking the likeliest givers was no better than random. |
+| 1:54–1:59 | 4 · Does the model help? | Our model raised about ten percent more than the best hand rule. |
+| 1:59–2:09 | 4 · Does the model help? | On a second charity the model alone lost to that rule at the top of the list, by more than a third. |
+| 2:09–2:17 | 4 · Does the model help? | So the app ranks by model and rule together: never clearly behind the rule at any list size, |
+| 2:17–2:25 | 4 · Does the model help? | and not clearly ahead of it at the top of the second list. One later cut went against it. |
+| 2:25–2:32 | 5 · Cost and limits | Hosting and inference cost nothing: static files, and the model runs in the browser. |
+| 2:32–2:39 | 5 · Cost and limits | The real costs are payment fees and paid messages. In the floor case the project fails. |
+| 2:39–2:44 | 5 · Cost and limits | Limits: American test data, simulated payments, and no Malaysian donor asked yet. |
 
-358 words, 2:53 in all. Times are from the run of 22 December 2026 and move by a second or two when the film is made again; `narration.md` and `walkthrough.srt` next to the film hold the exact ones.
+368 words, 2:50 in all. Times are from the run of 22 December 2026 and move by a second or two when the film is made again; `narration.md` and `walkthrough.srt` next to the film hold the exact ones.
 
 ## Where each spoken claim comes from
 
-- "most rescuers pay vet bills from their own pocket": the hosts' welcome post in the competition forum, in our words. It is not a quotation and no interview stands behind it.
+- "most rescuers pay vet bills from their own pocket": the hosts' welcome post in the competition forum, read on 22 December 2026, in our words. It is not a quotation and no interview stands behind it.
+- "A second person checks each bill": the app refuses a checker with the rescuer’s name. In the demo you play both people, and a browser cannot prove they are two; a real deployment needs accounts (see `docs/handover.md`).
 - "three gifts, the last fourteen months ago": the values the "Add a donor by hand" form starts with (gifts 30, 22 and 14 months back).
-- "fifty ringgit, by DuitNow QR": what the app shows for that donor. The amount is the donor's last gift (a rule, not the model). DuitNow QR costs RM 0.75 on RM 50 with the demo's provider prices, against RM 1.25 by FPX; sources in `docs/unit-economics.md`.
-- "Ninety-six thousand lapsed donors": the 96,367 donors the KDD Cup 1998 organisers held out (notebook, section 1).
+- "She is asked, for fifty ringgit": what the app shows for that donor. The amount is her last gift (a rule, not the model).
+- "who left the list, and why": the panel "What that changed" on the page. Adding her moved one person off a list of 25.
+- "the one-line hand rule": "largest past gift first", the best of the four hand rules in the notebook. On the demo file it would ask 21 of the same 25 people.
+- "People who said no, or never said yes": the made-up file has 3 donors who said no to being contacted and 5 with no clear yes.
+- "Two clicks on pay still make one payment": the film double-clicks both buttons; the ledger then holds one pledge and one payment.
+- "the provider's fee and what reaches the bill": RM 0.75 on RM 50 by DuitNow QR at the demo's provider prices, RM 49.25 for the bill; sources in `docs/unit-economics.md`.
+- "delivered twice counts once. A made-up one is refused": the two reviewers' tests on the receipt. In browser-only mode the signing key is in the page, so this shows the check and not real protection; the page says so. The server keeps the key to itself (`docs/architecture.md`), and it is not deployed yet.
+- "a ledger that is never edited": every step is a new line carrying a fingerprint of the line before; "Verify the chain" recomputes them.
+- "never above the bill": the ledger refuses a payout larger than what was assigned to the bill, and a gift beyond the bill is carried over.
+- "ninety-six thousand unseen donors": the 96,367 donors the KDD Cup 1998 organisers held out (notebook, section 1).
 - "no better than random": ranking by the chance of a gift alone raised $754 per 1,000 asks (95% interval $710 to $797) against $790 ($760 to $819) for random choice, at the top 20% (section 4).
 - "about ten percent": $1,236 against $1,126 for the best of four hand rules, a difference of $109 with a 95% interval of $55 to $164 (section 4).
-- "more than a third less": on the second charity the model alone raised 37% less than the hand rule at the top 10% of the whole file, and 40% less on the half shown in the chart ($2,120 against $3,547) (section 7).
-- "six of eight comparisons, behind in none": two charities, four list sizes. Model and rule together were ahead of the rule in six (in two of them only just: the 95% interval excludes zero, the 99% interval does not), level in two and behind in none (section 7, 2,000 bootstrap draws).
+- "by more than a third": on the second charity the model alone raised 37% less than the hand rule at the top 10% of the whole file, and 40% less on the half shown in the chart ($2,120 against $3,547) (section 7).
+- "never clearly behind the rule at any list size": on both files, at every size from 2% to 98% of the list, the 95% interval for model and rule together against the rule never lies wholly below zero (section 7).
+- "not clearly ahead of it at the top of the second list": at the top 10% and 20% of the second charity's half B the differences are +$282 (−$210 to +$726) and +$85 (−$57 to +$205); both intervals include zero.
 - "One later cut went against it": among the second charity's donors 4 to 27 months after their last gift, the two together raised $155 less than the rule at the top 20% (95% interval −$316 to −$7). We made this cut after seeing the first results; the write-up reports it.
-- "forty-two-number model": `site/model/model.json` holds 42 coefficients.
-- "Hosting and inference cost nothing": static files on a free plan and a model that runs in the visitor's browser; measured sizes in `docs/unit-economics.md`.
+- "Hosting and inference cost nothing": static files on a free plan and a model that runs in the visitor's browser (`site/model/model.json`, 18 KB); measured sizes in `docs/unit-economics.md`.
 - "payment fees and paid messages": 1.2% to 1.5% for DuitNow QR, a flat RM 1.25 to RM 2.50 for FPX, RM 0.35 for a WhatsApp message; sources in `docs/unit-economics.md`.
+- "In the floor case the project fails": the Floor column of the cost table: RM 3 net per 1,000 eligible donors a month, and RM 67 lost if the asks go out as paid WhatsApp messages.
 
 ## What the film leaves out
 
-To stay under three minutes it does not show uploading a CSV, preparing a month of appeals in one file, the optional RM 2 for the platform, a donor opting out, a bill being turned down, or the reviewers' tests (a repeated payment callback, an edited ledger line, a changed link). All of these are in the live demo and in `tests/e2e/flow.mjs`.
+To stay under three minutes it does not show uploading a CSV, preparing a month of appeals in one file, the optional RM 2 for the platform, a donor choosing "Not this time" or "Don't ask me again", a bill being turned down, a failed payment, a refund, the limits on a link that is used again and again, an edited ledger line or a changed link. All of these are in the live demo. The browser test `tests/e2e/flow.mjs` goes through each of them except the failed payment and the refund. Both are tested in `tests/ledger.test.mjs` and `tests/server.test.mjs`, and the failed payment also in the browser test of the server mode, `tests/e2e/server-flow.mjs`. The tests against scripted bots are in `scripts/abuse-sim.mjs`.
+
+It does not show the server either. The server is written and tested (`server/`, `npm run e2e:server`) but not deployed, so the film shows browser-only mode. When the server is deployed the film should be made again against it.
 
 ## If you record your own instead
 
 - Use a private window at 1280×720 and click **Reset the demo** in the footer first.
-- Follow the nine scenes above in the same order; the film script is the list of clicks.
+- Add one vet bill on "Bills and ledger" before you start, then follow the five scenes above in the same order; the film script is the list of clicks.
 - Show no real person's data. The demo file is synthetic and says so.
 - If a click does something this page does not describe, stop and say so: the words and the product must match.
