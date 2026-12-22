@@ -61,7 +61,7 @@ Nothing here is under a licence that forbids commercial use. There are no pretra
 | Service | Used for | Plan | Terms the owner accepts | State |
 |---|---|---|---|---|
 | GitHub Pages | The static demo | Free | GitHub's terms; Pages is not for sites that run as an online business or handle sensitive transactions, which is why a real deployment must move (`docs/handover.md`) | In use |
-| Cloudflare Workers and D1 | The server | Free | Cloudflare's terms, accepted by whoever deploys | Written and tested locally; **not deployed** |
+| Cloudflare Workers and D1 | The server | Free | Cloudflare's terms, accepted by whoever deploys | Deployed on 23 December 2026 in the owner's account, on the free plan; the public demo uses it |
 | Billplz sandbox | Test payments through a provider's test environment | Free sandbox account | Billplz's terms, accepted by whoever opens the account | Adapter written; **not run against the real sandbox** |
 | Kaggle Notebooks | Running the notebook publicly | Free | Kaggle's terms and the competition rules | **Not run there yet** |
 

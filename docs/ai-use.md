@@ -55,7 +55,7 @@ An independent review has **not** been done. The prompt for one, to be run by th
 
 ## How the assistant's work was checked
 
-- 128 unit tests pass on the committed code, and two browser tests drive the whole flow: one in browser-only mode, one against the server in Cloudflare's local runtime with the fundraiser and the donor on separate devices.
+- 129 unit tests pass on the committed code, and two browser tests drive the whole flow: one in browser-only mode, one against the server with the fundraiser and the donor on separate devices. The second runs in Cloudflare's local runtime and, since 23 December 2026, also through the public pages against the deployed server.
 - The notebook was run from start to finish; the model file and the four fixture files it wrote are byte for byte the ones the site and the tests use.
 - A film script that asserts what it shows: `scripts/make-walkthrough.mjs` stops if the product does not show what the captions say.
-- Not checked anywhere but on the build machine: the notebook on Kaggle, the server on Cloudflare, the Billplz adapter against Billplz's sandbox.
+- Not checked anywhere but on the build machine: the notebook on Kaggle, and the Billplz adapter against Billplz's sandbox. On Cloudflare the server was checked from outside only; nobody on the project but the owner can see its dashboard.

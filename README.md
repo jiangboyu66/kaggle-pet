@@ -25,10 +25,11 @@ Entry for the Kaggle hackathon [PetFinder.my - AI Fur Good](https://www.kaggle.c
 
 Two lines in [`site/config.js`](site/config.js) decide where the ledger lives: the address of the public site and the address of the server. Pages served from that site use the server; a copy served from anywhere else does not. The footer of every page says which mode it is in.
 
-- **Browser-only mode** (any copy that is not the public site: your own machine, a fork). The ledger, the signing key and the simulated bank are in the visitor's browser. Nothing can go down and nothing costs anything, but a page that holds the key could forge anything, so the safeguards are a demonstration.
 - **Server mode** (the public demo, since 23 December 2026). The server in [`server/`](server/README.md), one Cloudflare Worker with a D1 database, signs the links, records a gift only from a payment event it has verified, records each payment once, and counts the limits where a page cannot clear them. A gift made on a phone shows on the fundraiser's computer within seconds. Optionally a checkout goes through Billplz's sandbox.
+- **Browser-only mode** (any copy that is not the public site: your own machine, a fork). The ledger, the signing key and the simulated bank are in the visitor's browser. Nothing can go down and nothing costs anything, but a page that holds the key could forge anything, so the safeguards are a demonstration.
+- **If the server gives no answer**, the pages say "Not connected" and show nothing as recorded. From that note a visitor can choose the browser-only demo for the next 12 hours; every page then says which demo it is, and one click goes back.
 
-The server is deployed on Cloudflare's free plan, at `https://second-gift.second-gift.workers.dev`, and answers the public site only. It is tested three ways: unit tests against an in-memory database; a real browser on two devices against Cloudflare's local runtime; and, on 23 December 2026, the same two-device browser test through the public pages against the deployed server (all 13 steps pass). Its Billplz adapter has **not been run against Billplz's real sandbox**.
+The server is deployed on Cloudflare's free plan, at `https://second-gift.second-gift.workers.dev`, and answers the public site only. It is tested three ways: unit tests against an in-memory database; a real browser on two devices against Cloudflare's local runtime; and, on 23 December 2026, the same two-device browser test through the public pages against the deployed server (every step passes). Its Billplz adapter has **not been run against Billplz's real sandbox**.
 
 ## Does the model work?
 
@@ -76,10 +77,11 @@ Needs Node 22.13 or newer. The site has no build step.
 
 ```sh
 npm install        # only needed for the browser tests and the film
-npm test           # 128 unit tests: notebook-to-JavaScript parity, the ledger, the rules, the server against an in-memory database
+npm test           # 129 unit tests: notebook-to-JavaScript parity, the ledger, the rules, the server against an in-memory database
 npm run serve      # http://localhost:8080, browser-only mode
 npm run e2e        # a real browser drives the whole flow in browser-only mode
 npm run e2e:server # the same against the server in Cloudflare's local runtime, fundraiser and donor on separate devices (needs `npm install` in server/)
+                   # with API=<server> SITE=<site>, it drives a deployed pair instead
 node scripts/abuse-sim.mjs      # bots and simulated donors against the abuse checks
 node scripts/measure-server.mjs # requests and database rows one donor visit costs the server (needs `npm install` in server/)
 node scripts/make-media.mjs     # rebuilds the cover from the model file (and screenshots from a test run)

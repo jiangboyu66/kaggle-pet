@@ -118,7 +118,7 @@ import { frame, h, $, fill, loadModel, serverMode } from './js/app.js';
 import { runAbuseSim } from './js/core/abuse-sim.js';
 frame('about.html');
 if (serverMode) {
-  fill($('#storage-line'), h('strong', {}, 'Storage. '), 'This page is running in server mode: the ledger is kept in a database on a server, which also holds the key that signs links and payment confirmations. Your donor list and settings stay in your browser. Every visitor gets a demo space of their own, removed after 30 days without use.');
+  fill($('#storage-line'), h('strong', {}, 'Storage. '), 'This page is running in server mode: the ledger is kept in a database on a server, which also holds the key that signs links and payment confirmations. Your donor list and settings stay in your browser. Every visitor gets a demo space of their own, removed after 30 days without use. If the server gives no answer, the pages say “Not connected”, show nothing as recorded, and offer a browser-only demo as a choice; nothing switches by itself.');
   fill($('#protect-line'), h('strong', {}, 'What the server protects, and what it does not. '), 'The signing key never reaches a page, so a page cannot mark a gift as paid, change a ledger line or clear the limits. The “test the safeguards” buttons on the donor page and the ledger page let you try. The demo has no sign-in: whoever holds a demo space’s key in their browser is its fundraiser, its checker and its payer at once, which is right for a demo and wrong for real money. A real deployment needs staff accounts. The server’s limits count per network address, which shared networks blur, so a real deployment should add the payment provider’s own fraud screening.');
 }
 $('#run-bots').onclick = () => {

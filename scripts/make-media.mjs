@@ -4,6 +4,11 @@
 //   SHOTS=/tmp/shots SHOT_SCALE=2 npm run e2e
 //   node scripts/make-media.mjs /tmp/shots    cover, plus product screenshots cut from that test run
 //
+// The public demo runs in server mode, so the donor's page, the receipt and the ledger should be shown as that mode
+// shows them. Give a second folder, saved by the server-mode test, and those three are taken from it:
+//   SHOTS=/tmp/server-shots SHOT_SCALE=2 npm run e2e:server      (with API= and SITE=, against the deployed pair)
+//   node scripts/make-media.mjs /tmp/shots /tmp/server-shots
+//
 // The cover's figures are read from site/model/model.json, which the notebook writes.
 // Needs Chrome or Chromium. Set CHROME to its path if it is not found.
 import { chromium } from 'playwright-core';
@@ -43,7 +48,7 @@ const cover = (phone) => `<!doctype html><meta charset="utf-8"><style>
   <div class="tiles">
     <div class="tile"><b>Every bill is checked by a second person</b><span>before it can take a gift. The money goes to the clinic, never to a person.</span></div>
     <div class="tile"><b>Tested on ${donors.toLocaleString('en')} real donors of two charities</b><span>whom the model had not seen. Ahead of the best hand rule in ${ahead} of ${tests.length} comparisons${onlyJust ? ` (${onlyJust} only just)` : ''}, behind in none.</span></div>
-    <div class="tile"><b>RM 0 hosting and inference</b><span>It runs in the browser. Payment fees and paid messages are the real costs.</span></div>
+    <div class="tile"><b>RM 0 hosting and inference</b><span>The model runs in the browser; site and server are on free plans. Fees and paid messages are the real costs.</span></div>
   </div>
   <p class="foot">Demo with simulated payments, synthetic donors and fictional animals. Both test charities are American. An entry for PetFinder.my - AI Fur Good; not affiliated with or operated by PetFinder.my.</p>
 </div>
@@ -53,9 +58,16 @@ const executablePath = process.env.CHROME ?? ['/usr/bin/google-chrome', '/usr/bi
 const browser = await chromium.launch({ executablePath, args: ['--no-sandbox'] });
 try {
   const page = await browser.newPage({ viewport: { width: 1280, height: 720 }, deviceScaleFactor: 2 });
-  const shots = process.argv[2];
-  const files = shots ? await readdir(shots) : [];
-  const find = (suffix) => { const f = files.find((x) => x.endsWith(suffix)); if (!f) throw new Error(`No picture ending in ${suffix} in ${shots}. Run the browser test with SHOTS set first.`); return join(shots, f); };
+  const shots = process.argv[2], serverShots = process.argv[3];
+  const files = shots ? (await readdir(shots)).sort() : [], serverFiles = serverShots ? (await readdir(serverShots)).sort() : [];
+  /** The picture whose name ends in `suffix`: from the server-mode run when there is one and it has it, else from the first folder. */
+  const find = (suffix) => {
+    const s = serverFiles.find((x) => x.endsWith(suffix));
+    if (s) return join(serverShots, s);
+    const f = files.find((x) => x.endsWith(suffix));
+    if (!f) throw new Error(`No picture ending in ${suffix} in ${shots}. Run the browser test with SHOTS set first.`);
+    return join(shots, f);
+  };
   const phone = shots ? 'data:image/png;base64,' + (await readFile(find('-donor-page.png'))).toString('base64') : null;
   if (!phone) console.log('No folder of test pictures given: the cover is drawn without the picture of the donor page.');
   await page.setContent(cover(phone));
@@ -89,7 +101,7 @@ try {
       await cut.evaluate(() => document.images[0].decode());
       await cut.screenshot({ path: join(OUT, to) });
       await cut.close();
-      console.log(`${to}: ${size.w} × ${height}`);
+      console.log(`${to}: ${size.w} × ${height}, from ${find(from)}`);
     }
   }
 } finally { await browser.close(); }

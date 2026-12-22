@@ -186,6 +186,7 @@ try {
   await snap(page, 'ledger');
   await page.getByRole('button', { name: /Record payout of RM [\d.,]+ to the clinic/ }).click();
   await page.locator('#entries .badge.disbursed').waitFor();
+  await snap(page, 'ledger-paid-out');
   // The donor's page, still open on the other device, follows the payout without a reload.
   await phone.getByText(/^Paid to Klinik Haiwan Contoh/).waitFor({ timeout: POLL });
 
