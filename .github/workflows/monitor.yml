@@ -1,0 +1,28 @@
+# Every hour: is the public demo up, is it the code in this repository, does its server answer, and how much of the
+# day's free allowance is used. scripts/monitor.mjs does the work; it only reads.
+# When a run fails, GitHub emails the person who created this file or last changed its schedule.
+# GitHub runs schedules from the default branch only, and pauses them after 60 days without a commit to the repository.
+name: Monitor
+
+on:
+  schedule:
+    - cron: '17 * * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: monitor
+  cancel-in-progress: true
+
+jobs:
+  monitor:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      - run: node scripts/monitor.mjs
