@@ -1,6 +1,6 @@
 # 部署服务端（照做步骤）
 
-更新于 2026-12-22。做完这一页，在线演示就从“全部在浏览器里模拟”变成“链接由服务器签名、付款由服务器记账、电脑和手机看到同一本账”。全程免费，不需要绑卡。
+更新于 2026-12-23。做完这一页，在线演示就从“全部在浏览器里模拟”变成“链接由服务器签名、付款由服务器记账、电脑和手机看到同一本账”。全程免费，不需要绑卡。
 
 哪些我验证过、哪些没有：
 
@@ -34,11 +34,12 @@ npx wrangler login
 npx wrangler deploy
 ```
 
-第一次部署时它可能会问两件事：是否为这个项目新建数据库（答是），以及给你的账号起一个 `workers.dev` 子域名（随便起，之后会出现在网址里）。结束时它会打印一行网址，形如：
+第一次部署时它可能会问两件事：是否为这个项目新建数据库（答是），以及给你的账号起一个 `workers.dev` 子域名（随便起，之后会出现在网址里）。结束时它会打印一行网址，以 `https://second-gift.` 开头，以 `.workers.dev` 结尾，中间那一段是你账号的子域名。**把这一整行复制下来**，后面两步都要用。
 
-```
-https://second-gift.<你的子域名>.workers.dev
-```
+`https://second-gift.workers.dev`（中间没有子域名）不是任何人的服务器。找不到那一行时有两个办法：
+
+- 再运行一次 `npx wrangler deploy`。重复部署不会新建数据库，结束时会再打印一次网址。
+- 在 Cloudflare 后台依次打开 Workers & Pages、`second-gift`、Settings、Domains & Routes，看 `workers.dev` 那一行（菜单名来自 Cloudflare 文档，以你屏幕上的为准）。
 
 **4. 设置签名密钥**
 
@@ -55,15 +56,17 @@ npx wrangler secret put SIGNING_SECRET
 
 ```powershell
 cd ..
-node scripts/check-server.mjs https://second-gift.<你的子域名>.workers.dev
+node scripts/check-server.mjs https://second-gift.你的子域名.workers.dev
 ```
+
+回车之前，把命令里的网址整个换成第 3 步复制的那一行。照原样粘贴的话，脚本会提示网址里还留着占位的字。
 
 它会新建一个演示空间，走一遍完整流程（改过的链接、伪造的到账通知、同时点 6 次支付、拨付），最后把这个空间删掉。每一行都应该以 `ok` 开头，最后一行写着全部通过。
 
 **6. 把两样东西发给我**
 
-- 第 3 步打印的网址；
-- `server/wrangler.jsonc` 里新多出来的那一行 `database_id`（部署工具自动写进去的。它是编号，不是密钥，可以公开）。
+- 第 3 步打印的那一整行网址；
+- `database_id` 那一行。在 `kaggle-pet` 目录运行 `findstr database_id server\wrangler.jsonc` 就能打印出来（部署工具新建数据库后自动把它写进这个文件。它是编号，不是密钥，可以公开）。如果没有输出，到 `server` 目录运行 `npx wrangler d1 list`，把 `second-gift` 那一行发给我。
 
 收到后我会把网址写进 `site/config.js` 并重新发布，在线演示就切到服务端模式。我还需要你在弹出的授权卡上允许我的环境访问这个网址，这样我才能对着线上的服务器再跑一遍全流程测试并重拍录屏。
 
@@ -71,6 +74,9 @@ node scripts/check-server.mjs https://second-gift.<你的子域名>.workers.dev
 
 **如果卡住：** 把终端里的原文贴给我。常见情况：
 
+- 第 5 步显示 `Could not reach … (ENOTFOUND)`：网址不对，最常见的是少了中间的子域名。按第 3 步的办法找到完整网址。子域名是刚起的话，也可能要等几分钟才生效。
+- 第 5 步显示 `answered …, but not as a Second Gift server`：网址指向了别的东西，对照第 3 步的那一行。
+- 第 5 步显示 `error 1010`：Cloudflare 把这个脚本当成了机器人。浏览器不受影响，把原文贴给我。
 - 第 5 步第二行显示 `FAIL the signing secret is set`：第 4 步没成功，重做一次。
 - 第 5 步第三行显示 `FAIL browsers on https://jiangboyu66.github.io may call it`：告诉我，是配置文件里的站点地址要改。
 

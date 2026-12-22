@@ -32,7 +32,7 @@ With the server, the links are signed by a key no page can read, a gift is recor
 
 You need a free Cloudflare account and a computer with Node.js 22 or newer. Creating the account and accepting Cloudflare's terms is for you to do. The exact commands are in [`server/README.md`](../server/README.md); in outline:
 
-1. In a terminal, in the folder `server/`, run `npm install`, then `npx wrangler login` (a browser window opens for you to sign in), then `npx wrangler deploy`. The last command creates the server and its database and prints the server's address.
+1. In a terminal, in the folder `server/`, run `npm install`, then `npx wrangler login` (a browser window opens for you to sign in), then `npx wrangler deploy`. The last command creates the server and its database and prints the server's address. Keep the whole line: it has the Worker's name, then your account's `workers.dev` subdomain, then `workers.dev`.
 2. Give the server its secret: a random text of 32 characters or more, which you paste when `npx wrangler secret put SIGNING_SECRET` asks for it. Do not write it down in the repository, in a chat or in an email. If it is lost, set a new one: links made before then stop working, and a payment in progress at that moment is not recorded. The ledgers already stored are untouched.
 3. From the repository's main folder run `npm run check-server -- <the server's address>`. Every line should say `ok`.
 4. Put the server's address in `site/config.js`, publish the site again (`bash scripts/publish-pages.sh`), and check that the footer of every page now says "Server mode".
@@ -55,6 +55,7 @@ Each of these needs a developer, and some need a lawyer or an accountant first (
 6. **Send appeals through a channel donors agreed to.** The demo writes the links and messages but sends nothing. Keep the opt-out list with the gift log: a donor who clicks “Don’t ask me again” must stay off every later list.
 7. **Keep two jobs staffed.** Someone must check each new bill against its invoice and with the clinic. Someone must look at gifts held for review and record payouts to clinics. Neither job is automated, on purpose.
 8. **Measure before trusting the numbers.** The share of donors who answer differs a lot between organisations. As soon as 100 asks have a result, the main page offers to set “Gifts per 100 asks” from your own results; use it. If you can, leave one eligible donor in five unasked, chosen at random, for the first campaign: that is the only way to learn whether asking brings in money that would not have come anyway. The notebook (section 8) says how many donors that takes. The ranking check on the main page needs 10,000 finished appeals before it gives a verdict; one shelter will not reach that, and a platform holding many groups' records can. Until then keep the default order (model and hand rule together) or switch “Rank by” to the hand rule.
+9. **Put the server on a domain the organisation owns.** Cloudflare's documentation describes a `workers.dev` address as meant for personal or hobby projects, and on it Cloudflare's check for bots cannot be adjusted: a payment provider's callback or a monitoring tool that does not name itself can be turned away before it reaches the server (`server/README.md`, "About the workers.dev address").
 
 ## D. What to watch
 
@@ -63,7 +64,7 @@ None of this is switched on today. Each line says what it would take.
 | What | Why | How | State |
 |---|---|---|---|
 | The site answers | Judges and donors must be able to open it | Any free uptime checker pointed at the site's address, alerting by email | **To be configured** by the owner |
-| The server answers | In server mode nothing is recorded while it is down | The same checker pointed at `<server address>/api/health`, which also reports the day's usage | **To be configured**, after the server is deployed |
+| The server answers | In server mode nothing is recorded while it is down | The same checker pointed at `<server address>/api/health`, which also reports the day's usage. On a `workers.dev` address the checker must send a name of its own in its `User-Agent`, or Cloudflare may refuse it with "error 1010" | **To be configured**, after the server is deployed |
 | The day's free allowance | Past it the server stops until 08:00 Malaysia time | The numbers in `/api/health`, and Cloudflare's dashboard | **To be configured**, after the server is deployed |
 | Spending | No paid service is used, so there is nothing to cap today | If a paid plan or a paid message service is added: a hard monthly limit and an alert, set in that service's own billing page, before the first message | Not needed yet |
 | Gifts held for review, bills waiting for a check | They need a person | The "Bills and ledger" page lists both | Manual |

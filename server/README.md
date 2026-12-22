@@ -59,10 +59,14 @@ records nothing.
 
 ## Check it
 
-From the repository's root folder, with the address `wrangler deploy` printed:
+From the repository's root folder, with the address `wrangler deploy` printed. That address has three parts: the
+Worker's name, the `workers.dev` subdomain of your Cloudflare account, and `workers.dev`. Use the whole line;
+`https://second-gift.workers.dev` on its own is nobody's server. If the line has scrolled away, run
+`npx wrangler deploy` again (it does not create a second database), or look in Cloudflare's dashboard under
+Workers & Pages, the Worker, Settings, Domains & Routes.
 
 ```bash
-npm run check-server -- https://second-gift.<your-subdomain>.workers.dev
+npm run check-server -- https://second-gift.YOUR-SUBDOMAIN.workers.dev
 ```
 
 This starts one demo space, walks a gift through it (a link edited by hand, a made-up payment confirmation, six
@@ -71,7 +75,7 @@ simultaneous "pay" clicks, a payout), checks every answer, and deletes the space
 ## Connect the site
 
 1. Put the server's address in `site/config.js`:
-   `export const API_BASE = 'https://second-gift.<your-subdomain>.workers.dev';`
+   `export const API_BASE = 'https://second-gift.YOUR-SUBDOMAIN.workers.dev';`
 2. If the site is not at `https://jiangboyu66.github.io/kaggle-pet`, change `SITE_URL` and `ALLOWED_ORIGINS` in
    `wrangler.jsonc` to where it is, and run `npx wrangler deploy` again. Only the origins listed there may call the
    server from a browser.
@@ -124,6 +128,24 @@ Workers (100,000 requests a day). On the free plan Cloudflare does not charge wh
 fail until the next day (00:00 UTC, 08:00 in Malaysia). The site then shows "Not connected" and nothing as recorded.
 The free plan needs no payment method, so there is no bill to cap. If you move to a paid plan, set a spending alert
 first.
+
+## About the workers.dev address
+
+Two things Cloudflare's documentation says about addresses under `workers.dev` (the page "workers.dev" in the Workers
+documentation, read 22 December 2026):
+
+- **A program that does not say who it is can be turned away.** Cloudflare's Browser Integrity Check runs on every
+  request to a `workers.dev` address and cannot be switched off there. A program that announces itself with a
+  library's default name can get "error 1010" before its request reaches this server, and the refusal does not show
+  in the server's logs. Browsers are not affected. `check-server` sends a name of its own for this reason; an uptime
+  checker or any other tool that calls the server should do the same. **Not tested:** whether the callback that
+  Billplz's sandbox sends passes this check. If it did not, a gift would still be recorded when the donor's browser
+  comes back from Billplz (see "How a Billplz payment is recorded" above), and would be missed only if the donor
+  closed the page before coming back.
+- **It is meant for small projects.** The documentation describes `workers.dev` as for personal or hobby projects that
+  are not business-critical, and recommends a route or a custom domain for production. That fits a competition demo.
+  An organisation that uses this for real should put the server on a domain it owns, where it also controls that
+  check.
 
 ## Develop and test
 

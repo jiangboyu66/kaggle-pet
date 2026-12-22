@@ -181,6 +181,8 @@
 
 1. 是否把这一轮的新内容合并进 `main`。
 2. 部署服务端（`docs/zh/deploy-server.md`），把网址和 `database_id` 发回来。Billplz 沙箱账号可选。
+   - 12-23 02:03 负责人说已部署，给的网址是 `https://second-gift.workers.dev`，自己跑自检时报 `ENOTFOUND`。原因：网址少了中间的账号子域名（完整形式是“Worker 名.账号子域名.workers.dev”），是我在步骤里用尖括号写占位符没写清楚造成的。已告诉负责人三种找完整网址的办法，**完整网址和 `database_id` 还没收到**，部署是否成功也还没有证据。
+   - 同时做的修改：自检脚本遇到连不上、网址指向别处、被 Cloudflare 拒绝这三种情况时，改为打印看得懂的说明；部署步骤改掉了尖括号占位符。
 3. 在 Kaggle 上跑 Notebook；处理并上传视频；提交 Writeup；发起独立评审；发 KDD Cup 1998 的使用通知邮件。
 4. 找 5 个人试用；访谈（提纲 `docs/gate1/interview-guide.md`）；去论坛看新答复。
 5. 核对 WhatsApp 马来西亚单价（RM 0.35 只有第三方转述）和给老捐赠人发消息的同意要求。
@@ -195,6 +197,8 @@
 **已知但没有处理的小问题：** 手工添加捐赠人时一笔 RM 0.01 的捐款会被接受（大于零就接受）；影片里没有防刷测试的画面（Writeup 和仓库里有，演示的 How it works 页面上也可以直接运行）；`site/about.html` 没有写“每个名单长度”的结果（Notebook、Writeup 和 README 里有）。
 
 ## 未决问题
+
+0. **`workers.dev` 网址的两个限制**（Cloudflare 文档 “workers.dev” 页，12-23 凌晨读的存档副本）：一、Cloudflare 的反机器人检查对所有 `workers.dev` 请求生效，在这类网址上关不掉，用程序库默认名称自报家门的程序可能在请求到达服务器之前就被拒绝（错误 1010）。浏览器不受影响；自检脚本已改为带上自己的名称。**没测过** Billplz 沙箱的回调能否通过这项检查；通不过时，捐赠人的浏览器从 Billplz 跳回时服务器仍会向 Billplz 查询并记账，只有捐赠人在跳回前关掉页面才会漏记。二、文档说 `workers.dev` 面向个人和业余项目，正式使用建议换成自有域名。对比赛演示够用，已写进 `server/README.md`、交接说明和架构说明。
 
 1. Kaggle 运行环境能否连上 kdd.ics.uci.edu 和 GitHub。连不上的备用办法写在照做清单里。
 2. Kaggle 对 Writeup 的字数统计口径。我们按最严口径是 1,499 词。
