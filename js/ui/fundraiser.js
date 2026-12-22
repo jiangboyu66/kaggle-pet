@@ -341,7 +341,7 @@ function showDetail(r) {
     scored && r.outsideTestedRange ? h('div', { class: 'note warn' }, 'This donor’s last gift is outside the 4 to 27 month window the model was tested on.') : null,
     scored && r.aboveTestedAmounts ? h('div', { class: 'note info' }, `This donor has given more than ${rm(r.amountCapSen)} in one gift. The model counts any larger gift as ${rm(r.amountCapSen)}, so the gift size above is likely too low. The suggested amounts follow the donor’s own last gift, not the model.`) : null,
     scored ? h('p', { class: 'small muted' }, r.mode === 'blend'
-      ? 'The list is ordered by two things together: the model’s expected gift and the donor’s largest past gift. On real donations from two organisations this order was never clearly worse than the hand rule. The model alone was, on one of them.'
+      ? 'The list is ordered by two things together: the model’s expected gift and the donor’s largest past gift. In the planned tests on real donations from two organisations this order was not behind the hand rule at any list size, and the model alone was, on one of them. One later cut of one file did go against it: see “How it works”.'
       : r.mode === 'model' ? 'People who give often tend to give little. The model ranks by expected money, not by the chance alone.'
       : 'The list is ordered by largest past gift. The model’s figures are shown for information.') : null,
     h('div', { class: 'row', style: 'justify-content:flex-end' }, h('button', { onclick: () => $('#detail-dialog').close() }, 'Close')));
