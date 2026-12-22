@@ -13,11 +13,14 @@
   <p class="muted">What a rescuer and the collecting organisation see. A rescuer puts a vet bill on file, someone else checks it with the clinic, and only then can it receive gifts. Money for a bill is paid to the clinic, never to a person.</p>
   <div id="action-error" role="alert"></div>
 
-  <section aria-labelledby="h-bills">
-    <div class="row" style="justify-content:space-between;align-items:center"><h2 id="h-bills" style="margin:0">Vet bills</h2><button id="add-bill" class="primary">Add a vet bill</button></div>
-    <div id="bills" style="margin-top:.8rem"></div>
+  <section class="card" aria-labelledby="h-verify">
+    <div class="row" style="justify-content:space-between;align-items:center"><h2 id="h-verify" style="margin:0">Bills waiting to be checked</h2><button id="add-bill" class="primary">Add a vet bill</button></div>
+    <div id="to-verify" style="margin-top:.6rem"></div>
   </section>
-  <section class="card" aria-labelledby="h-verify"><h2 id="h-verify">Bills waiting to be checked</h2><div id="to-verify"></div></section>
+  <section aria-labelledby="h-bills">
+    <h2 id="h-bills">Vet bills</h2>
+    <div id="bills"></div>
+  </section>
   <section class="card" aria-labelledby="h-review"><h2 id="h-review">Gifts waiting for a person to check</h2><div id="review"></div></section>
   <section class="card" aria-labelledby="h-ledger">
     <h2 id="h-ledger">Ledger</h2>
