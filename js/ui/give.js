@@ -1,4 +1,4 @@
-import { frame, h, $, fill, rm, pct, store, preset, ledger, clearLimits, fail, ruleTag, allBills, serverMode, onLedgerChange } from '../app.js';
+import { frame, h, $, fill, rm, pct, store, preset, ledger, clearLimits, fail, ruleTag, allBills, serverMode, withoutServer, useServerAgain, onLedgerChange } from '../app.js';
 import { openAppeal, refreshDonor, startGift, settle as settlePayment, redeliver, forgeConfirmation, answer, watch, madeHere } from '../gateway.js';
 import { isDown } from '../remote.js';
 import { greetingName } from '../core/appeal.js';
@@ -316,6 +316,8 @@ function receipt(payment, result, held, leftBefore) {
 function noToken(message) {
   const list = store.get('appeals', []), bills = allBills();
   fill(app, h('h1', {}, 'Donor page'), message ? h('div', { class: 'note bad', role: 'alert' }, message) : null,
+    message && withoutServer ? h('div', { class: 'note warn', role: 'status' }, 'This browser is set to the browser-only demo, where a link that the server signed does not work. ',
+      h('button', { class: 'link', onclick: useServerAgain }, 'Try the server again')) : null,
     h('p', {}, 'A donor reaches this page through a personal link. Create one from ', h('a', { href: 'index.html' }, 'Who to ask'), ', or open one you already made:'),
     list.length ? h('ul', {}, list.slice(0, 20).map((a) => h('li', {}, h('a', { href: '#t=' + a.token, onclick: () => setTimeout(() => location.reload(), 0) }, `${a.donorName ?? a.donorId}: ${bills.find((b) => b.id === a.billId)?.animal ?? a.billId}`)))) : h('p', { class: 'muted' }, 'No appeals yet in this browser.'));
 }
