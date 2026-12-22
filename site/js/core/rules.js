@@ -121,8 +121,9 @@ export function planAsks(model, donors, opts) {
  * Compares the model with the hand rule on a group's own past asks.
  * Each outcome: { modelScore, ruleScore, gift } where gift is what the ask brought in (0 if nothing).
  * The model is kept only if its bootstrap interval for the difference sits above zero.
+ * minAsks is 5,000 because, in the notebook, a model fitted on fewer asked donors did not reliably beat the rule.
  */
-export function modelBeatsRule(outcomes, { share = 0.2, draws = 300, minAsks = 2000, random = Math.random } = {}) {
+export function modelBeatsRule(outcomes, { share = 0.2, draws = 300, minAsks = 5000, random = Math.random } = {}) {
   if (outcomes.length < minAsks) return { verdict: 'not_enough_data', asks: outcomes.length, needed: minAsks };
   const perAsk = (rows, key) => {
     const k = Math.max(1, Math.floor(rows.length * share));

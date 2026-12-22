@@ -72,9 +72,10 @@ test('model-versus-rule check waits for enough data, then keeps the model only w
   let seed = 3;
   const random = () => ((seed = (seed * 1664525 + 1013904223) % 4294967296) / 4294967296);
   assert.equal(modelBeatsRule([], { random }).verdict, 'not_enough_data');
-  const good = Array.from({ length: 3000 }, () => { const m = random(); return { modelScore: m, ruleScore: random(), gift: m > 0.8 ? 50 : 0 }; });
+  assert.equal(modelBeatsRule(Array.from({ length: 4999 }, () => ({ modelScore: 1, ruleScore: 1, gift: 0 })), { random }).needed, 5000);
+  const good = Array.from({ length: 6000 }, () => { const m = random(); return { modelScore: m, ruleScore: random(), gift: m > 0.8 ? 50 : 0 }; });
   assert.equal(modelBeatsRule(good, { random }).verdict, 'keep_model');
-  const noise = Array.from({ length: 3000 }, () => ({ modelScore: random(), ruleScore: random(), gift: random() > 0.95 ? 50 : 0 }));
+  const noise = Array.from({ length: 6000 }, () => ({ modelScore: random(), ruleScore: random(), gift: random() > 0.95 ? 50 : 0 }));
   assert.equal(modelBeatsRule(noise, { random }).verdict, 'use_rule');
 });
 

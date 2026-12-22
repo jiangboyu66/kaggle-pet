@@ -338,7 +338,7 @@ colors = ["#888" if m != OURS else "#c2410c" for m in order]
 ax.barh(order, t20.dollars, xerr=[t20.dollars - t20.lo, t20.hi - t20.dollars], color=colors, capsize=3)
 ax.invert_yaxis()
 ax.set_xlabel("US dollars raised per 1,000 asks (holdout, asking the top 20%)")
-ax.set_title("A classifier alone raises less than random choice")
+ax.set_title("Ranking by chance alone raises no more than random choice")
 plt.tight_layout()
 plt.savefig(os.path.join(OUT, "value_per_1000_asks.png"), dpi=150)
 plt.show()
@@ -346,11 +346,12 @@ plt.show()
 # %% [markdown]
 # **Reading the table.**
 #
-# * The classifier that predicts only whether someone gives is **worse than random**. People who give often give
-#   little; ranking by likelihood fills the list with small donors. This is the most common way to build this
-#   product, and it loses money.
+# * The classifier that predicts only whether someone gives raises **no more than random choice** at any budget.
+#   People who give often give little; ranking by likelihood fills the list with small donors. This is the most
+#   common way to build this product, and it wastes the model.
 # * The best hand rule is "largest ever gift first". Our model beats it at every budget, and the interval for the
-#   difference excludes zero. The gain over that rule is about a tenth, which is modest.
+#   difference excludes zero. The gain over that rule is about a tenth at the top 10% to 20%, which is modest, and
+#   shrinks to about 3% when half the file is asked.
 # * Gradient boosting on the same 20 features is not better beyond noise, so we removed it from the product.
 # * Boosting on all 470 columns is better, but it leans on data a shelter does not have. We report it as the
 #   ceiling and do not use it.
@@ -445,6 +446,12 @@ for size in (500, 1000, 2000, 5000, 20000, len(Xl)):
 curve = pd.DataFrame(curve)
 print(curve.round(0).to_string(index=False))
 print("best hand rule for comparison: %.0f" % per_1000(S[BEST_RULE], hd, 0.2))
+
+# %% [markdown]
+# With 2,000 asked donors or fewer, a refit is unstable and on average does **not** beat the best hand rule. From
+# about 5,000 it does. The app therefore keeps the shipped model until a group has 5,000 asks with known outcomes,
+# and its built-in check (`modelBeatsRule` in `site/js/core/rules.js`) switches to the hand rule whenever the
+# model's advantage on the group's own results is not clearly above zero. Refitting inside the app is not built yet.
 
 # %% [markdown]
 # ## 8. Matching grants: a rule, not a model
@@ -578,8 +585,8 @@ print(json.dumps(export["validation"], indent=1))
 #
 # * **Place and time.** The donors are American and the mailing was paper, in 1997. Malaysian donors giving by
 #   DuitNow QR in 2027 may behave differently. What we expect to carry over is the structure (rank by expected
-#   money, not by likelihood), not the coefficients. The app refits on a group's own results and falls back to the
-#   hand rule if the model does not beat it there.
+#   money, not by likelihood), not the coefficients. The app can compare the model with the hand rule on a group's
+#   own results and falls back to the rule if the model does not clearly win there.
 # * **Currency.** The app rescales amounts so that a group's typical gift lines up with the typical gift in the
 #   training data. That is an assumption, not a result.
 # * **Population.** Everyone in the file last gave 13 to 24 months before the mailing, with a few exceptions. The
