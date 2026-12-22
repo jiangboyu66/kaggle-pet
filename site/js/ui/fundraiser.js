@@ -317,7 +317,7 @@ function selfCheck(plan, states) {
   const money = (sen) => rm(Math.round(sen));
   const rankLine = mode === 'rule' ? 'Ranking check: the list is ranked by the hand rule itself, so there is nothing to compare it with.'
     : rank.verdict === 'not_enough_data'
-    ? `Ranking check: compares the ranking in use with the hand rule on your own results once ${rank.needed.toLocaleString('en')} appeals have finished. With fewer, gifts are too rare to tell two rankings apart; this check is for a platform-sized file.`
+    ? `Ranking check: compares the ranking in use with the hand rule on your own results once ${rank.needed.toLocaleString('en')} appeals have finished. With fewer, gifts are too rare to tell two rankings apart. Even then it can catch a ranking that does harm more easily than confirm one that helps, and it learns little if only the top of the list was ever asked. This check is for a platform-sized file.`
     : rank.verdict === 'model_ahead' ? `Ranking check on ${plural(rank.asks, 'ask')}: the top fifth under the ranking in use brought in ${money(rank.diff)} more per ask than the hand rule’s top fifth (95% interval ${money(rank.lo)} to ${money(rank.hi)}). Keep it.`
     : rank.verdict === 'rule_ahead' ? `Ranking check on ${plural(rank.asks, 'ask')}: the hand rule’s top fifth brought in ${money(-rank.diff)} more per ask than the ranking in use (95% interval ${money(-rank.hi)} to ${money(-rank.lo)}). Switch “Rank by” to the hand rule.`
     : `Ranking check on ${plural(rank.asks, 'ask')}: no clear difference between the ranking in use and the hand rule (95% interval ${money(rank.lo)} to ${money(rank.hi)} per ask).`;

@@ -32,6 +32,21 @@ test('feature builder matches the notebook on 200 synthetic gift logs', () => {
   assert.ok(withFeatures > 150);
 });
 
+test('whole-donor scoring matches the notebook on 200 gift logs in a group\'s own currency, very large gifts included', () => {
+  const fixtures = read('./fixtures/donor_fixtures.json');
+  assert.equal(fixtures.length, 200);
+  let scored = 0, capped = 0;
+  for (const f of fixtures) {
+    const got = scoreDonor(model, f.gifts.map(([month, amount]) => ({ month, amount })), f.today_month, f.typical_gift);
+    if (f.out === null) { assert.equal(got, null); continue; }
+    scored += 1;
+    if (got.aboveTestedAmounts) capped += 1;
+    for (const key of ['chance', 'size', 'expected']) assert.ok(close(got[key], f.out[key]), `${key}: ${got[key]} vs ${f.out[key]}`);
+  }
+  assert.ok(scored > 150, 'most fixtures have a usable past gift');
+  assert.ok(capped > 30, 'the fixtures exercise the cap on very large gifts');
+});
+
 test('blended ranking and ranking check match the notebook on samples of real outcomes', () => {
   const fixtures = read('./fixtures/ranking_fixtures.json');
   assert.ok(fixtures.length >= 4);
@@ -43,6 +58,11 @@ test('blended ranking and ranking check match the notebook on samples of real ou
     assert.equal(got.verdict, verdicts[f.check.verdict]);
     for (const key of ['diff', 'lo', 'hi']) assert.ok(close(got[key], f.check[key]), `${key}: ${got[key]} vs ${f.check[key]}`);
   }
+});
+
+test('the model file comes from a full notebook run, not a quick one', () => {
+  assert.ok(model.validation.bootstrap_draws >= 500, `intervals from ${model.validation.bootstrap_draws} draws: run the notebook without SECOND_GIFT_FAST`);
+  assert.ok(model.validation.blend.bootstrap_draws >= 2000, 'the comparison with the hand rule needs its full number of draws');
 });
 
 test('the app uses the blend weight and the self-check settings the notebook chose', () => {

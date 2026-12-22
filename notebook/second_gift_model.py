@@ -41,17 +41,23 @@
 # **What we found, in short.**
 #
 # 1. On unseen donors of the organisation it was fitted on, the model raises more money per ask than every hand
-#    rule we tried (section 4).
+#    rule we tried (section 4). Scored by the rule of the 1998 competition this file comes from, on that
+#    competition's own validation donors, it keeps $14,675 where the best of the 21 entries kept $14,712. We use
+#    that as a check on the size of our numbers, not as a result of ours.
 # 2. On the second organisation it does **not** beat the best hand rule where it matters most, at the top of the
 #    list (section 7). A model that looked good on one charity's data would have cost a second charity money.
 # 3. So the app does not rank by the model alone. Its default order is the average of two positions: the donor's
-#    position by the model and their position by the hand rule "largest ever gift first". On both organisations
-#    this was never clearly worse than the hand rule and was better on most cuts (section 7).
+#    position by the model and their position by the hand rule "largest ever gift first". Over both whole files
+#    this was never behind the hand rule, and it was ahead in six of eight comparisons, two of them only just.
+#    One cut of the second file that we made afterwards is less kind, and we show it (section 7).
 # 4. How many people answer does not carry over between organisations either. A group can measure its own level
-#    from about 100 asks. Telling two rankings apart takes tens of thousands of asks, so a single shelter cannot
-#    do it and the app says so (section 8).
+#    from about 100 asks. Catching a useless ranking takes about 10,000 asks with known outcomes and confirming a
+#    good one about 50,000, so a single shelter cannot do it and the app says so (section 8).
 # 5. Three things we tried and removed: gradient boosting (no better), a model to aim matching grants (did not
 #    beat chance), and a model for how much to ask (no data to test it).
+# 6. The app never sees the summary fields the model was fitted on. It builds them from a gift log. On 19,879 real
+#    donors whose every gift is listed, the app's own code path gives the same features and raises the same money
+#    as the path used in training (section 10).
 #
 # The notebook runs top to bottom in a few minutes on a CPU. It needs internet access to download the two files,
 # or the files attached as a Kaggle dataset.
@@ -213,6 +219,13 @@ def derived(x):
     return x
 
 
+def receipts(d):
+    """Month and amount of each gift made in reply to the 22 earlier mailings: two arrays, donors x 22."""
+    when = np.stack([yymm(d[f"RDATE_{k}"]).values for k in range(3, 25)], 1)
+    amount = np.stack([pd.to_numeric(d[f"RAMNT_{k}"], errors="coerce").values for k in range(3, 25)], 1)
+    return when, amount
+
+
 def kdd_features(d):
     x = pd.DataFrame(index=d.index)
     x["recency_m"] = REF - yymm(d.LASTDATE).clip(upper=REF)
@@ -220,8 +233,7 @@ def kdd_features(d):
     x["n_gifts"], x["total"], x["avg"] = d.NGIFTALL, d.RAMNTALL, d.AVGGIFT
     x["last"], x["max"], x["min"] = d.LASTGIFT, d.MAXRAMNT, d.MINRAMNT
     # Gifts made in reply to the 22 earlier mailings, with their dates.
-    when = np.stack([yymm(d[f"RDATE_{k}"]).values for k in range(3, 25)], 1)
-    amount = np.stack([pd.to_numeric(d[f"RAMNT_{k}"], errors="coerce").values for k in range(3, 25)], 1)
+    when, amount = receipts(d)
     ago = REF - when
     known = (ago > 0) & ~np.isnan(amount)  # drops the few receipts dated on or after the mailing (leakage)
     for lo, hi in WINDOWS:
@@ -495,21 +507,45 @@ asked = {
     "Boosting, all 470 columns (not portable): ask if expected gift > cost": S["Boosting, all 470 columns (not portable)"] > COST,
 }
 net = lambda mask, i=slice(None): (hd[i] - COST)[mask[i]].sum()
-net_table = pd.DataFrame({"net_dollars": {k: net(m) for k, m in asked.items()}, "share_asked": {k: m.mean() for k, m in asked.items()}})
-print(net_table.assign(net_dollars=net_table.net_dollars.round(0), share_asked=(100 * net_table.share_asked).round(1)).to_string())
-k_everyone, k_rule, _, k_ours, _ = asked
+k_everyone, k_rule, _, k_ours, k_ceiling = asked
 rng_net = np.random.default_rng(41)
-gaps = np.array([[net(asked[k_ours], i) - net(asked[k_rule], i), net(asked[k_ours], i) - net(asked[k_everyone], i)]
-                 for i in (rng_net.integers(0, n, n) for _ in range(N_BOOT))])
-net_gap_rule = (net(asked[k_ours]) - net(asked[k_rule]), *np.percentile(gaps[:, 0], [2.5, 97.5]))
-net_gap_all = (net(asked[k_ours]) - net(asked[k_everyone]), *np.percentile(gaps[:, 1], [2.5, 97.5]))
+net_boot = pd.DataFrame([{k: net(m, i) for k, m in asked.items()} for i in (rng_net.integers(0, n, n) for _ in range(N_BOOT))])
+net_table = pd.DataFrame({"net_dollars": {k: net(m) for k, m in asked.items()}, "lo": net_boot.quantile(0.025), "hi": net_boot.quantile(0.975),
+                          "share_asked_pct": {k: 100 * m.mean() for k, m in asked.items()}}).loc[list(asked)]
+print(net_table.round({"net_dollars": 0, "lo": 0, "hi": 0, "share_asked_pct": 1}).to_string())
+net_gap = lambda a, b: (net(asked[a]) - net(asked[b]), *np.percentile(net_boot[a] - net_boot[b], [2.5, 97.5]))
+net_gap_rule, net_gap_all, net_gap_ceiling = net_gap(k_ours, k_rule), net_gap(k_ours, k_everyone), net_gap(k_ours, k_ceiling)
 print("\nours minus the hand rule with its best cut-off: $%.0f (95%% CI %.0f to %.0f), which is %.0f%% more" % (*net_gap_rule, 100 * net_gap_rule[0] / net(asked[k_rule])))
 print("ours minus asking everyone: $%.0f (95%% CI %.0f to %.0f), which is %.0f%% more" % (*net_gap_all, 100 * net_gap_all[0] / net(asked[k_everyone])))
+print("ours minus boosting on all 470 columns: $%.0f (95%% CI %.0f to %.0f)" % net_gap_ceiling)
+
+# The 1998 competition scored its entries in exactly this way on exactly these donors: the sum of (gift - $0.68)
+# over the donors an entry chose to mail. Figures as published by the organisers (KDnuggets News 98:n19,
+# https://www.kdnuggets.com/news/98/n19.html).
+CUP_1998 = dict(source="KDnuggets News 98:n19", entries=21, mail_everyone=10560, best_three=[14712, 14662, 13954])
+print("\nKDD Cup 1998, same donors and same rule: mailing everyone $%s; the three best of %d entries $%s, $%s and $%s." % (
+    f"{CUP_1998['mail_everyone']:,}", CUP_1998["entries"], *[f"{v:,}" for v in CUP_1998["best_three"]]))
+print("This notebook: mailing everyone $%s; our 20-feature model $%s (95%% interval %s to %s)." % tuple(
+    f"{v:,.0f}" for v in (net(asked[k_everyone]), net(asked[k_ours]), net_table.lo[k_ours], net_table.hi[k_ours])))
 
 print("\nShare of all the money in the holdout that the top of each list brings in:")
 capture = pd.DataFrame({m: {f"top {s:.0%}": 100 * per_1000(S[m], hd, s) * int(n * s) / 1000 / hd.sum() for s in (0.1, 0.2, 0.3, 0.5, 0.7)}
                         for m in (OURS, BEST_RULE, CLASSIFIER, "Random")}).T
 print(capture.round(1).to_string())
+
+# %% [markdown]
+# **A check from outside.** The 1998 competition scored its 21 entries by exactly this sum over exactly these
+# 96,367 donors, so the figures can be put side by side. Mailing everyone gives $10,560 in the organisers' table
+# and here, which confirms that we score the same way. The three best entries kept $14,712, $14,662 and $13,954.
+# Our model keeps $14,675.
+#
+# What this does and does not show. We did not take part, the answers have been public for years, and we have
+# twenty-five years of hindsight. Our own interval runs from about $12,200 to $17,500, so the order among the top
+# figures means nothing. It does show that a model of 42 numbers on 20 gift-log features is in the range of the
+# best entries, which had all 481 fields to work with. It is a check on the size of our numbers.
+#
+# Boosting on all 470 columns keeps more than any 1998 entry did. Gradient boosting did not exist in 1998, and the
+# interval for its lead over our model includes zero, so we read that row as a ceiling with noise in it.
 
 # %% [markdown]
 # ### When does choosing matter at all?
@@ -591,8 +627,10 @@ def by_group(label, bins, names):
     t = pd.DataFrame({"group": g, "predicted": e_hat, "actual": hd, "gave": hb}).groupby("group", observed=True).agg(
         donors=("actual", "size"), predicted=("predicted", "mean"), actual=("actual", "mean"), response=("gave", "mean"))
     se = pd.DataFrame({"group": g, "actual": hd}).groupby("group", observed=True).actual.sem()
-    t["actual_95"] = (1.96 * se).round(3)
+    t["actual_95"] = 1.96 * se
+    t["gap"] = t.predicted - t.actual
     t["pred_over_actual"] = t.predicted / t.actual
+    t["gap_outside_interval"] = t.gap.abs() > t.actual_95
     return t.round(3)
 
 
@@ -606,10 +644,17 @@ for title, t in groups.items():
     print(t.to_string())
 
 # %% [markdown]
-# **What this shows.** The model is close for the large middle groups and least reliable at the edges: very large
-# past gifts (few people, big swings) and donors outside the 13-to-24-month lapsed window this file was built from.
-# The app therefore shows a warning for donors whose last gift is under 4 or over 27 months ago, which is outside
-# anything tested here, and never asks someone who gave in the last 3 months (a rule, not a model result).
+# **What this shows.** Of fourteen groups, one has a gap larger than its sampling error, and only just: donors
+# silent for more than 20 months gave 8% more than predicted. Among fourteen comparisons one such gap is what
+# chance alone would produce. The two largest gaps in percent are among donors whose last gift was over $25 and
+# donors who gave within the last 12 months. The model is 11% to 13% low there, inside intervals that are wide
+# because those groups are small and their gifts large.
+#
+# So this table does not show the model to be wrong in any group. It shows where the data are too thin to tell,
+# and that is where a mistake would cost most: among the largest donors. The app therefore shows a warning for
+# donors whose last gift is under 4 or over 27 months ago, which is outside anything in this file. It counts a
+# gift above $100, the 99.5th percentile of the largest gift in this file, as $100. And it never asks someone who
+# gave in the last 90 days, which is a rule and not a model result.
 
 # %% [markdown]
 # ### A part of the country the model never saw
@@ -686,9 +731,14 @@ for a, b in KFold(5, shuffle=True, random_state=1).split(Xk_own):
     own_e[b], own_p[b] = m.expected(Xk_own.iloc[b]), m.chance(Xk_own.iloc[b])
 
 K_MODEL, K_RULE = "Two-part model, fitted on KDD (the transfer test)", "Rule: largest ever gift first"
+recent2 = -k2.mrm2.values.astype(float)
+fifths = lambda v: pd.qcut(pd.Series(v).rank(method="first"), 5, labels=False).values.astype(float)
 SK = {
     "Random": np.zeros(len(k2)),
-    "Rule: most recent donors first": -k2.mrm2.values.astype(float),
+    "Rule: most recent donors first": recent2,
+    "Rule: RFM score (recency, number of gifts, largest gift)": fifths(recent2) + fifths(k2.freq.values) + fifths(largest2),
+    "Rule: recency and largest gift, positions averaged": (rankdata(recent2) + rankdata(largest2)) / (2 * len(k2)),
+    "Rule: largest ever gift first, the more recent first among equals": rankdata(largest2, method="dense") * 1000.0 + rankdata(recent2) / len(k2) * 999,
     K_RULE: largest2,
     "Classifier only, fitted on KDD": shared_model.chance(Xk),
     K_MODEL: shared_model.expected(Xk),
@@ -712,6 +762,12 @@ for s in SHARES:
 # ever gift first" raises clearly more. The model only pulls ahead when half the file is asked. Fitting the same
 # model on this organisation's own donors closes most of the gap, so the form of the model is not the problem. The
 # coefficients are.
+#
+# Is "largest ever gift first" the right rule to beat here? We tried three more hand rules that bring in how
+# recently the donor gave. At the top 10% and 20% none comes near it, except the version that only uses recency
+# to order donors with the same largest gift, which is the same rule within noise. When half the file is asked,
+# the rules that weigh recency do better than it and about as well as the model. A fundraiser asks the top of
+# the list, so "largest ever gift first" stays the rule to beat.
 #
 # Why: the two donor bases behave differently along the one dimension that matters most.
 
@@ -759,8 +815,9 @@ print("\nThe other way round: a model fitted on Karlan-List, scored on the KDD h
 # half of Karlan-List. On KDD the blend uses the shipped 20-feature model; on Karlan-List the 7-feature one.
 #
 # One caveat, stated plainly: we thought of blending, and of using ranks, after looking at all of the Karlan-List
-# file and at the KDD holdout. Only the weight was chosen blind. The test below is therefore weaker than a test on
-# a third organisation would be, and we do not have one.
+# file and at the KDD holdout. The weight was then set on the development data, but by a person who had already
+# seen how the model fared on every donor in both files. The test below is therefore not a blind test. It is
+# weaker than a test on a third organisation would be, and we do not have one.
 
 # %%
 def share_rank(score):
@@ -793,22 +850,51 @@ print(dev_table.round(1).to_string())
 BLEND_W = float(WEIGHTS[int(np.argmax(dev_table["worse of the two"].values))])
 print("\nchosen weight on the model:", BLEND_W)
 
-rng_b = np.random.default_rng(48)
-blend_rows = []
-for name, (ms, rs, g) in tests.items():
-    scores = {"rule": rs, "model": ms, "blend": blend(ms, rs, BLEND_W)}
-    idx = [rng_b.integers(0, len(g), len(g)) for _ in range(N_BOOT)]
+N_BLEND = 100 if FAST else 2000   # more draws than elsewhere: the reading below depends on where each interval ends
+
+
+def against_rule(name, model_score, rule_score, gift, weight, seed):
+    """The hand rule, the model alone and the two together on one set of donors: dollars per 1,000 asks, and the
+    difference to the hand rule with 95% and 99% bootstrap intervals."""
+    scores = {"rule": rule_score, "model": model_score, "blend": blend(model_score, rule_score, weight)}
+    r = np.random.default_rng(seed)
+    idx = [r.integers(0, len(gift), len(gift)) for _ in range(N_BLEND)]
+    out = []
     for s in SHARES:
-        value = {k: per_1000(v, g, s) for k, v in scores.items()}
-        boot = {k: np.array([per_1000(v[i], g[i], s) for i in idx]) for k, v in scores.items()}
-        row = dict(test=name, asked=f"top {s:.0%}", share=s, **value)
+        value = {k: per_1000(v, gift, s) for k, v in scores.items()}
+        boot = {k: np.array([per_1000(v[i], gift[i], s) for i in idx]) for k, v in scores.items()}
+        row = dict(test=name, donors=len(gift), asked=f"top {s:.0%}", share=s, **value)
         for k in ("model", "blend"):
             row[k + "_minus_rule"] = value[k] - value["rule"]
             row[k + "_lo"], row[k + "_hi"] = np.percentile(boot[k] - boot["rule"], [2.5, 97.5])
-        blend_rows.append(row)
-blend_table = pd.DataFrame(blend_rows)
-print("\nTest data: dollars per 1,000 asks, and the difference to the hand rule with 95% intervals")
-print(blend_table.drop(columns="share").round(0).to_string(index=False))
+            row[k + "_lo99"], row[k + "_hi99"] = np.percentile(boot[k] - boot["rule"], [0.5, 99.5])
+            row[k + "_verdict"] = verdict(row[k + "_lo"], row[k + "_hi"], row[k + "_lo99"], row[k + "_hi99"])
+        out.append(row)
+    return out
+
+
+def verdict(lo, hi, lo99, hi99):
+    """Ahead or behind when the 95% interval excludes zero; "only just" when the 99% interval does not."""
+    if lo > 0:
+        return "ahead" if lo99 > 0 else "ahead, only just"
+    if hi < 0:
+        return "behind" if hi99 < 0 else "behind, only just"
+    return "no clear difference"
+
+
+def show(table):
+    cols = ["test", "asked", "rule", "model", "blend"]
+    t = table[cols].round(0).copy()
+    for k in ("model", "blend"):
+        t[k + " minus rule"] = ["%+.0f (%+.0f to %+.0f): %s" % v for v in zip(table[k + "_minus_rule"], table[k + "_lo"], table[k + "_hi"], table[k + "_verdict"])]
+    print(t.to_string(index=False))
+
+
+blend_table = pd.DataFrame(sum((against_rule(name, ms, rs, g, BLEND_W, 48 + j) for j, (name, (ms, rs, g)) in enumerate(tests.items())), []))
+print("\nTest data: dollars per 1,000 asks, and the difference to the hand rule (95%% interval in brackets, %d draws)" % N_BLEND)
+show(blend_table)
+print("\nThe two together against the hand rule, over the %d comparisons:" % len(blend_table), blend_table.blend_verdict.value_counts().to_dict())
+print("The model alone against the hand rule:", blend_table.model_verdict.value_counts().to_dict())
 
 # %%
 fig, axes = plt.subplots(1, 2, figsize=(10, 4.2))
@@ -834,19 +920,66 @@ plt.savefig(os.path.join(OUT, "second_organisation.png"), dpi=150)
 plt.show()
 
 # %% [markdown]
-# **Reading the test.**
+# **Reading the test.** "Ahead" and "behind" mean that the 95% interval for the difference to the hand rule
+# excludes zero. "Only just" means that the 99% interval does not.
 #
 # * On the organisation the model was fitted on, the model alone is best. The blend gives up about a third of
-#   that gain and is still clearly ahead of the hand rule at every list size.
-# * On the second organisation the model alone is clearly worse than the hand rule at the top 10% and 20%. The
-#   blend is not: its interval against the hand rule includes zero there, and it is clearly ahead from 30% on.
-# * In no test is the blend clearly worse than the hand rule, and in six of the eight it is clearly better. The
-#   model alone is clearly worse twice.
+#   that gain and stays ahead of the hand rule at every list size: clearly at 20% and 30%, only just at 10% and
+#   50%.
+# * On the second organisation the model alone is behind the hand rule at the top 10% and 20%. The blend is not:
+#   there is no clear difference at those sizes, and it is ahead at 30% and 50%.
+# * So in the eight comparisons the blend is ahead in four, ahead only just in two, and no different in two. It
+#   is behind in none. The model alone is behind in two.
 #
 # The app's default ranking is therefore the blend. It keeps the model's estimates for the amounts it shows and
 # for deciding who is not worth a paid message, and it offers the plain hand rule as a switch. What we give up is
-# about 3% on a file that happens to resemble the KDD donors. What we avoid is raising 20% to 40% less than a
-# one-line rule at the top of a list that does not.
+# about 3% on a file that happens to resemble the KDD donors. What we avoid is what the model alone did at the top
+# of the second organisation's list.
+
+# %% [markdown]
+# ### Two more looks at the second organisation
+#
+# Neither of these is a clean test, and we report them because a reader would ask.
+#
+# **The whole file.** Half of it helped to set the weight, so for the blend this is not a test. For the model
+# alone it is: no part of the Karlan-List file was used to fit it.
+#
+# **Donors like the ones the model was fitted on.** Almost every KDD donor last gave 4 to 27 months before the
+# mailing, and the app marks donors outside that window as untested. So we cut the Karlan-List file the same way.
+# We made this cut after an outside review of our results asked for it, and it is one of many cuts one could make.
+
+# %%
+months_since = k2.mrm2.values.astype(float)
+in_window = (months_since >= 4) & (months_since <= 27)
+looks = {"Karlan-List, whole file": np.ones(len(k2), bool),
+         "Karlan-List, last gift 4 to 27 months before the letter": in_window,
+         "Karlan-List, last gift over 27 months before": months_since > 27,
+         "Karlan-List, last gift under 4 months before": months_since < 4}
+other_looks = pd.DataFrame(sum((against_rule(name, SK[K_MODEL][m], largest2[m], amt2[m], BLEND_W, 60 + j) for j, (name, m) in enumerate(looks.items())), []))
+print("Karlan-List donors by months since the last gift: under 4: %d, 4 to 27: %d, over 27: %d" % ((months_since < 4).sum(), in_window.sum(), (months_since > 27).sum()))
+print("Response and dollars per ask in those three groups:", [(round(100 * gave2[m].mean(), 2), round(float(amt2[m].mean()), 2)) for m in (months_since < 4, in_window, months_since > 27)])
+print()
+show(other_looks)
+whole = other_looks[other_looks.test == "Karlan-List, whole file"].set_index("share")
+print("\nWhole file, the model alone against the hand rule: %s" % ", ".join("top %.0f%%: %+.0f%%" % (100 * sh, 100 * r.model_minus_rule / r.rule) for sh, r in whole.iterrows()))
+
+# %% [markdown]
+# **Reading these.**
+#
+# * *Whole file.* The model alone raised 37% less than the hand rule when the top 10% were asked and 17% less at
+#   the top 20%. On the test half alone the same figures are 40% and 20%. The blend shows no clear difference to
+#   the rule at those two sizes and is ahead at 30% and 50%, as on the test half.
+# * *Donors 4 to 27 months after their last gift.* Here the blend does less well. At the top 20% it is behind the
+#   hand rule, only just: $155 less per 1,000 asks, interval $316 to $7 less, about 5%. At the top 10% there is
+#   no clear difference, and it is ahead at 30% and 50%. The model alone is behind at 10%, 20% and 30%.
+# * *The other two groups.* Among donors who gave under 4 months before the letter, or over 27 months before,
+#   almost nothing is clear either way. The app does not ask people who gave in the last 90 days at all.
+#
+# What we take from this. Inside each of these groups the blend has no edge over the hand rule at the top of the
+# list. Its gain shows over whole files and at the larger list sizes. So the claim we can support is narrow: over
+# both whole files the blend was never behind the best hand rule, and it avoided the model's large loss. It is
+# not a promise for every cut of every file. The hand rule stays one click away in the app, and section 8 is
+# about how a group could tell which of the two serves it better.
 
 # %% [markdown]
 # ## 8. What a group can check on its own results
@@ -958,23 +1091,28 @@ print("\nLargest share of runs with the opposite, wrong verdict in any cell: %.1
 RANKING_MIN_ASKS = 10000   # our choice from the table above; the app uses the same number
 
 # %% [markdown]
-# **What this shows.** Gifts are rare and uneven, so two rankings are hard to tell apart. With 5,000 asks the
-# check confirms a ranking that really is better only about one time in six, and catches a useless one about one
-# time in four. At 10,000 asks it catches a useless ranking about half the time, at 20,000 nearly nine times in
-# ten. It almost never gives the opposite verdict (under 3% of runs in every cell); it mostly says "no clear
-# difference", which is the honest answer at that size. When a group has only asked the top of its list (case B),
-# the check has even less to work with.
+# **What this shows.** Gifts are rare and uneven, so two rankings are hard to tell apart.
+#
+# * *A useless ranking* (case C) is caught about one time in four with 5,000 asks, about half the time with
+#   10,000 and nearly nine times in ten with 20,000.
+# * *A ranking that really is better* (case A) is much harder to confirm, because its true lead is small: about
+#   one time in six with 5,000 asks, one in five with 10,000, two in five with 20,000 and 85% with 50,000.
+# * *If only the top of the list was asked* (case B), which is what a group that follows the app does, the check
+#   almost never reaches a verdict: at most one run in ten. To learn which ranking is better, a group has to ask
+#   some people regardless of where they stand on the list. The app does not do that for them.
+# * The check almost never gives the opposite verdict (under 3% of runs in every cell). It mostly says "no clear
+#   difference", which is the honest answer at that size.
 #
 # Case D is the failure from section 7: the model alone, on the organisation where it loses to the hand rule.
 # The check would have caught it about half the time with 10,000 asks and nearly nine times in ten with 20,000.
 #
 # The consequences for the product:
 #
-# * A single shelter cannot test a ranking on its own results. We do not pretend otherwise: below 10,000 asks
-#   with a known outcome the app says the check is waiting, and why.
-# * A platform that holds donation records across many groups can. This check is built for that file.
-# * Until then the protection is the blend itself, which did not lose to the hand rule on either organisation,
-#   and the hand rule is one click away.
+# * A single shelter cannot test a ranking on its own results. We do not pretend otherwise: below 10,000 finished
+#   appeals the app says the check is waiting, and why. From 10,000 it can catch a ranking that does harm. It
+#   cannot yet confirm one that does good.
+# * A platform that holds donation records across many groups can, if part of the file is asked at random.
+# * Until then the protection is the blend itself, and the hand rule one click away.
 #
 # ### Refitting on a group's own results
 #
@@ -1090,21 +1228,46 @@ def coef_block(est, scaler):
                 mean=[float(v) for v in scaler.mean_], scale=[float(v) for v in scaler.scale_])
 
 
-def money(value, lo, hi):
-    return dict(dollars=round(float(value)), lo=round(float(lo)), hi=round(float(hi)))
+def money(value, lo, hi, **more):
+    return dict(dollars=round(float(value)), lo=round(float(lo)), hi=round(float(hi)), **more)
 
 
-def score_json(m, X):
+def against_rule_json(table):
+    """One row per test and list size. `verdict` is the word the app shows next to each figure."""
+    side = lambda r, k: money(getattr(r, k + "_minus_rule"), getattr(r, k + "_lo"), getattr(r, k + "_hi"), lo99=round(float(getattr(r, k + "_lo99"))),
+                              hi99=round(float(getattr(r, k + "_hi99"))), verdict=getattr(r, k + "_verdict"))
+    return [dict(test=r.test, donors=int(r.donors), share=float(r.share), rule=round(float(r.rule)), model=round(float(r.model)), blend=round(float(r.blend)),
+                 model_minus_rule=side(r, "model"), blend_minus_rule=side(r, "blend")) for r in table.itertuples()]
+
+
+def score_json(m, X, part="expected"):
     """Scores donors from the exported file alone, the way the browser does."""
     v = np.log1p(np.clip(X[m["features"]].values, m["clip_lo"], m["clip_hi"]))
     z = lambda block: ((v - block["mean"]) / block["scale"]) @ np.array(block["coef"]) + block["intercept"]
-    return 1 / (1 + np.exp(-z(m["chance"]))) * np.expm1(z(m["size"]) + m["size"]["sigma2"] / 2)
+    chance, size = 1 / (1 + np.exp(-z(m["chance"]))), np.expm1(z(m["size"]) + m["size"]["sigma2"] / 2)
+    return {"chance": chance, "size": size, "expected": chance * size}[part]
+
+
+def score_donor(m, gifts, today_month, typical_gift):
+    """The app's scoring of one donor, from a gift log in the group's own currency. Mirrors scoreDonor() in
+    site/js/core/model.js. Amounts are rescaled so that the group's typical gift lines up with the typical gift in
+    the training data. A gift above the largest the model was fitted on is counted at that size: without this, one
+    very large gift pushes "total given" far past the other amount features, a combination the training data never
+    contains, and the predicted gift size falls as the gift grows. The result is converted back."""
+    k = m["reference_typical_gift"] / (typical_gift if typical_gift > 0 else m["reference_typical_gift"])
+    cap = m["clip_hi"][m["features"].index("max")]
+    feats = features_from_gift_log([(month, min(amount * k, cap)) for month, amount in gifts], today_month)
+    if feats is None:
+        return None
+    row = pd.DataFrame([feats])
+    chance, size = float(score_json(m, row, "chance")[0]), float(score_json(m, row, "size")[0])
+    return dict(chance=chance, size=size / k, expected=chance * size / k)
 
 
 share20 = res[res.share == 0.2].set_index("method")
 export = dict(
     name="second-gift two-part model",
-    version="1.1.0",
+    version="1.2.0",
     trained_on="KDD Cup 1998 learning set, 95,412 lapsed donors of a US national veterans' organisation",
     features=FEATURES,
     clip_lo=[float(v) for v in model.lo], clip_hi=[float(v) for v in model.hi],
@@ -1122,14 +1285,13 @@ export = dict(
         auc=round(float(roc_auc_score(hb, p_hat)), 3),
         net_of_cost=dict(cost_per_ask=COST, ask_everyone=round(float(net(asked[k_everyone]))), rule_with_cut_off=round(float(net(asked[k_rule]))),
                          model=round(float(net(asked[k_ours]))), model_share_asked=round(float(asked[k_ours].mean()), 3),
-                         model_minus_rule=money(*net_gap_rule), model_minus_everyone=money(*net_gap_all)),
+                         model_interval=[round(float(net_table.lo[k_ours])), round(float(net_table.hi[k_ours]))],
+                         model_minus_rule=money(*net_gap_rule), model_minus_everyone=money(*net_gap_all), cup_1998=CUP_1998),
         second_organisation=dict(
             source="Karlan and List (2007), doi:10.7910/DVN/27853", donors=int(len(k2)), response_rate=round(float(gave2.mean()), 4),
             model_features=SHARED, level_ratio=round(level_ratio, 3),
             model_minus_rule={"top %d%%" % (100 * s): money(*v) for s, v in transfer.items()}),
-        blend=dict(weight=BLEND_W, tests=[dict(test=r.test, share=float(r.share), rule=round(float(r.rule)), model=round(float(r.model)), blend=round(float(r.blend)),
-                                               model_minus_rule=money(r.model_minus_rule, r.model_lo, r.model_hi),
-                                               blend_minus_rule=money(r.blend_minus_rule, r.blend_lo, r.blend_hi)) for r in blend_table.itertuples()]),
+        blend=dict(weight=BLEND_W, bootstrap_draws=N_BLEND, tests=against_rule_json(blend_table), other_looks=against_rule_json(other_looks)),
         karlan_list=karlan_summary,
     ),
 )
@@ -1171,28 +1333,109 @@ for size, weight, scorer in ((300, BLEND_W, "blend"), (300, 0.25, "blend"), (100
 with open(os.path.join(OUT, "ranking_fixtures.json"), "w") as f:
     json.dump(ranking_fixtures, f)
 
+# Fixtures 4: whole donors, from a gift log in the group's own currency to the three numbers the app shows.
+# Synthetic logs again, with some very large gifts so that the cap in score_donor() is exercised.
+donor_rng = np.random.default_rng(13)
+donor_fixtures = []
+for _ in range(200):
+    typical_gift = float(donor_rng.choice([8, 30, 50, 120]))
+    gifts = [(int(today - donor_rng.integers(-2, 80)), float(donor_rng.choice([5, 10, 20, 30, 50, 100, 250, 1000, 5000, 20000])))
+             for _ in range(int(donor_rng.integers(1, 12)))]
+    donor_fixtures.append(dict(today_month=today, typical_gift=typical_gift, gifts=[list(g) for g in gifts], out=score_donor(export, gifts, today, typical_gift)))
+with open(os.path.join(OUT, "donor_fixtures.json"), "w") as f:
+    json.dump(donor_fixtures, f)
+
 print("model.json sha256:", hashlib.sha256(open(os.path.join(OUT, "model.json"), "rb").read()).hexdigest())
 print(json.dumps({k: v for k, v in export["validation"].items() if k != "blend"}, indent=1))
+
+# %% [markdown]
+# ### The app's own code path, on real gift logs
+#
+# The model was fitted on summary fields the 1998 file provides (number of gifts, total, largest, last). The app
+# never sees such fields. It computes them from a gift log with `features_from_gift_log`, and scores with
+# `score_donor`. Is that the same thing?
+#
+# For about a fifth of the donors the file also lists every gift they ever made, with month and amount, among the
+# replies to the 22 earlier mailings. For these donors we rebuild the gift log a shelter would hold, run it
+# through the app's two functions, and compare with what the model saw in training.
+
+# %%
+when_h, amount_h = receipts(hold)
+on_file = ~np.isnan(when_h) & ~np.isnan(amount_h)
+whole_history = (on_file.sum(1) == hold.NGIFTALL.values) & (on_file.sum(1) > 0) & ~(on_file & (when_h >= REF)).any(1)
+rows_w = np.flatnonzero(whole_history)
+real_logs = [list(zip(when_h[r][on_file[r]].astype(int).tolist(), amount_h[r][on_file[r]].tolist())) for r in rows_w]
+from_log = pd.DataFrame([features_from_gift_log(g, REF) for g in real_logs])[FEATURES]
+in_file = Xh.iloc[rows_w].reset_index(drop=True)
+same = np.isclose(from_log.values, in_file.values, rtol=1e-6, atol=1e-6)
+print("%d of %d holdout donors (%.1f%%) have their whole gift history listed gift by gift" % (len(rows_w), n, 100 * len(rows_w) / n))
+print("donors for whom the gift-log builder gives the same value as the file's own field, by feature (%):")
+print(pd.Series(100 * same.mean(0), index=FEATURES).round(1).to_string())
+print("all 20 features the same: %.1f%% of these donors" % (100 * same.all(1).mean()))
+
+app_score = np.array([score_donor(export, g, REF, export["reference_typical_gift"])["expected"] for g in real_logs])
+fit_score, rule_w, gift_w = S[OURS][rows_w], rule_h[rows_w], hd[rows_w]
+print("\nexpected gift, app path against training path: correlation %.4f, largest relative difference %.3f, donors differing by more than 1%%: %d" % (
+    np.corrcoef(app_score, fit_score)[0, 1], np.max(np.abs(app_score / fit_score - 1)), int((np.abs(app_score / fit_score - 1) > 0.01).sum())))
+differ = np.abs(app_score / fit_score - 1) > 0.01
+cap = export["clip_hi"][FEATURES.index("max")]
+has_large_gift = np.array([max(a for _, a in g) > cap for g in real_logs])
+print("of those %d donors, %d have a field that does not match and %d have a gift above $%.0f, which the app counts as $%.0f; neither: %d" % (
+    differ.sum(), (differ & ~same.all(1)).sum(), (differ & has_large_gift).sum(), cap, cap, (differ & same.all(1) & ~has_large_gift).sum()))
+rng_w = np.random.default_rng(51)
+idx_w = [rng_w.integers(0, len(rows_w), len(rows_w)) for _ in range(N_BOOT)]
+log_path_rows = []
+for share in SHARES:
+    v = {"rule": per_1000(rule_w, gift_w, share), "training path": per_1000(fit_score, gift_w, share), "app path": per_1000(app_score, gift_w, share)}
+    gap = np.array([per_1000(app_score[i], gift_w[i], share) - per_1000(rule_w[i], gift_w[i], share) for i in idx_w])
+    log_path_rows.append(dict(asked=f"top {share:.0%}", **v, app_minus_rule=v["app path"] - v["rule"], lo=np.percentile(gap, 2.5), hi=np.percentile(gap, 97.5)))
+log_path = pd.DataFrame(log_path_rows)
+print("\ndollars per 1,000 asks on these donors:")
+print(log_path.round(0).to_string(index=False))
+
+print("\nA gift that grows must never lower the prediction. One past gift, 18 months ago, typical gift 30:")
+for amount in (10, 30, 100, 300, 1000, 10000, 100000):
+    out = score_donor(export, [(REF - 18, float(amount))], REF, 30.0)
+    print("  gift %7d -> chance %.4f, size %8.2f, expected %.3f" % (amount, out["chance"], out["size"], out["expected"]))
+
+# %% [markdown]
+# **What this shows.**
+#
+# * The app's feature builder reproduces the file's own fields for 99.8% of these 19,879 donors, on all 20
+#   features. The rest are donors whose "last gift" fields in the file do not match their listed gifts.
+# * Scored through the app's code path, these donors raise the same money as when scored the way the model was
+#   fitted: the two differ by $1 to $9 per 1,000 asks at every list size.
+# * On this fifth of the file alone, the model is not clearly ahead of the hand rule: every interval includes
+#   zero. These are newer donors with short histories, and the group is a fifth the size of the holdout. Read
+#   this as a check of the code path, not as a second estimate of what the model is worth.
+# * A gift above the largest the model knows no longer lowers the prediction. The predicted chance is not
+#   monotone in the amount: it falls, then rises a little once some features reach their limits. The predicted
+#   gift size and the expected gift never fall.
 
 # %% [markdown]
 # ### Is the live demo running this model?
 #
 # The cell fetches the model file the live demo serves and scores the holdout donors with it. If the demo runs
-# the model from this notebook, the two sets of numbers agree. Without internet access the cell says so and the
-# notebook carries on. (Set `SECOND_GIFT_LIVE_MODEL` to a file path to check a local copy instead.)
+# the model from this notebook, the two sets of numbers agree. If the demo's address cannot be reached from where
+# the notebook runs, the cell reads the same file from the branch of the public repository that the demo is
+# served from, and says so. (Set `SECOND_GIFT_LIVE_MODEL` to a file path to check a local copy instead.)
 
 # %%
 LIVE_MODEL = os.environ.get("SECOND_GIFT_LIVE_MODEL", "https://jiangboyu66.github.io/kaggle-pet/model/model.json")
-try:
-    raw = urllib.request.urlopen(LIVE_MODEL, timeout=30).read() if LIVE_MODEL.startswith("http") else open(LIVE_MODEL, "rb").read()
+PUBLISHED_BRANCH = "https://raw.githubusercontent.com/jiangboyu66/kaggle-pet/gh-pages/model/model.json"
+for where in dict.fromkeys([LIVE_MODEL, PUBLISHED_BRANCH]):
+    try:
+        raw = urllib.request.urlopen(where, timeout=30).read() if where.startswith("http") else open(where, "rb").read()
+    except Exception as err:
+        print("could not read", where, "from here:", err)
+        continue
     live = json.loads(raw)
     worst = float(np.max(np.abs(score_json(live, Xh) / score_json(export, Xh) - 1)))
-    print("model file checked:", LIVE_MODEL)
+    print("model file checked:", where)
     print("its version: %s, blend weight: %s" % (live.get("version"), live.get("blend_weight")))
     print("largest difference in expected gift between that file and this notebook, over %d holdout donors: %.2e" % (n, worst))
     print("same model:", worst < 1e-6 and live.get("blend_weight") == export["blend_weight"])
-except Exception as err:
-    print("could not read", LIVE_MODEL, "from here:", err)
+    break
 
 # %% [markdown]
 # ## 11. Limits
@@ -1202,14 +1445,20 @@ except Exception as err:
 #   in the same country can differ, which is why the app ranks by the blend and not by the model.
 # * **The second organisation tests a smaller model.** Its file has four history fields, so the transfer test uses
 #   a 7-feature version of the model. The shipped 20-feature model has only been tested on KDD donors.
-# * **The blend was not found blind.** Its form was chosen after seeing both files; only its weight was chosen on
-#   development data. A third organisation would be the real test.
+# * **The blend was not found blind.** Its form was chosen after seeing both files, and its weight was set by
+#   someone who had seen them too. In one cut of the second file made afterwards it is behind the hand rule at
+#   the top 20%, only just (section 7). A third organisation would be the real test.
+# * **Response, not cause.** In both files everyone was asked, so the model predicts who gives when asked. It
+#   cannot say how much of that money the ask itself brought in, and some of these donors would have given
+#   anyway. Only an organisation that leaves a random part of its file un-asked can measure that.
 # * **The level.** How many people answer did not carry over (section 8). The app asks the fundraiser for their
 #   own level and measures it from their results. Until they have about 100 asks, the amounts shown are rough.
 # * **Currency.** The app rescales amounts so that a group's typical gift lines up with the typical gift in the
 #   training data. That is an assumption, not a result.
-# * **Population.** Almost everyone in the KDD file last gave 13 to 24 months before the mailing. The model has
-#   not been tested on recent or long-gone donors.
+# * **Population.** Almost everyone in the KDD file last gave 13 to 24 months before the mailing, and nobody
+#   under 4 or over 27. The model has not been tested on recent or long-gone donors of that organisation.
+# * **The code path.** The check in section 10 covers the fifth of donors whose every gift is listed. For the
+#   rest, the file's summary fields include gifts we cannot see one by one.
 # * **One appeal.** We see the response to a single mailing. We cannot say when to ask or how often.
 # * **Amounts and matching.** Not modelled, for the reasons in section 9.
 # * **No field test.** Nothing here has been tried with PetFinder.my donors. Every payment in the demo is simulated.

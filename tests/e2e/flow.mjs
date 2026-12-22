@@ -465,6 +465,10 @@ try {
   assert.match(await secondTest.locator('tbody tr').first().innerText(), /top 10%[\s\S]*▼ clearly lower[\s\S]*≈ no clear difference/);
   await secondTest.getByText(/never clearly worse than the rule, on either charity/).waitFor();
   await page.getByText(/answered at \d+% of the rate the model expected/).waitFor();
+  // The outside check against the 1998 competition, and the cut that is less kind to the app's ranking.
+  assert.match(await page.locator('#cup').innerText(), /21 entries[\s\S]*\$14,712[\s\S]*the model in this app keeps \$14,675/);
+  assert.match(await page.locator('#window-cut').innerText(), /not a planned test[\s\S]*4 to 27 months old/);
+  assert.equal(await page.locator('main ol li').count(), 7, 'the path of one gift has seven steps');
   for (const width of [1280, 390, 360]) {
     await page.setViewportSize({ width, height: 900 });
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), `the about page does not scroll sideways at ${width}px`);
