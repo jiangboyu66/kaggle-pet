@@ -2,6 +2,8 @@
 
 Each decision says what we chose, what we did not, and when to switch. Documentation in this folder is CC BY 4.0.
 
+The site runs in one of two modes, set by one line in `site/config.js`. In **browser-only mode** everything happens in the visitor's browser. In **server mode** the server in `server/` signs the links, checks payment events and keeps the ledger. Decisions 1 to 18 hold in both modes unless they say otherwise; 19 to 23 are about the server. On 22 December 2026 the public demo is in browser-only mode, because the server has been tested but not yet deployed.
+
 ## 1. Static site, model in the browser
 
 **Chose:** plain HTML, CSS and ES modules served as static files, with the model evaluated in the page. The model file is 18 KB of JSON: 42 coefficients, the limits of each input, and the validation figures the pages show. Ranking 50,000 donors takes 1.1 s in Node on the build machine.
@@ -34,9 +36,10 @@ Each decision says what we chose, what we did not, and when to switch. Documenta
 
 ## 6. Replaceable payment layer
 
-**Chose:** one small interface: `createPayment()` returns a checkout, and the provider later sends a signed event that `verifyEvent()` checks. `SandboxProvider` implements it without moving money.
-**Did not choose:** calling a provider SDK from page code, or a real provider's test mode (needs an account and keys the judges' browsers must never see).
-**Switch when:** going live. Write a provider class for the chosen gateway with the same two methods and run it on a server; the ledger does not change.
+**Chose:** one small interface: `createPayment()` returns a checkout, and the provider later sends a signed event that `verifyEvent()` checks. There are three implementations and none of them moves money. `SandboxProvider` runs in the page in browser-only mode. On the server the same class is the simulated bank, with its key kept as a secret. `server/src/billplz.js` is an adapter for Billplz's sandbox, and it refuses every Billplz host except the sandbox one.
+**Did not choose:** calling a provider's SDK from page code (its keys would be in the page), or a second gateway (one adapter is enough to show that the interface holds).
+**Switch when:** going live. Point the adapter at the provider's production host, under the collecting organisation's own account, on a deployment that has sign-in (see 20). The ledger does not change.
+**Not yet verified:** the Billplz adapter passes Billplz's three published signature examples, and its tests run against a stand-in that follows the published API. It has not been run against Billplz's real sandbox.
 
 ## 7. Append-only, hash-chained ledger
 
@@ -46,9 +49,13 @@ Each decision says what we chose, what we did not, and when to switch. Documenta
 
 ## 8. Where the ledger lives
 
-**Chose for the demo:** the browser's localStorage. The demo cannot go down during judging, costs nothing and needs no account. The price is that each visitor has their own ledger and the signing key is public, which the demo states.
-**Did not choose for the demo:** a free hosted database. Free tiers sleep, expire or need an operator.
-**Switch when:** real money is involved. The ledger takes any store with `read()` and `append()`. A production deployment runs the same `core/` modules on a server (for example a Cloudflare Worker with a database), keeps the signing key there, and serialises writes in the database. In the demo, writes from two tabs of one browser are serialised with the Web Locks API; without it two tabs could write the same sequence number and break the chain, which a test demonstrates.
+**Chose:** two places, chosen by `API_BASE` in `site/config.js`.
+
+- *Browser-only mode* (the setting is empty): the browser's localStorage. It cannot go down during judging, costs nothing and needs no account. The price is that each visitor has a ledger of their own and the signing key is in the page. The footer of every page says so. Writes from two tabs of one browser are serialised with the Web Locks API; without it two tabs could write the same sequence number and break the chain, which a test demonstrates.
+- *Server mode* (the setting is the server's address): a D1 database behind the server in `server/`. The server runs the same `core/` modules, the key never reaches a page, and a gift made on a phone shows on the fundraiser's computer within seconds.
+
+**Did not choose:** making the server the only mode. If the server were unreachable, or its free allowance used up for the day, a judge would find a dead demo. We also did not let server mode fall back to the browser when the server fails: the pages say "Not connected" and show nothing as recorded, because a fallback that looks like success is worse than an error.
+**Switch when:** real money is involved. Then server mode with sign-in is the minimum (see 20), and browser-only mode should be removed.
 
 ## 9. Hosting
 
@@ -58,15 +65,15 @@ Each decision says what we chose, what we did not, and when to switch. Documenta
 
 ## 10. Signed appeal links
 
-**Chose:** each link carries its donor, bill, suggested amounts and expiry, signed with HMAC-SHA256. An edited link is refused.
-**Did not choose:** opaque IDs looked up on a server (no server in the demo), or unsigned query parameters.
-**Switch when:** there is a server; then store appeals server-side and keep links short.
+**Chose:** each link carries its donor, bill, suggested amounts and expiry, signed with HMAC-SHA256. An edited link is refused. In browser-only mode the page signs with a demo key that anyone can read. In server mode the server signs with a key derived from its secret, and the link is the donor's only credential: the donor's page needs nothing else to show the bill and start a checkout.
+**Did not choose:** opaque IDs looked up on a server (they would not work in browser-only mode, and one link format serves both), or unsigned query parameters.
+**Switch when:** links must be short enough to type. Then keep the appeal under a short ID on the server, which already stores one row per appeal.
 
 ## 11. Abuse checks
 
-**Chose:** per-device and per-link rate limits, one ask per donor per 30 days, a block after repeated failed payments, and a review queue for very large, instant (under 0.8 s on the page) or out-of-range pledges. A checkout left open for 30 minutes is closed and no longer counts against its link.
+**Chose:** per-device and per-link rate limits, one ask per donor per 30 days, a block after repeated failed payments, and a review queue for very large, instant (under 0.8 s on the page) or out-of-range pledges. A checkout left open for 30 minutes is closed and no longer counts against its link. In server mode the same rules are counted in the database, per link and per network address (stored as a keyed hash, not as the address). The time a donor spent on the page is the time the server saw between its own answers, never more than the page claims. So a page can neither clear a counter nor say it waited. The server also limits what one visitor can cost everyone else: 12 demo spaces per address a day, 600 ledger lines per space, and 70,000 database rows written per day in total.
 **Did not choose:** a CAPTCHA (a third-party script and a cost to honest donors) or a learned fraud model (no labelled fraud to train or test on).
-**Switch when:** real traffic shows patient bots with ordinary amounts, which these rules cannot tell from people. Then add a challenge at checkout and rely on the provider's own fraud screening.
+**Switch when:** real traffic shows patient bots with ordinary amounts, which these rules cannot tell from people. Then add a challenge at checkout and rely on the provider's own fraud screening. Limits per network address also treat everyone behind one shared address as one visitor.
 
 ## 12. One model file, checked on both sides
 
@@ -110,3 +117,40 @@ Each decision says what we chose, what we did not, and when to switch. Documenta
 **Did not choose:** a percentage taken from each gift (it would make "your gift goes to this bill" untrue), or a sponsor paying per gift (we have no evidence a sponsor would).
 **Switch when:** the organisation decides otherwise. How many donors tick the box is not known.
 
+## 19. The server is one Worker and one database
+
+**Chose:** a Cloudflare Worker (`server/src/`, about 740 lines, no runtime dependencies) with a D1 database. It imports the ledger, payment, link and abuse modules from `site/js/core/` by relative path, so each rule exists once. The database's tables are created on first use, so there is no migration step for whoever deploys it. The one secret is `SIGNING_SECRET`; the keys for links, payment events and address hashes are derived from it. Without the secret the server answers that it is not set up and records nothing.
+**Did not choose:** a long-running server or a container (a process to keep awake, patch and pay for), or a hosted database called straight from the page (its key would be in the page, which is the problem the server exists to solve).
+**Switch when:** the ledger outgrows one small database, or the organisation already runs its own servers. The server's code talks to the database through one class (`server/src/db.js`) and to the platform through `fetch` and `crypto`, so it can move.
+**Free plan limits** (developers.cloudflare.com, read 22 December 2026): 100,000 requests a day and 10 ms of processor time per request for Workers; 5 million rows read and 100,000 rows written a day for D1. Past a limit, requests fail until 00:00 UTC and nothing is charged. The server stops itself at 70,000 rows written, with a message that says when it starts again. Measured use per donor visit is in `docs/unit-economics.md`.
+**Not yet verified:** the server has run in Cloudflare's local runtime (`wrangler dev`) with a local D1 database, driven by a real browser. It has not been deployed, so processor time, latency and the dashboard's own counts are unknown.
+
+## 20. Demo spaces instead of sign-in
+
+**Chose:** each visitor's browser starts a "space" on the server: a ledger of its own. The server returns the space's key once and stores only its hash. Whoever holds that key is the space's fundraiser, bill checker and payer at once. Donor pages hold no key; the signed link is their pass, and a donor's page sees the bill's totals and its own gifts, never who else gave. Spaces unused for 30 days are deleted.
+**Did not choose:** accounts and roles. A public demo that makes judges register first is a worse demo, and the competition prefers one that needs no login. We also did not share one ledger between all visitors: one person's test would change what the next person sees.
+**Switch when:** real money is involved. A real deployment needs staff accounts, with adding a bill, checking a bill, recording a payout and releasing a held gift as separate permissions. "A bill is checked by someone other than the person who added it" is then enforced by identity. Today it compares typed names in both modes, and the page says so.
+
+## 21. One payment is recorded once, by the database
+
+**Chose:** three layers, each of which would be enough on its own for the ordinary case.
+
+1. *The same request again gets the first answer.* A pledge carries an ID made by the donor's page. A second click, or a retry after a lost answer, finds the payment that ID already opened and returns it. It uses up none of the link's tries.
+2. *The ledger refuses a repeated event.* A provider event has an ID, and the ledger applies an ID once.
+3. *The database refuses the line.* A ledger line must carry the next number of its space (primary key), one provider event can produce one line, and one pledge can have one "paid" line and one payment at the provider (unique indexes). Every write to a ledger is one transaction: all of its lines are stored or none.
+
+Two requests that arrive together both read the ledger, both compute their lines, and one of them is refused by the database. That one starts again on the new state, up to six times, and then answers "The ledger is busy. Nothing was recorded." A test sends six payment confirmations at once: one is applied, five are answered as duplicates, and the ledger holds one "paid" line. Another test writes straight to the database, past the code, and each of the five unique rules refuses the second line.
+**Did not choose:** locks held in the Worker's memory (two requests may run in different places) or a queue (another moving part).
+**Switch when:** one ledger takes more than a few writes a second. Then give each ledger a single writer, for example a Durable Object.
+
+## 22. What a payment event must show before it is recorded
+
+**Chose:** an event is signed over its time and body. Before anything is written the server checks, in this order: the signature; that the signing time is within five minutes; whether this event ID has been seen (then nothing changes); that the event names a pledge on this ledger; the currency (MYR); the collecting account; the amount against the pledge; and that the step is allowed from the pledge's present state. An event that passes the signature but fails a later check is kept as a "review" line for a person and moves no money. That includes an event that arrives out of order, and a refund of part of a payment, which is never applied automatically. A page cannot confirm its own payment: in the simulated bank the page only says which outcome to simulate, and the server signs it. With Billplz's sandbox, the callback and the donor's return are treated as hints. On either, the server fetches the bill from Billplz with its own key and records what Billplz says about it.
+**Did not choose:** trusting the browser's return from checkout (anyone can open that address), or trusting a callback's contents without fetching the bill.
+**Switch when:** never for the checks. A provider that offers signed webhooks with a replay window can be recorded from directly.
+
+## 23. Pages ask the server for news; the server does not push
+
+**Chose:** in server mode a page asks for ledger lines after the last one it has, every 5 seconds for 3 minutes after the visitor last did something, then every 20 seconds, and it stops after 15 minutes or when the tab is hidden. When nothing has changed the answer is empty; ten minutes on the ledger page cost 57 requests and 143 database rows read (`scripts/measure-server.mjs`).
+**Did not choose:** WebSockets or server-sent events. They need a connection held open per visitor and a second code path, for a demo that a handful of people use at once.
+**Switch when:** staff keep the ledger page open all day. Then polling should become a push channel or a manual refresh.
