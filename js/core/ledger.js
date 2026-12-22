@@ -6,6 +6,10 @@
 //
 // A bill never receives more than its amount. Gifts are counted towards a bill in the order they were assigned;
 // whatever arrives above the bill's amount is reported as surplus and is not paid out to the clinic.
+//
+// The same chain also records things that are not donations but must not be editable afterwards:
+// a vet bill being submitted, checked or turned down, an update for its donors, and a donor asking not to be
+// contacted again. Those entries carry no donationId.
 import { sha256Hex, canonical } from './crypto.js';
 import { verifyEvent } from './payments.js';
 
@@ -24,9 +28,15 @@ export class MemoryStore {
 }
 
 export class Ledger {
-  /** @param {{store:{read:()=>object[], append:(e:object)=>void}, secret:string, now?:()=>number}} opts */
-  constructor({ store, secret, now = Date.now }) {
-    Object.assign(this, { store, secret, now });
+  /**
+   * @param {{store:{read:()=>object[], append:(e:object)=>void}, secret:string, now?:()=>number,
+   *   lock?:(fn:()=>Promise<any>)=>Promise<any>, bills?:object[], strictBills?:boolean}} opts
+   *   lock: runs a write while nobody else is writing to the same store (another tab, another server process).
+   *   bills: bills that were checked before this ledger existed. They count as verified from the start.
+   *   strictBills: accept gifts and payouts only for bills that are on file and verified.
+   */
+  constructor({ store, secret, now = Date.now, lock = (fn) => fn(), bills = [], strictBills = false }) {
+    Object.assign(this, { store, secret, now, lock, builtinBills: bills, strictBills });
     this.queue = Promise.resolve();
   }
 
@@ -34,7 +44,7 @@ export class Ledger {
 
   // Writes are serialised so two callbacks arriving together cannot both read the same "last entry".
   #write(build) {
-    const run = this.queue.then(async () => {
+    const run = this.queue.then(() => this.lock(async () => {
       const draft = await build(this.store.read());
       if (!draft) return null;
       const all = this.store.read();
@@ -43,9 +53,21 @@ export class Ledger {
       entry.hash = await sha256Hex(prev + canonical(entry));
       this.store.append(Object.freeze(entry));
       return entry;
-    });
+    }));
     this.queue = run.catch(() => {});
     return run;
+  }
+
+  /** Every bill on file, with its status. */
+  registry(entries = this.entries()) { return Ledger.billRegistry(entries, this.builtinBills); }
+
+  /** Throws unless gifts may go to this bill. Only checked when the ledger was set up with strictBills. */
+  #openBill(entries, billId) {
+    const bill = this.registry(entries).get(billId);
+    if (!this.strictBills) return bill;
+    if (!bill) throw new Error('This bill is not on file.');
+    if (bill.status !== 'verified') throw new Error(bill.status === 'rejected' ? 'This bill was turned down and cannot receive gifts.' : 'This bill has not been checked yet, so it cannot receive gifts.');
+    return bill;
   }
 
   static stateOf(entries, donationId) {
@@ -65,12 +87,18 @@ export class Ledger {
     });
   }
 
-  /** A donor has chosen an amount. No money has moved yet. */
-  pledge({ donationId, amountSen, donorId, appealId, billId, rail }) {
+  /**
+   * A donor has chosen an amount. No money has moved yet.
+   * `amountSen` is everything the donor will be charged. `tipSen`, if any, is the part of it the donor added for the
+   * platform's running costs; it never counts towards the bill.
+   */
+  pledge({ donationId, amountSen, donorId, appealId, billId, rail, tipSen = 0 }) {
     return this.#write((entries) => {
       if (!Number.isInteger(amountSen) || amountSen <= 0) throw new Error('Amount must be a positive whole number of sen.');
+      if (!Number.isInteger(tipSen) || tipSen < 0 || tipSen >= amountSen) throw new Error('The tip must be a whole number of sen and smaller than the amount.');
       if (entries.some((e) => e.donationId === donationId)) return null; // same pledge sent twice
-      return { type: 'pledged', donationId, amountSen, donorId, appealId, billId, rail };
+      this.#openBill(entries, billId);
+      return { type: 'pledged', donationId, amountSen, donorId, appealId, billId, rail, ...(tipSen ? { tipSen } : {}) };
     });
   }
 
@@ -102,22 +130,33 @@ export class Ledger {
   }
 
   /** Assigns a paid donation to a bill. */
-  allocate(donationId, billId) { return this.#move(donationId, 'allocated', { billId }); }
+  async allocate(donationId, billId) {
+    this.#openBill(this.entries(), billId);
+    return this.#move(donationId, 'allocated', { billId });
+  }
 
   /**
    * Records that the collecting organisation has paid the clinic. `payoutRef` is the bank or provider reference.
-   * With `billTotalSen`, the payout is capped so the clinic is never sent more than the bill: the part of this gift
-   * above the bill is written on the same entry as `surplusSen`. The cap is worked out inside the serialised write,
-   * so two payouts recorded at the same moment cannot both use the same room.
+   * The payout is capped so the clinic is never sent more than the bill: the part of this gift above the bill is
+   * written on the same entry as `surplusSen`. The cap is worked out inside the serialised write, so two payouts
+   * recorded at the same moment cannot both use the same room. The bill's amount comes from the bill on file, or
+   * from `billTotalSen` for a bill that is not on file; without either there is no cap.
+   * For a bill on file the payee must be the clinic named on it: money raised for a bill is never paid to a person.
    */
   disburse(donationId, { payee, payoutRef, billTotalSen } = {}) {
     if (!payee || !payoutRef) throw new Error('A payout needs a payee and a reference.');
     if (billTotalSen !== undefined && (!Number.isInteger(billTotalSen) || billTotalSen < 0)) throw new Error('The bill amount must be a whole number of sen.');
-    return this.#write((entries) => {
+    return this.#write(async (entries) => {
+      // Money is about to leave: the whole history must still match its hashes.
+      const check = await this.verify();
+      if (!check.ok) throw new Error(`Entry #${check.brokenAt} of the ledger does not match its fingerprint, so the history was changed after it was written. No payout is recorded until that is resolved.`);
       const current = Ledger.stateOf(entries, donationId);
       if (current === null) throw new Error('Unknown donation.');
       if (!NEXT[current].includes('disbursed')) throw new Error(`A donation that is ${current} cannot become disbursed.`);
       const billId = Ledger.billOf(entries, donationId);
+      const bill = this.#openBill(entries, billId);
+      if (bill && payee !== bill.clinic) throw new Error(`Money for this bill can only be paid to ${bill.clinic}.`);
+      billTotalSen ??= bill?.totalSen;
       const net = Ledger.netOf(entries, donationId);
       let paidOutSen = net;
       if (billTotalSen !== undefined) {
@@ -137,10 +176,45 @@ export class Ledger {
     return undefined;
   }
 
-  /** What a paid donation is worth after the provider's fee. 0 if it has not been paid. */
-  static netOf(entries, donationId) {
+  /**
+   * How one paid donation divides up, in sen: `gift` goes towards the bill and `tip` to the platform, each after its
+   * own share of the provider's fee (the fee is split in proportion to the two amounts). All zero if it has not been paid.
+   */
+  static split(entries, donationId) {
     const paid = entries.find((e) => e.donationId === donationId && e.type === 'paid');
-    return paid ? paid.amountSen - paid.feeSen : 0;
+    if (!paid) return { gift: 0, tip: 0, fee: 0, charged: 0 };
+    const tipGross = entries.find((e) => e.donationId === donationId && e.type === 'pledged')?.tipSen ?? 0;
+    const tipFee = Math.round((paid.feeSen * tipGross) / paid.amountSen);
+    return { gift: paid.amountSen - tipGross - (paid.feeSen - tipFee), tip: tipGross - tipFee, fee: paid.feeSen, charged: paid.amountSen };
+  }
+
+  /** What a paid donation brings to its bill after the provider's fee and any tip. 0 if it has not been paid. */
+  static netOf(entries, donationId) { return Ledger.split(entries, donationId).gift; }
+
+  /** Tips received for the platform, after their share of fees, from donations that were paid and not refunded. */
+  static platformTips(entries) {
+    let sum = 0, count = 0;
+    for (const e of entries) {
+      if (e.type !== 'pledged' || !e.tipSen || !['paid', 'allocated', 'disbursed'].includes(Ledger.stateOf(entries, e.donationId))) continue;
+      sum += Ledger.split(entries, e.donationId).tip; count += 1;
+    }
+    return { tipsSen: sum, donations: count };
+  }
+
+  /**
+   * Closes pledges whose checkout was never completed. A late payment for a closed pledge goes to the review queue.
+   * @returns {Promise<number>} how many pledges were closed
+   */
+  async expirePledges(maxAgeMs) {
+    const now = this.now(), entries = this.entries();
+    const stale = entries.filter((e) => e.type === 'pledged' && now - e.at > maxAgeMs && Ledger.stateOf(entries, e.donationId) === 'pledged');
+    let closed = 0;
+    for (const e of stale) {
+      const done = await this.#write((all) => (Ledger.stateOf(all, e.donationId) === 'pledged'
+        ? { type: 'failed', donationId: e.donationId, amountSen: e.amountSen, reason: 'Checkout was not completed.' } : null));
+      if (done) closed += 1;
+    }
+    return closed;
   }
 
   /** Flags something for a person to look at. Does not change any donation's state. */
@@ -169,15 +243,18 @@ export class Ledger {
 
   /**
    * Totals per bill, net of provider fees.
-   * @param {Record<string, number>} totals  bill amounts in sen. Without an amount a bill has no cap.
-   * @returns {Record<string, {pledgedSen:number, receivedSen:number, feesSen:number, netSen:number, waitingReviewSen:number,
-   *   allocatedSen:number, disbursedSen:number, surplusSen:number, refundedSen:number, donations:number, shares:Record<string, number>}>}
-   *   allocatedSen is what the bill can still use from gifts already assigned; shares says how much of each waiting gift that is.
+   * @param {Record<string, number>} totals  bill amounts in sen, for bills that are not on file. Without an amount a bill has no cap.
+   * @returns {Record<string, {pledgedSen:number, receivedSen:number, feesSen:number, netSen:number, countedSen:number, waitingReviewSen:number,
+   *   allocatedSen:number, disbursedSen:number, surplusSen:number, refundedSen:number, donations:number, givers:number, shares:Record<string, number>}>}
+   *   netSen is everything paid in for the bill after fees and tips; countedSen leaves out gifts still waiting for a
+   *   person's check, and is what the bill's progress shows. givers is how many different donors the counted gifts came from. allocatedSen is what the bill can still use from gifts
+   *   already assigned; shares says how much of each waiting gift that is.
    */
   bills(totals = {}) {
     const entries = this.entries();
-    const out = {}, waiting = {};
-    const blank = () => ({ pledgedSen: 0, receivedSen: 0, feesSen: 0, netSen: 0, waitingReviewSen: 0, allocatedSen: 0, disbursedSen: 0, surplusSen: 0, refundedSen: 0, donations: 0, shares: {} });
+    const out = {}, waiting = {}, people = {};
+    totals = { ...totals, ...Object.fromEntries([...this.registry(entries).values()].map((b) => [b.id, b.totalSen])) };
+    const blank = () => ({ pledgedSen: 0, receivedSen: 0, feesSen: 0, netSen: 0, countedSen: 0, waitingReviewSen: 0, allocatedSen: 0, disbursedSen: 0, surplusSen: 0, refundedSen: 0, donations: 0, givers: 0, shares: {} });
     for (const id of new Set(entries.filter((e) => e.type === 'pledged').map((e) => e.donationId))) {
       const mine = entries.filter((e) => e.donationId === id && e.type !== 'review');
       const last = mine[mine.length - 1], state = last.type;
@@ -187,9 +264,11 @@ export class Ledger {
       if (state === 'refunded') b.refundedSen += mine[0].amountSen;
       const paid = mine.find((e) => e.type === 'paid');
       if (!paid || state === 'refunded') continue;
-      const net = paid.amountSen - paid.feeSen;
-      b.receivedSen += paid.amountSen; b.feesSen += paid.feeSen; b.netSen += net; b.donations += 1;
+      const part = Ledger.split(entries, id), net = part.gift;
+      b.receivedSen += paid.amountSen - (mine[0].tipSen ?? 0); b.feesSen += part.fee - ((mine[0].tipSen ?? 0) - part.tip); b.netSen += net; b.donations += 1;
+      // A gift a person still has to look at is not counted towards the bill yet.
       if (state === 'paid') b.waitingReviewSen += net;
+      else { b.countedSen += net; (people[billId] ??= new Set()).add(mine[0].donorId ?? id); b.givers = people[billId].size; }
       if (state === 'allocated') (waiting[billId] ??= []).push({ id, net, seq: last.seq });
       if (state === 'disbursed') { const sent = last.paidOutSen ?? net; b.disbursedSen += sent; b.surplusSen += net - sent; }
     }
@@ -201,6 +280,127 @@ export class Ledger {
         room -= share;
         b.allocatedSen += share; b.surplusSen += w.net - share; b.shares[w.id] = share;
       }
+    }
+    return out;
+  }
+
+  // ---------- vet bills ----------
+
+  /**
+   * A rescuer puts a vet bill on file. It cannot receive gifts until someone else has checked it.
+   * Refused when the same clinic and invoice number are already on file, or the rescuer has too many bills open.
+   */
+  submitBill(bill, { maxOpenPerRescuer = 3 } = {}) {
+    const text = (v, max) => String(v ?? '').trim().replace(/\s+/g, ' ').slice(0, max);
+    const b = { billId: text(bill.billId, 40), animal: text(bill.animal, 40), kind: text(bill.kind, 12) || 'other', need: text(bill.need, 120), story: text(bill.story, 280),
+      clinic: text(bill.clinic, 80), invoiceNo: text(bill.invoiceNo, 40), rescuer: text(bill.rescuer, 60), totalSen: bill.totalSen };
+    return this.#write((entries) => {
+      for (const [field, label] of [['billId', 'an id'], ['animal', 'the animal\'s name'], ['need', 'what the bill is for'], ['clinic', 'the clinic'], ['invoiceNo', 'the invoice number'], ['rescuer', 'the rescuer']]) {
+        if (!b[field]) throw new Error(`The bill needs ${label}.`);
+      }
+      if (!Number.isInteger(b.totalSen) || b.totalSen < 1000 || b.totalSen > 5_000_000) throw new Error('The bill amount must be between RM 10 and RM 50,000.');
+      const known = this.registry(entries);
+      if (known.has(b.billId)) throw new Error('A bill with this id is already on file.');
+      const key = (x) => `${x.clinic}|${x.invoiceNo}`.toLowerCase().replace(/[^a-z0-9|]/g, '');
+      const twin = [...known.values()].find((x) => x.status !== 'rejected' && x.invoiceNo && key(x) === key(b));
+      if (twin) throw new Error(`Invoice ${b.invoiceNo} from ${b.clinic} is already on file, for ${twin.animal}. One invoice can be funded once.`);
+      // A bill stops counting against its rescuer once the clinic has been paid in full.
+      const paidOut = (id) => entries.filter((e) => e.type === 'disbursed' && e.billId === id).reduce((t, e) => t + (e.paidOutSen ?? 0), 0);
+      const openOfRescuer = [...known.values()].filter((x) => x.status !== 'rejected' && x.rescuer.toLowerCase() === b.rescuer.toLowerCase() && paidOut(x.id) < x.totalSen).length;
+      if (openOfRescuer >= maxOpenPerRescuer) throw new Error(`${b.rescuer} already has ${openOfRescuer} unpaid bills on file. A rescuer can have ${maxOpenPerRescuer} at a time.`);
+      return { type: 'bill', event: 'submitted', ...b };
+    });
+  }
+
+  /**
+   * Someone at the collecting organisation confirms a bill with the clinic. All three checks must be ticked, and the
+   * person checking cannot be the rescuer who submitted it.
+   */
+  verifyBill(billId, { by, checks = {} } = {}) {
+    return this.#write((entries) => {
+      const bill = this.registry(entries).get(billId);
+      if (!bill) throw new Error('Unknown bill.');
+      if (bill.status !== 'submitted') throw new Error(`This bill is already ${bill.status}.`);
+      const who = String(by ?? '').trim().slice(0, 60);
+      if (!who) throw new Error('Say who checked the bill.');
+      if (who.toLowerCase() === bill.rescuer.toLowerCase()) throw new Error('A bill cannot be checked by the rescuer who submitted it.');
+      for (const [name, label] of [['invoiceSeen', 'the invoice was seen'], ['clinicConfirmed', 'the clinic confirmed it'], ['amountMatches', 'the amount matches the invoice']]) {
+        if (checks[name] !== true) throw new Error(`Not checked yet: ${label}.`);
+      }
+      return { type: 'bill', event: 'verified', billId, by: who };
+    });
+  }
+
+  /** Turns a submitted bill down. It stays on the ledger and can never receive gifts. */
+  rejectBill(billId, { by, reason } = {}) {
+    return this.#write((entries) => {
+      const bill = this.registry(entries).get(billId);
+      if (!bill) throw new Error('Unknown bill.');
+      if (bill.status !== 'submitted') throw new Error(`This bill is already ${bill.status}.`);
+      const who = String(by ?? '').trim().slice(0, 60), why = String(reason ?? '').trim().slice(0, 200);
+      if (!who || !why) throw new Error('Say who turned the bill down, and why.');
+      return { type: 'bill', event: 'rejected', billId, by: who, reason: why };
+    });
+  }
+
+  /** A short update for the people who gave to a bill, for example after the animal has gone home. */
+  billUpdate(billId, { by, text } = {}) {
+    return this.#write((entries) => {
+      if (!this.registry(entries).has(billId)) throw new Error('Unknown bill.');
+      const who = String(by ?? '').trim().slice(0, 60), words = String(text ?? '').trim().replace(/\s+/g, ' ').slice(0, 280);
+      if (!who || !words) throw new Error('An update needs a name and a few words.');
+      return { type: 'bill', event: 'update', billId, by: who, text: words };
+    });
+  }
+
+  /**
+   * Every bill on file with its current status: submitted, verified or rejected.
+   * `builtin` bills were checked before the ledger existed and start out verified.
+   */
+  static billRegistry(entries, builtin = []) {
+    const bills = new Map(builtin.map((b) => [b.id, { ...b, billId: b.id, status: 'verified', builtin: true, updates: [] }]));
+    for (const e of entries) {
+      if (e.type !== 'bill') continue;
+      if (e.event === 'submitted') {
+        const { type, event, seq, at, prev, hash, ...data } = e;
+        bills.set(e.billId, { ...data, id: e.billId, status: 'submitted', submittedAt: at, updates: [] });
+        continue;
+      }
+      const bill = bills.get(e.billId);
+      if (!bill) continue;
+      if (e.event === 'verified') Object.assign(bill, { status: 'verified', verifiedBy: e.by, verifiedAt: e.at });
+      else if (e.event === 'rejected') Object.assign(bill, { status: 'rejected', rejectedBy: e.by, rejectedWhy: e.reason });
+      else if (e.event === 'update') bill.updates.push({ by: e.by, text: e.text, at: e.at });
+    }
+    return bills;
+  }
+
+  // ---------- contact wishes ----------
+
+  /** A donor asks not to be contacted again. Recorded once; it cannot be undone from the app. */
+  optOut(donorId, appealId) {
+    return this.#write((entries) => {
+      if (!donorId) throw new Error('Unknown donor.');
+      if (Ledger.optedOut(entries).has(donorId)) return null;
+      return { type: 'optout', donorId, appealId };
+    });
+  }
+
+  /** Ids of donors who asked not to be contacted again. */
+  static optedOut(entries) { return new Set(entries.filter((e) => e.type === 'optout').map((e) => e.donorId)); }
+
+  /**
+   * Gifts that were paid through the app and not refunded, by donor: what the gift log does not know yet.
+   * `amountSen` is what the donor gave towards the bill, before fees and without any tip.
+   * @returns {Map<string, {at:number, amountSen:number, appealId:string, donationId:string}[]>}
+   */
+  static giftsByDonor(entries) {
+    const out = new Map();
+    for (const e of entries) {
+      if (e.type !== 'pledged' || !e.donorId || !['paid', 'allocated', 'disbursed'].includes(Ledger.stateOf(entries, e.donationId))) continue;
+      const paid = entries.find((x) => x.donationId === e.donationId && x.type === 'paid');
+      if (!out.has(e.donorId)) out.set(e.donorId, []);
+      out.get(e.donorId).push({ at: paid.at, amountSen: e.amountSen - (e.tipSen ?? 0), appealId: e.appealId, donationId: e.donationId });
     }
     return out;
   }

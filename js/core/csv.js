@@ -1,9 +1,20 @@
 // Reads a gift log from CSV text. One row per gift: who, when, how much.
 
-const WHO = ['donor_id', 'donor', 'donorid', 'id', 'name', 'donor_name', 'email', 'phone'];
-const WHEN = ['date', 'gift_date', 'donated_at', 'donation_date', 'created_at', 'timestamp'];
-const AMOUNT = ['amount', 'gift', 'gift_amount', 'value', 'rm', 'myr', 'donation'];
 export const MAX_ROWS = 200_000;
+/** Rows dated before this year are treated as a typing or export mistake. */
+export const EARLIEST_YEAR = 1980;
+
+// Column names are recognised by the words in them, in English and Malay. Earlier patterns win.
+const word = (list) => new RegExp(`(^|_)(${list})($|_)`);
+const WHEN = [word('date|tarikh'), /(^|_)(donated|created|received|paid)_(at|on)$/, word('timestamp|time|masa')];
+const AMOUNT = [word('amount|jumlah|amaun'), /^(rm|myr)$/, /^(?!.*_(id|no|ref|number)$).*(^|_)(gift|donation|derma|sumbangan|value|nilai)($|_)/];
+// A payment or receipt number is not a person, so a column that merely ends in "id" is the last resort.
+const WHO = [/^(donor|penderma|member|supporter|customer|contact|payer)_?(id|no|number)$/, /^(donorid|id)$/, word('donor|penderma|supporter|payer'), word('email|emel'),
+  word('phone|telefon|mobile'), word('name|nama'), /(^|_)id$/];
+const NAME = [word('name|nama')];
+const CONSENT = [word('consent|opt_?in|contact_ok|can_contact|izin|kebenaran')];
+const YES = new Set(['yes', 'y', 'true', '1', 'ya', 'boleh', 'ok', 'setuju']);
+const NO = new Set(['no', 'n', 'false', '0', 'tidak', 'tak', 'tidak_setuju']);
 
 // English and Malay month names, by their first three letters.
 const MONTHS = { jan: 1, feb: 2, mar: 3, mac: 3, apr: 4, may: 5, mei: 5, jun: 6, jul: 7, aug: 8, ogo: 8, sep: 9, oct: 10, okt: 10, nov: 11, dec: 12, dis: 12 };
@@ -41,7 +52,7 @@ function readDate(text) {
 }
 
 const key = (name) => name.slice(0, 3).toLowerCase();
-const validDay = (y, m, d) => y >= 1900 && y <= 2200 && m >= 1 && m <= 12 && d >= 1 && d <= new Date(y, m, 0).getDate();
+const validDay = (y, m, d) => y >= 1000 && y <= 2200 && m >= 1 && m <= 12 && d >= 1 && d <= new Date(y, m, 0).getDate();
 const iso = (y, m, d) => `${y}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
 
 /**
@@ -55,31 +66,60 @@ export function parseAmount(raw) {
   return /^\d+(\.\d+)?$/.test(t) ? Number(t) : NaN;
 }
 
+const normalise = (h) => h.toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '');
+
+/**
+ * Works out which column is which from the header row. A column is used for one thing only: "Donation Date" is the
+ * date, so "Donation Amount (RM)" is left to be the amount.
+ * @param {string[]} header  the cells of the first row, as written
+ * @returns {{who:number, when:number, amount:number, name:number, consent:number}} column numbers, -1 where not found
+ */
+export function findColumns(header) {
+  const names = header.map(normalise), taken = new Set();
+  const take = (patterns) => {
+    for (const p of patterns) {
+      const i = names.findIndex((n, k) => !taken.has(k) && p.test(n));
+      if (i >= 0) { taken.add(i); return i; }
+    }
+    return -1;
+  };
+  const when = take(WHEN), amount = take(AMOUNT), who = take(WHO), name = take(NAME), consent = take(CONSENT);
+  return { who, when, amount, name, consent };
+}
+
 /**
  * @param {string} text
- * @param {{todayMonth?: number}} [opts]  rows dated after this month are skipped
- * @returns {{donors:{id:string,name:string,gifts:{month:number,amount:number,date:string}[]}[], rows:number,
- *   skipped:{line:number,why:string}[] (first 50), skippedCount?:number, dateOrder?:'day/month/year'|'month/day/year', error?:string}}
+ * @param {{todayMonth?: number, columns?: {who:number, when:number, amount:number, name?:number, consent?:number}, firstRowIsData?: boolean}} [opts]
+ *   rows dated after todayMonth are skipped. `columns` overrides what the header row says (column numbers from 0).
+ * @returns {{donors:{id:string,name:string,gifts:{month:number,amount:number,date:string}[],consent?:boolean}[], rows:number,
+ *   skipped:{line:number,why:string}[] (first 50), skippedCount?:number, skippedBy?:Record<string,{count:number,firstLine:number}>,
+ *   repeatedRows?:number, dateOrder?:'day/month/year'|'month/day/year', columns?:object,
+ *   error?:string, needColumns?:boolean, header?:string[], sample?:string[], guess?:object}}
+ *   With needColumns the file could be read but its columns could not be told apart: ask the person, then call again
+ *   with `columns`.
  */
 export function parseGiftLog(text, opts = {}) {
   const empty = { donors: [], rows: 0, skipped: [] };
   if (typeof text !== 'string' || !text.trim()) return { ...empty, error: 'The file is empty.' };
+  if (text.slice(0, 2000).includes('\u0000')) return { ...empty, error: 'This does not look like a text file. Export the sheet as CSV first.' };
   const lines = text.replace(/^\uFEFF/, '').split(/\r\n|\n|\r/).filter((l) => l.trim());
   if (lines.length > MAX_ROWS + 1) return { ...empty, error: `The file has more than ${MAX_ROWS.toLocaleString('en')} rows.` };
   const sep = [',', ';', '\t'].map((s) => [s, lines[0].split(s).length]).sort((a, b) => b[1] - a[1])[0][0];
-  const header = splitLine(lines[0], sep).map((h) => h.toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, ''));
-  const col = (names) => names.map((n) => header.indexOf(n)).find((i) => i >= 0) ?? -1;
-  const iWho = col(WHO), iWhen = col(WHEN), iAmount = col(AMOUNT);
-  if (iWho < 0 || iWhen < 0 || iAmount < 0) {
-    return { ...empty, error: 'The first row must name three columns: donor_id, date and amount.' };
+  const header = splitLine(lines[0], sep);
+  const cols = opts.columns ?? findColumns(header);
+  if (!(cols.who >= 0) || !(cols.when >= 0) || !(cols.amount >= 0) || new Set([cols.who, cols.when, cols.amount]).size < 3) {
+    if (header.length < 3) return { ...empty, error: 'The file needs three columns: who gave, the date, and the amount.' };
+    return { ...empty, needColumns: true, header: header.map((h) => h.slice(0, 40)), sample: lines[1] ? splitLine(lines[1], sep).map((c) => c.slice(0, 40)) : [], guess: cols,
+      error: 'Could not tell which columns hold the donor, the date and the amount.' };
   }
+  const iWho = cols.who, iWhen = cols.when, iAmount = cols.amount, iName = cols.name ?? -1, iConsent = cols.consent ?? -1;
   const now = new Date();
   const todayMonth = opts.todayMonth ?? now.getFullYear() * 12 + now.getMonth() + 1;
 
   // First pass: read the cells, and find out whether 03/04/2026 means 3 April or March 4 in this file.
   const parsed = [];
   let dayFirstProof = 0, monthFirstProof = 0, ambiguous = 0;
-  for (let n = 1; n < lines.length; n++) {
+  for (let n = opts.firstRowIsData ? 0 : 1; n < lines.length; n++) {
     const cells = splitLine(lines[n], sep);
     const date = readDate(cells[iWhen]);
     if (date?.kind === 'numeric') {
@@ -87,13 +127,14 @@ export function parseGiftLog(text, opts = {}) {
       else if (date.b > 12 && date.a <= 12) monthFirstProof += 1;
       else ambiguous += 1;
     }
-    parsed.push({ line: n + 1, who: cells[iWho], date, amount: parseAmount(cells[iAmount]) });
+    parsed.push({ line: n + 1, who: cells[iWho], name: iName >= 0 ? cells[iName] : undefined, date, amount: parseAmount(cells[iAmount]),
+      consent: iConsent >= 0 ? normalise(cells[iConsent] ?? '') : undefined });
   }
   // Day first is the Malaysian convention, so it wins unless the file itself shows months first.
   const monthFirst = monthFirstProof > 0 && dayFirstProof === 0;
 
-  const byDonor = new Map(), skipped = [];
-  let rows = 0, skippedCount = 0;
+  const byDonor = new Map(), skipped = [], skippedBy = {}, seenRows = new Set();
+  let rows = 0, skippedCount = 0, repeatedRows = 0;
   for (const row of parsed) {
     let y, m, d;
     if (row.date?.kind === 'ymd') ({ y, m, d } = row.date);
@@ -102,15 +143,30 @@ export function parseGiftLog(text, opts = {}) {
     const why = !row.who ? 'no donor'
       : Number.isNaN(month) ? 'date not understood (use YYYY-MM-DD or DD/MM/YYYY)'
       : month > todayMonth ? 'date is in the future'
+      : y < EARLIEST_YEAR ? `date is before ${EARLIEST_YEAR}`
       : !(row.amount > 0) ? 'amount is not a positive number'
       : row.amount > 1e7 ? 'amount is implausibly large' : null;
-    if (why) { skippedCount += 1; if (skipped.length < 50) skipped.push({ line: row.line, why }); continue; }
+    if (why) {
+      skippedCount += 1;
+      if (skipped.length < 50) skipped.push({ line: row.line, why });
+      (skippedBy[why] ??= { count: 0, firstLine: row.line }).count += 1;
+      continue;
+    }
     rows += 1;
-    if (!byDonor.has(row.who)) byDonor.set(row.who, { id: row.who.slice(0, 80), name: row.who.slice(0, 80), gifts: [] });
-    byDonor.get(row.who).gifts.push({ month, amount: row.amount, date: iso(y, m, d) });
+    const date = iso(y, m, d), rowKey = `${row.who}|${date}|${row.amount}`;
+    if (seenRows.has(rowKey)) repeatedRows += 1; else seenRows.add(rowKey);
+    if (!byDonor.has(row.who)) byDonor.set(row.who, { id: row.who.slice(0, 80), name: (row.name || row.who).slice(0, 80), gifts: [] });
+    const donor = byDonor.get(row.who);
+    donor.gifts.push({ month, amount: row.amount, date });
+    // The newest row that says anything about contact decides.
+    if (YES.has(row.consent) || NO.has(row.consent)) {
+      if (!donor.consentDate || date >= donor.consentDate) { donor.consent = YES.has(row.consent); donor.consentDate = date; }
+    }
   }
-  if (!rows) return { ...empty, skipped, error: 'No usable rows were found.' + (skipped.length ? ` First problem: line ${skipped[0].line}, ${skipped[0].why}.` : '') };
-  const out = { donors: [...byDonor.values()], rows, skipped, skippedCount };
+  const tell = { skipped, skippedCount, skippedBy };
+  if (!rows) return { ...empty, ...tell, error: 'No usable rows were found.' + (skipped.length ? ` First problem: line ${skipped[0].line}, ${skipped[0].why}.` : '') };
+  const donors = [...byDonor.values()].map(({ consentDate, ...d }) => d);
+  const out = { donors, rows, ...tell, repeatedRows, columns: { who: header[iWho], when: header[iWhen], amount: header[iAmount], ...(iConsent >= 0 ? { consent: header[iConsent] } : {}) } };
   if (dayFirstProof + monthFirstProof + ambiguous > 0) out.dateOrder = monthFirst ? 'month/day/year' : 'day/month/year';
   return out;
 }

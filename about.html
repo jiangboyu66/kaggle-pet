@@ -13,44 +13,58 @@
 
   <section class="card">
     <h2>In one minute</h2>
-    <p>Most rescuers pay vet bills out of their own pocket. A rescue group usually has a list of people who gave once and were never asked again. Asking everyone costs money and goodwill. Asking the wrong people raises very little.</p>
-    <p>Second Gift reads the gift log a group already has (donor, date, amount). For each past donor it estimates the money a single ask would bring in, keeps the people worth a message, suggests an amount and the cheapest way to pay, and creates a personal link to one named vet bill. When the donor pays, the gift is written to a ledger that the rescuer can read.</p>
-    <p><strong>Who pays:</strong> past donors. <strong>Who receives:</strong> the organisation that collects (PetFinder.my or a shelter) and, through it, the clinic that issued the bill.</p>
+    <p>Most rescuers pay vet bills out of their own pocket. A rescue platform or shelter usually has a list of people who gave once and were never asked again. Asking everyone costs money and goodwill. Asking the wrong people raises very little.</p>
+    <p>Second Gift reads the gift log an organisation already has (donor, date, amount). For each past donor it estimates the money a single ask would bring in, sets aside the people who should not be asked, suggests an amount and the cheapest way to pay, and writes a personal link to one named, checked vet bill. When the donor pays, the gift is written to a ledger that the rescuer and the donor can both read.</p>
+    <p><strong>Who pays:</strong> people who have given before. <strong>Who receives:</strong> the clinic that issued the bill, paid by the organisation that collects. <strong>Who uses it first:</strong> an organisation that already keeps a record of past gifts. A rescuer without such a record takes part by adding a bill.</p>
+  </section>
+
+  <section class="card">
+    <h2>The path of one gift</h2>
+    <ol>
+      <li><strong>A rescuer adds a vet bill</strong> on <a href="ledger.html">Bills and ledger</a>: the animal, the clinic, the invoice number and the amount. It takes no gifts yet.</li>
+      <li><strong>Someone else checks it</strong> against the invoice and with the clinic, and signs with their name. One invoice can be used once.</li>
+      <li><strong>The fundraiser loads the gift log</strong> on <a href="index.html">Who to ask</a>. The app orders the past donors and says why each one is, or is not, worth a message this month.</li>
+      <li><strong>The app writes the appeals:</strong> one personal link and one short message per donor, for one person or for the whole month as a file. The organisation sends them with the email or WhatsApp tool it already uses.</li>
+      <li><strong>The donor opens the link</strong> and sees the animal, the bill, who checked it and how much is still missing. They choose an amount and pay. They can add RM 2 for the platform, or say “don’t ask me again”.</li>
+      <li><strong>The ledger records each step:</strong> promised, paid, assigned to the bill, paid out to the clinic. The donor’s page shows the same steps and any update the rescuer posts.</li>
+      <li><strong>The donor is thanked,</strong> not asked again for 90 days, and moves up or down next month’s list like everyone else.</li>
+    </ol>
   </section>
 
   <section class="card">
     <h2>What the model does, and how it was tested</h2>
     <p>The model has two small parts: the chance that a donor gives if asked now, and the size of the gift if they do. Chance × size is the money one ask is expected to bring in. It uses 20 numbers computed from the gift log and runs in your browser.</p>
-    <p>The list is ordered by two things together: where a donor stands on the model's estimate, and where they stand on the simplest rule a fundraiser would use, “largest past gift first”. The two tests below are why.</p>
+    <p>The list is ordered by two things together: where a donor stands on the model’s estimate, and where they stand on the simplest rule a fundraiser would use, “largest past gift first”. The two tests below are why.</p>
 
     <h3>Test 1: donors of the same charity, whom the model had not seen</h3>
-    <p>Real donations from 191,779 lapsed donors of a US national veterans' organisation (KDD Cup 1998). The model was fitted on half of them and scored on the other half.</p>
+    <p>Real donations from 191,779 lapsed donors of a US national veterans’ organisation (KDD Cup 1998). The model was fitted on half of them and scored on the other half.</p>
     <div id="validation"><p class="muted">Loading the results…</p></div>
 
-    <h3>Test 2: a different charity</h3>
+    <h3 id="second-test">Test 2: a different charity</h3>
     <p>Real donations from 50,083 past donors of a US civil-liberties nonprofit (Karlan and List, 2007). The model was not fitted on any of them. Their file has fewer details, so this test uses a smaller version of the model.</p>
     <div id="second"><p class="muted">Loading the results…</p></div>
 
     <p>What we learned and built in:</p>
     <ul>
       <li><strong>A model fitted on one charity should not be trusted alone on another.</strong> That is test 2. So the app ranks by the model and the hand rule together, and the hand rule alone is one click away.</li>
-      <li><strong>Ranking by “most likely to give” is not enough.</strong> On the first charity it raised no more than picking people at random, because people who give often give little. On the second it beat random but raised about a third less than “largest past gift first” at the top of the list.</li>
-      <li><strong>How many people answer differs from charity to charity.</strong> <span id="level-note">The second charity's donors answered far less often than the model expected.</span> So you can enter your own “gifts per 100 asks”, and after 100 asks the app offers to set it from your own results.</li>
-      <li><strong>One shelter cannot test a ranking on its own results.</strong> Gifts are too rare. With 5,000 asks our check confirms a ranking that really is better only about one time in six. It needs 10,000 asks or more, which is a platform-sized file. The app says so.</li>
+      <li><strong>Ranking by “most likely to give” is not enough.</strong> On the first charity it raised no more than picking people at random, because people who give often give little.</li>
+      <li><strong>How many people answer differs from charity to charity.</strong> <span id="level-note">The second charity’s donors answered far less often than the model expected.</span> So the money the app expects is shown as a range, you can enter your own “gifts per 100 asks”, and after 100 finished appeals the app offers to set it from your own results.</li>
+      <li><strong>One shelter cannot test a ranking on its own results.</strong> Gifts are too rare. With 10,000 asks our check catches a useless ranking about half the time and confirms a good one about one time in five. Confirming a good one reliably takes about 50,000 asks, which is a platform-sized file. The app says so and does not pretend to know earlier.</li>
       <li><strong>A bigger model was not worth it.</strong> Gradient boosting on the same inputs was no better beyond noise. A version with 470 columns scored higher only by using US census fields no shelter has. We removed both.</li>
       <li><strong>Matching grants help, but cannot be aimed.</strong> In the randomised experiment behind test 2, a match offer raised the response rate. A model to pick who should get the match did not beat chance, so we do not ship one.</li>
     </ul>
-    <p>The full analysis is in the Kaggle notebook attached to our write-up.</p>
+    <p>The full analysis is in the Kaggle notebook attached to our write-up. The code is in the <a id="repo-link" href="https://github.com/jiangboyu66/kaggle-pet">public repository</a>.</p>
   </section>
 
   <section class="card">
     <h2>What is a rule, not a prediction</h2>
     <p>Anything marked <span class="rule-tag">rule</span> is a fixed rule that we have not been able to test on donation data:</p>
     <ul>
-      <li>Suggested amounts start at the donor's last gift. In the test data, the middle donor who gave again gave the same amount as before.</li>
-      <li>The payment method is the one with the lowest fee for that amount, using the providers' published prices.</li>
-      <li>Anyone who gave in the last 3 months is thanked, not asked.</li>
-      <li>A donor is asked at most once every 30 days.</li>
+      <li>Suggested amounts start at the donor’s last gift. In the test data, the middle donor who gave again gave the same amount as before.</li>
+      <li>The payment method is the one with the lowest fee for that amount, using the providers’ published prices.</li>
+      <li>Anyone who gave in the last 90 days is thanked, not asked. Anyone silent for more than three years is left alone.</li>
+      <li>Anyone who opted out, or whose file says they did not agree to be contacted, is never asked.</li>
+      <li>A donor gets at most one appeal every 30 days.</li>
       <li>When a bill is nearly covered, the donor page offers the exact amount that covers the rest.</li>
     </ul>
   </section>
@@ -60,7 +74,8 @@
     <ul>
       <li><strong>Payments.</strong> The checkout is a sandbox. No bank or payment provider is contacted and no money moves.</li>
       <li><strong>People, animals and clinics.</strong> The demo donors are synthetic. The animals, rescuers and clinics are fictional.</li>
-      <li><strong>Sending.</strong> The demo creates the appeal link but does not send any email or WhatsApp message.</li>
+      <li><strong>Sending.</strong> The demo writes the link and the message but does not send any email or WhatsApp message.</li>
+      <li><strong>Checking a bill.</strong> In the demo you play the rescuer and the checker yourself. The app refuses a checker with the rescuer’s name, but a browser cannot prove who is typing.</li>
       <li><strong>Storage.</strong> The ledger lives in your browser. A real deployment keeps it, and the signing key, on a server. The same code runs in both places.</li>
     </ul>
   </section>
@@ -68,23 +83,26 @@
   <section class="card">
     <h2>Safeguards</h2>
     <ul>
+      <li>A bill takes gifts only after a second person has checked it. The same clinic invoice cannot be added twice, and a rescuer can have at most three unpaid bills at a time.</li>
+      <li>Money is paid out only to the clinic named on the bill, never to a person, never above the bill, and not at all while the ledger fails its own check.</li>
+      <li>A gift that arrives above the bill is shown to the donor before they pay, kept on the ledger as surplus, and held for the same rescuer’s next bill.</li>
       <li>Appeal links are signed. A link edited to point at another bill or donor is refused.</li>
       <li>Payment callbacks are checked for a valid signature, and the same callback delivered twice is counted once.</li>
-      <li>Limits per device and per link stop scripted pledges. Very large, instant or out-of-range gifts wait for a person.</li>
-      <li>A clinic is never paid more than its bill. A gift that arrives above the bill is shown to the donor before they pay, kept on the ledger as surplus, and held for the same rescuer's next bill.</li>
-      <li>Every ledger entry carries the hash of the one before it, so a later edit is detectable. Try it on the ledger page.</li>
+      <li>Limits per device and per link stop scripted pledges. Very large, instant or out-of-range gifts wait for a person, and do not count towards the bill until that person has looked.</li>
+      <li>Every ledger entry carries the fingerprint of the one before it, so a later edit is detectable. Try it on the ledger page.</li>
     </ul>
-    <p><strong>What this demo cannot protect.</strong> Everything here runs in your browser, including the key that signs links and payment callbacks. Someone who reads the page's code can forge a link or clear the limits. The checks show the logic and are tested, but they only protect money once the same code runs on a server that keeps the key. The write-up says what that server costs.</p>
+    <p><strong>What this demo cannot protect.</strong> Everything here runs in your browser, including the key that signs links and payment callbacks. Someone who reads the page’s code can forge a link or clear the limits. The checks show the logic and are tested, but they only protect money once the same code runs on a server that keeps the key. The write-up says what that server costs.</p>
   </section>
 
   <section class="card">
     <h2>Limits</h2>
     <ul>
-      <li>Both test charities are American, and their appeals were letters sent in 1997 and 2005. We have not tested this with Malaysian donors.</li>
-      <li>The second charity's file allowed only a smaller version of the model to be tested there. The idea of ranking by model and rule together came after we had seen both files; only the balance between the two was set blind. A third charity would be the real test.</li>
-      <li>The model was tested on donors whose last gift was 4 to 27 months ago. Outside that window the app shows a warning.</li>
-      <li>Amounts are rescaled so a group's typical gift lines up with the typical gift in the test data. That is an assumption.</li>
-      <li>Contacting past donors is subject to local law on personal data and fundraising. A group should take local advice before using this with real donors.</li>
+      <li>Both test charities are American, and their appeals were letters sent in 1997 and 2005. We have not tested this with Malaysian donors, and no rescue group has used it yet.</li>
+      <li>The model predicts who answers when asked. It cannot say how much of that money the ask itself caused, because in both files everyone was asked.</li>
+      <li>The second charity’s file allowed only a smaller version of the model to be tested there. We thought of ranking by model and rule together after we had seen both files, so test 2 is not a blind test. A third charity would be the real one.</li>
+      <li id="window-limit">The model was fitted on donors whose last gift was 4 to 27 months old. Outside that window the app shows a warning.</li>
+      <li>Amounts are rescaled so that an organisation’s typical gift lines up with the typical gift in the test data. That is an assumption. A gift far above anything in the test data is counted as the largest gift the model knows.</li>
+      <li>Contacting past donors is subject to local law on personal data and fundraising. An organisation should take local advice before using this with real donors.</li>
     </ul>
   </section>
 </main>
@@ -96,30 +114,51 @@ loadModel().then((m) => {
   const usd = (x) => (x < 0 ? '−$' : '$') + Math.abs(x).toLocaleString('en');
   const names = Object.keys(t).filter((k) => !/470|9 features|Boosting, 20/.test(k));
   const max = Math.max(...names.map((k) => t[k].dollars));
+  const cup = v.net_of_cost?.cup_1998, net = v.net_of_cost;
   fill($('#validation'),
     h('p', {}, `US dollars raised per 1,000 asks on ${v.holdout_donors.toLocaleString('en')} unseen donors, when asking the top 20% (95% interval in brackets):`),
     h('div', { class: 'table-wrap' }, h('table', { class: 'compare' }, h('tbody', {}, names.map((k) => h('tr', {},
       h('td', { class: 'name', style: /ours/.test(k) ? 'font-weight:700' : null }, k.replace(' (ours)', ' (ours, the model in this app)')),
       h('td', { class: 'num' }, usd(t[k].dollars)), h('td', { class: 'num muted' }, `[${t[k].lo.toLocaleString('en')}, ${t[k].hi.toLocaleString('en')}]`),
       h('td', { class: 'bar', style: 'width:40%' }, h('div', { class: 'progress', 'aria-hidden': 'true' }, h('span', { style: `width:${(100 * t[k].dollars / max).toFixed(0)}%;background:${/ours/.test(k) ? 'var(--accent)' : '#9aa3af'}` })))))))),
-    h('p', {}, `Against the best hand rule the model raised ${usd(v.ours_minus_best_rule_top20.dollars)} more per 1,000 asks (95% interval ${usd(v.ours_minus_best_rule_top20.lo)} to ${usd(v.ours_minus_best_rule_top20.hi)}). That is a real but modest gain, on donors of the same charity.`));
+    h('p', {}, `Against the best hand rule the model raised ${usd(v.ours_minus_best_rule_top20.dollars)} more per 1,000 asks (95% interval ${usd(v.ours_minus_best_rule_top20.lo)} to ${usd(v.ours_minus_best_rule_top20.hi)}). That is a real but modest gain, on donors of the same charity.`),
+    cup ? h('p', { id: 'cup' }, `A check from outside: this file comes from a 1998 competition that scored its ${cup.entries} entries by the money kept after paying $${net.cost_per_ask.toFixed(2)} for each letter. Mailing everyone kept ${usd(cup.mail_everyone)}. The three best entries kept ${usd(cup.best_three[0])}, ${usd(cup.best_three[1])} and ${usd(cup.best_three[2])}. Scored the same way on the same donors, the model in this app keeps ${usd(net.model)}. We did not take part and had twenty-five years of hindsight; the figure only shows that a small model on gift-log numbers is in the range of the best entries, which had 481 fields to work with.`) : null);
 
   // Test 2 and the ranking the app uses. Every sentence below is worked out from the numbers, not written by hand.
-  const word = (d) => (d.hi < 0 ? '▼ clearly lower' : d.lo > 0 ? '▲ clearly higher' : '≈ no clear difference');
+  const WORDS = { 'ahead': '▲ clearly higher', 'ahead, only just': '△ higher, only just', 'no clear difference': '≈ no clear difference', 'behind, only just': '▽ lower, only just', 'behind': '▼ clearly lower' };
+  const verdict = (d) => d.verdict ?? (d.hi < 0 ? 'behind' : d.lo > 0 ? 'ahead' : 'no clear difference');
   const tests = v.blend.tests, second = tests.filter((x) => !/KDD/.test(x.test)), first = tests.filter((x) => /KDD/.test(x.test));
-  const count = (rows, key, test) => rows.filter((x) => test(x[key])).length;
-  const aloneWorse = count(second, 'model_minus_rule', (d) => d.hi < 0), bothWorse = count(tests, 'blend_minus_rule', (d) => d.hi < 0), bothBetter = count(tests, 'blend_minus_rule', (d) => d.lo > 0);
-  const cell = (dollars, d) => h('td', { class: 'num' }, usd(dollars), h('br'), h('span', { class: 'small muted' }, word(d)));
+  const top = (x) => `${Math.round(100 * x.share)}%`;
+  const list = (rows) => { const p = rows.map(top); return p.length > 1 ? `${p.slice(0, -1).join(', ')} and ${p[p.length - 1]}` : p.join(''); };
+  const where = (rows, key, ...which) => rows.filter((x) => which.includes(verdict(x[key])));
+  const cell = (dollars, d) => h('td', { class: 'num' }, usd(dollars), h('br'), h('span', { class: 'small muted' }, WORDS[verdict(d)]));
+  const describe = (rows, name) => {
+    const ahead = where(rows, 'blend_minus_rule', 'ahead', 'ahead, only just'), just = where(rows, 'blend_minus_rule', 'ahead, only just'), level = where(rows, 'blend_minus_rule', 'no clear difference');
+    const parts = [];
+    if (ahead.length) parts.push(`ahead when the top ${list(ahead)} were asked${just.length ? ` (only just at ${list(just)})` : ''}`);
+    if (level.length) parts.push(`level with the rule at the top ${list(level)}`);
+    return `On the ${name} charity it was ${parts.join(' and ')}.`;
+  };
+  const aloneWorse = where(second, 'model_minus_rule', 'behind', 'behind, only just').length, bothWorse = where(tests, 'blend_minus_rule', 'behind', 'behind, only just');
   fill($('#second'),
     h('p', {}, 'US dollars raised per 1,000 asks on half of these donors (the other half was used to set the balance between model and rule). Under each figure: how it compares with the hand rule, by a 95% interval.'),
     h('div', { class: 'table-wrap' }, h('table', { class: 'compare' },
       h('thead', {}, h('tr', {}, ['Asked', 'Hand rule (largest past gift first)', 'Model alone', 'Model and hand rule together (this app)'].map((x, i) => h('th', { class: i ? 'num' : null }, x)))),
-      h('tbody', {}, second.map((x) => h('tr', {}, h('td', {}, `top ${Math.round(100 * x.share)}%`), h('td', { class: 'num' }, usd(x.rule)), cell(x.model, x.model_minus_rule), cell(x.blend, x.blend_minus_rule)))))),
+      h('tbody', {}, second.map((x) => h('tr', {}, h('td', {}, `top ${top(x)}`), h('td', { class: 'num' }, usd(x.rule)), cell(x.model, x.model_minus_rule), cell(x.blend, x.blend_minus_rule)))))),
     h('p', {}, `On this second charity the model alone raised clearly less than the hand rule in ${aloneWorse} of ${second.length} list sizes. `,
-      bothWorse === 0 ? `Used together with the rule it was never clearly worse than the rule, on either charity, and clearly better in ${bothBetter} of the ${tests.length} comparisons` : `Used together with the rule it was clearly worse in ${bothWorse} and clearly better in ${bothBetter} of the ${tests.length} comparisons across both charities`,
-      ` (on the first charity: clearly better at ${count(first, 'blend_minus_rule', (d) => d.lo > 0)} of ${first.length} list sizes). That is the order this app uses.`));
+      bothWorse.length === 0 ? 'Used together with the rule it was never clearly worse than the rule, on either charity. ' : `Used together with the rule it was behind the rule in ${bothWorse.length} of the ${tests.length} comparisons across both charities. `,
+      `${describe(first, 'first')} ${describe(second, 'second')} That is the order this app uses.`));
+  // A cut we made afterwards: only the second charity's donors who resemble the ones the model was fitted on.
+  const cut = (v.blend.other_looks ?? []).filter((x) => /4 to 27 months/.test(x.test));
+  if (cut.length) {
+    const behind = where(cut, 'blend_minus_rule', 'behind', 'behind, only just'), ahead = where(cut, 'blend_minus_rule', 'ahead', 'ahead, only just');
+    $('#second').append(h('p', { id: 'window-cut' }, `One further cut, made after an outside review asked for it and not a planned test: among the ${cut[0].donors.toLocaleString('en')} donors of the second charity whose last gift was 4 to 27 months old, the range the model was fitted on, the two together were `,
+      behind.length ? `behind the hand rule at the top ${list(behind)}${where(cut, 'blend_minus_rule', 'behind').length ? '' : ', though only just'}` : 'never clearly behind the hand rule',
+      ahead.length ? ` and ahead at the top ${list(ahead)}` : '',
+      behind.length ? '. So ranking by both is safer than the model alone, but it is not a guarantee on every kind of file.' : '.'));
+  }
   const ratio = v.second_organisation?.level_ratio;
-  if (ratio) $('#level-note').textContent = `The second charity's donors answered at ${Math.round(100 * ratio)}% of the rate the model expected.`;
+  if (ratio) $('#level-note').textContent = `The second charity’s donors answered at ${Math.round(100 * ratio)}% of the rate the model expected.`;
 }).catch(() => { for (const id of ['#validation', '#second']) fill($(id), h('p', { class: 'note warn' }, 'The results could not be loaded. They are in the notebook.')); });
 </script>
 <noscript><p style="padding:1rem">This page needs JavaScript to show the results table.</p></noscript>

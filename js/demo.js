@@ -16,8 +16,9 @@ const LAST = 'ABCDEFGHJKLMNOPRSTWY';
 
 /** 120 synthetic donors with gift dates relative to today, so the demo never goes stale. */
 export function demoDonors(todayMonth, count = 120) {
-  const r = prng(20270301);
+  const r = prng(20270301), dayOf = prng(20270302); // days come from their own stream, so adding them changed no donor
   const pick = (list) => list[Math.floor(r() * list.length)];
+  const dateIn = (month) => { const y = Math.floor((month - 1) / 12), m = month - y * 12; return `${y}-${String(m).padStart(2, '0')}-${String(1 + Math.floor(dayOf() * 28)).padStart(2, '0')}`; };
   const donors = [];
   for (let i = 0; i < count; i++) {
     const typical = pick([10, 10, 20, 20, 20, 30, 30, 50, 50, 100, 200]);
@@ -26,7 +27,7 @@ export function demoDonors(todayMonth, count = 120) {
     const gifts = [];
     for (let k = 0; k < Math.min(n, 14); k++) {
       const amount = pick([0.5, 1, 1, 1, 1, 1.5, 2]) * typical;
-      gifts.push({ month: todayMonth - ago, amount });
+      gifts.push({ month: todayMonth - ago, amount, date: dateIn(todayMonth - ago) });
       ago += 1 + Math.floor(r() * 9);
     }
     donors.push({ id: 'D-' + String(i + 1).padStart(3, '0'), name: `${pick(FIRST)} ${pick([...LAST])}.`, gifts, synthetic: true });
@@ -34,11 +35,15 @@ export function demoDonors(todayMonth, count = 120) {
   return donors;
 }
 
+// "Contoh" is Malay for "example". These four bills count as already checked; any other bill has to be submitted
+// and verified through the ledger before it can receive a gift.
 export const DEMO_BILLS = [
-  { id: 'bill-milo', animal: 'Milo', kind: 'dog', emoji: '🐕', need: 'Tick fever treatment and five days of boarding', totalSen: 48000, clinic: 'Klinik Haiwan Contoh Satu', rescuer: 'Rescuer A' },
-  { id: 'bill-oyen', animal: 'Oyen', kind: 'cat', emoji: '🐈', need: 'Surgery for a broken hind leg', totalSen: 125000, clinic: 'Klinik Haiwan Contoh Dua', rescuer: 'Rescuer B' },
-  { id: 'bill-bella', animal: 'Bella', kind: 'dog', emoji: '🐶', need: 'Spay and first vaccinations', totalSen: 32000, clinic: 'Klinik Haiwan Contoh Satu', rescuer: 'Rescuer A' },
-  { id: 'bill-kopi', animal: 'Kopi', kind: 'kitten', emoji: '🐱', need: 'Cat flu medicine and a recheck', totalSen: 18000, clinic: 'Klinik Haiwan Contoh Tiga', rescuer: 'Shelter C' },
+  { id: 'bill-milo', animal: 'Milo', kind: 'dog', need: 'Tick fever treatment and five days of boarding', totalSen: 48000, clinic: 'Klinik Haiwan Contoh Satu', invoiceNo: 'KHS-2291', rescuer: 'Rescuer A',
+    story: 'Milo was found weak and feverish behind a wet market. The tick fever was caught in time, and after five days on a drip he is eating again.' },
+  { id: 'bill-oyen', animal: 'Oyen', kind: 'cat', need: 'Surgery for a broken hind leg', totalSen: 125000, clinic: 'Klinik Haiwan Contoh Dua', invoiceNo: 'KHD-0417', rescuer: 'Rescuer B',
+    story: 'Oyen was hit by a motorbike. The surgeon pinned her leg, and she now needs six weeks of cage rest before she can go to a home.' },
+  { id: 'bill-bella', animal: 'Bella', kind: 'puppy', need: 'Spay and first vaccinations', totalSen: 32000, clinic: 'Klinik Haiwan Contoh Satu', invoiceNo: 'KHS-2305', rescuer: 'Rescuer A',
+    story: 'Bella was taken off a building site with her litter. She can be put up for adoption as soon as she is spayed and vaccinated.' },
+  { id: 'bill-kopi', animal: 'Kopi', kind: 'kitten', need: 'Cat flu medicine and a recheck', totalSen: 18000, clinic: 'Klinik Haiwan Contoh Tiga', invoiceNo: 'KHT-1188', rescuer: 'Shelter C',
+    story: 'Kopi was handed in at eight weeks old with cat flu. The medicine is working and his eyes have cleared.' },
 ];
-/** Bill amounts by id, in sen. The ledger uses them so a bill is never paid more than it asks for. */
-export const BILL_TOTALS = Object.fromEntries(DEMO_BILLS.map((b) => [b.id, b.totalSen]));

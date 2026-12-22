@@ -1,6 +1,6 @@
 {
  "name": "second-gift two-part model",
- "version": "1.1.0",
+ "version": "1.2.0",
  "trained_on": "KDD Cup 1998 learning set, 95,412 lapsed donors of a US national veterans' organisation",
  "features": [
   "recency_m",
@@ -290,6 +290,10 @@
    "rule_with_cut_off": 12721,
    "model": 14675,
    "model_share_asked": 0.606,
+   "model_interval": [
+    12204,
+    17494
+   ],
    "model_minus_rule": {
     "dollars": 1955,
     "lo": 964,
@@ -299,6 +303,16 @@
     "dollars": 4115,
     "lo": 3017,
     "hi": 5226
+   },
+   "cup_1998": {
+    "source": "KDnuggets News 98:n19",
+    "entries": 21,
+    "mail_everyone": 10560,
+    "best_three": [
+     14712,
+     14662,
+     13954
+    ]
    }
   },
   "second_organisation": {
@@ -340,43 +354,59 @@
   },
   "blend": {
    "weight": 0.5,
+   "bootstrap_draws": 2000,
    "tests": [
     {
      "test": "KDD holdout",
+     "donors": 96367,
      "share": 0.1,
      "rule": 1424,
      "model": 1542,
      "blend": 1505,
      "model_minus_rule": {
       "dollars": 119,
-      "lo": 20,
-      "hi": 214
+      "lo": 17,
+      "hi": 221,
+      "lo99": -16,
+      "hi99": 250,
+      "verdict": "ahead, only just"
      },
      "blend_minus_rule": {
       "dollars": 82,
-      "lo": 3,
-      "hi": 147
+      "lo": 1,
+      "hi": 150,
+      "lo99": -21,
+      "hi99": 174,
+      "verdict": "ahead, only just"
      }
     },
     {
      "test": "KDD holdout",
+     "donors": 96367,
      "share": 0.2,
      "rule": 1126,
      "model": 1236,
      "blend": 1200,
      "model_minus_rule": {
       "dollars": 109,
-      "lo": 57,
-      "hi": 162
+      "lo": 56,
+      "hi": 165,
+      "lo99": 37,
+      "hi99": 182,
+      "verdict": "ahead"
      },
      "blend_minus_rule": {
       "dollars": 74,
-      "lo": 32,
-      "hi": 118
+      "lo": 35,
+      "hi": 118,
+      "lo99": 24,
+      "hi99": 128,
+      "verdict": "ahead"
      }
     },
     {
      "test": "KDD holdout",
+     "donors": 96367,
      "share": 0.3,
      "rule": 1035,
      "model": 1113,
@@ -384,97 +414,524 @@
      "model_minus_rule": {
       "dollars": 78,
       "lo": 39,
-      "hi": 119
+      "hi": 118,
+      "lo99": 25,
+      "hi99": 135,
+      "verdict": "ahead"
      },
      "blend_minus_rule": {
       "dollars": 64,
-      "lo": 37,
-      "hi": 93
+      "lo": 35,
+      "hi": 93,
+      "lo99": 26,
+      "hi99": 102,
+      "verdict": "ahead"
      }
     },
     {
      "test": "KDD holdout",
+     "donors": 96367,
      "share": 0.5,
      "rule": 949,
      "model": 981,
      "blend": 968,
      "model_minus_rule": {
       "dollars": 32,
-      "lo": 7,
-      "hi": 56
+      "lo": 6,
+      "hi": 56,
+      "lo99": -5,
+      "hi99": 62,
+      "verdict": "ahead, only just"
      },
      "blend_minus_rule": {
       "dollars": 20,
       "lo": 4,
-      "hi": 35
+      "hi": 35,
+      "lo99": -1,
+      "hi99": 40,
+      "verdict": "ahead, only just"
      }
     },
     {
      "test": "Karlan-List, half B",
+     "donors": 25175,
      "share": 0.1,
      "rule": 3547,
      "model": 2120,
      "blend": 3830,
      "model_minus_rule": {
       "dollars": -1427,
-      "lo": -2168,
-      "hi": -797
+      "lo": -2159,
+      "hi": -785,
+      "lo99": -2387,
+      "hi99": -545,
+      "verdict": "behind"
      },
      "blend_minus_rule": {
       "dollars": 282,
-      "lo": -190,
-      "hi": 728
+      "lo": -210,
+      "hi": 726,
+      "lo99": -371,
+      "hi99": 862,
+      "verdict": "no clear difference"
      }
     },
     {
      "test": "Karlan-List, half B",
+     "donors": 25175,
      "share": 0.2,
      "rule": 2727,
      "model": 2185,
      "blend": 2812,
      "model_minus_rule": {
       "dollars": -542,
-      "lo": -840,
-      "hi": -218
+      "lo": -850,
+      "hi": -225,
+      "lo99": -952,
+      "hi99": -150,
+      "verdict": "behind"
      },
      "blend_minus_rule": {
       "dollars": 85,
-      "lo": -50,
-      "hi": 207
+      "lo": -57,
+      "hi": 205,
+      "lo99": -94,
+      "hi99": 249,
+      "verdict": "no clear difference"
      }
     },
     {
      "test": "Karlan-List, half B",
+     "donors": 25175,
      "share": 0.3,
      "rule": 1974,
      "model": 2052,
      "blend": 2130,
      "model_minus_rule": {
       "dollars": 77,
-      "lo": -80,
-      "hi": 235
+      "lo": -72,
+      "hi": 225,
+      "lo99": -133,
+      "hi99": 273,
+      "verdict": "no clear difference"
      },
      "blend_minus_rule": {
       "dollars": 156,
-      "lo": 82,
-      "hi": 226
+      "lo": 83,
+      "hi": 226,
+      "lo99": 67,
+      "hi99": 249,
+      "verdict": "ahead"
      }
     },
     {
      "test": "Karlan-List, half B",
+     "donors": 25175,
      "share": 0.5,
      "rule": 1321,
      "model": 1530,
      "blend": 1454,
      "model_minus_rule": {
       "dollars": 209,
-      "lo": 145,
-      "hi": 275
+      "lo": 144,
+      "hi": 264,
+      "lo99": 126,
+      "hi99": 277,
+      "verdict": "ahead"
      },
      "blend_minus_rule": {
       "dollars": 133,
-      "lo": 91,
-      "hi": 188
+      "lo": 89,
+      "hi": 180,
+      "lo99": 79,
+      "hi99": 197,
+      "verdict": "ahead"
+     }
+    }
+   ],
+   "other_looks": [
+    {
+     "test": "Karlan-List, whole file",
+     "donors": 50082,
+     "share": 0.1,
+     "rule": 3564,
+     "model": 2258,
+     "blend": 3882,
+     "model_minus_rule": {
+      "dollars": -1306,
+      "lo": -1794,
+      "hi": -819,
+      "lo99": -1942,
+      "hi99": -720,
+      "verdict": "behind"
+     },
+     "blend_minus_rule": {
+      "dollars": 318,
+      "lo": -34,
+      "hi": 626,
+      "lo99": -169,
+      "hi99": 744,
+      "verdict": "no clear difference"
+     }
+    },
+    {
+     "test": "Karlan-List, whole file",
+     "donors": 50082,
+     "share": 0.2,
+     "rule": 2814,
+     "model": 2323,
+     "blend": 2891,
+     "model_minus_rule": {
+      "dollars": -491,
+      "lo": -719,
+      "hi": -260,
+      "lo99": -782,
+      "hi99": -201,
+      "verdict": "behind"
+     },
+     "blend_minus_rule": {
+      "dollars": 77,
+      "lo": -21,
+      "hi": 172,
+      "lo99": -62,
+      "hi99": 204,
+      "verdict": "no clear difference"
+     }
+    },
+    {
+     "test": "Karlan-List, whole file",
+     "donors": 50082,
+     "share": 0.3,
+     "rule": 2034,
+     "model": 2078,
+     "blend": 2180,
+     "model_minus_rule": {
+      "dollars": 43,
+      "lo": -72,
+      "hi": 156,
+      "lo99": -109,
+      "hi99": 193,
+      "verdict": "no clear difference"
+     },
+     "blend_minus_rule": {
+      "dollars": 145,
+      "lo": 100,
+      "hi": 193,
+      "lo99": 83,
+      "hi99": 208,
+      "verdict": "ahead"
+     }
+    },
+    {
+     "test": "Karlan-List, whole file",
+     "donors": 50082,
+     "share": 0.5,
+     "rule": 1360,
+     "model": 1577,
+     "blend": 1501,
+     "model_minus_rule": {
+      "dollars": 217,
+      "lo": 176,
+      "hi": 254,
+      "lo99": 167,
+      "hi99": 265,
+      "verdict": "ahead"
+     },
+     "blend_minus_rule": {
+      "dollars": 142,
+      "lo": 113,
+      "hi": 174,
+      "lo99": 103,
+      "hi99": 186,
+      "verdict": "ahead"
+     }
+    },
+    {
+     "test": "Karlan-List, last gift 4 to 27 months before the letter",
+     "donors": 30936,
+     "share": 0.1,
+     "rule": 3759,
+     "model": 2416,
+     "blend": 3639,
+     "model_minus_rule": {
+      "dollars": -1343,
+      "lo": -1908,
+      "hi": -751,
+      "lo99": -2060,
+      "hi99": -569,
+      "verdict": "behind"
+     },
+     "blend_minus_rule": {
+      "dollars": -120,
+      "lo": -599,
+      "hi": 392,
+      "lo99": -717,
+      "hi99": 509,
+      "verdict": "no clear difference"
+     }
+    },
+    {
+     "test": "Karlan-List, last gift 4 to 27 months before the letter",
+     "donors": 30936,
+     "share": 0.2,
+     "rule": 3062,
+     "model": 2338,
+     "blend": 2907,
+     "model_minus_rule": {
+      "dollars": -724,
+      "lo": -1004,
+      "hi": -478,
+      "lo99": -1089,
+      "hi99": -389,
+      "verdict": "behind"
+     },
+     "blend_minus_rule": {
+      "dollars": -155,
+      "lo": -316,
+      "hi": -7,
+      "lo99": -377,
+      "hi99": 48,
+      "verdict": "behind, only just"
+     }
+    },
+    {
+     "test": "Karlan-List, last gift 4 to 27 months before the letter",
+     "donors": 30936,
+     "share": 0.3,
+     "rule": 2145,
+     "model": 1931,
+     "blend": 2222,
+     "model_minus_rule": {
+      "dollars": -214,
+      "lo": -367,
+      "hi": -76,
+      "lo99": -415,
+      "hi99": -26,
+      "verdict": "behind"
+     },
+     "blend_minus_rule": {
+      "dollars": 77,
+      "lo": 26,
+      "hi": 137,
+      "lo99": 15,
+      "hi99": 156,
+      "verdict": "ahead"
+     }
+    },
+    {
+     "test": "Karlan-List, last gift 4 to 27 months before the letter",
+     "donors": 30936,
+     "share": 0.5,
+     "rule": 1396,
+     "model": 1496,
+     "blend": 1464,
+     "model_minus_rule": {
+      "dollars": 100,
+      "lo": 54,
+      "hi": 139,
+      "lo99": 37,
+      "hi99": 155,
+      "verdict": "ahead"
+     },
+     "blend_minus_rule": {
+      "dollars": 67,
+      "lo": 37,
+      "hi": 97,
+      "lo99": 30,
+      "hi99": 106,
+      "verdict": "ahead"
+     }
+    },
+    {
+     "test": "Karlan-List, last gift over 27 months before",
+     "donors": 8549,
+     "share": 0.1,
+     "rule": 382,
+     "model": 468,
+     "blend": 468,
+     "model_minus_rule": {
+      "dollars": 86,
+      "lo": -99,
+      "hi": 303,
+      "lo99": -135,
+      "hi99": 386,
+      "verdict": "no clear difference"
+     },
+     "blend_minus_rule": {
+      "dollars": 86,
+      "lo": -59,
+      "hi": 304,
+      "lo99": -101,
+      "hi99": 382,
+      "verdict": "no clear difference"
+     }
+    },
+    {
+     "test": "Karlan-List, last gift over 27 months before",
+     "donors": 8549,
+     "share": 0.2,
+     "rule": 332,
+     "model": 298,
+     "blend": 322,
+     "model_minus_rule": {
+      "dollars": -33,
+      "lo": -86,
+      "hi": 11,
+      "lo99": -102,
+      "hi99": 21,
+      "verdict": "no clear difference"
+     },
+     "blend_minus_rule": {
+      "dollars": -10,
+      "lo": -42,
+      "hi": 13,
+      "lo99": -59,
+      "hi99": 20,
+      "verdict": "no clear difference"
+     }
+    },
+    {
+     "test": "Karlan-List, last gift over 27 months before",
+     "donors": 8549,
+     "share": 0.3,
+     "rule": 269,
+     "model": 296,
+     "blend": 287,
+     "model_minus_rule": {
+      "dollars": 28,
+      "lo": -20,
+      "hi": 85,
+      "lo99": -34,
+      "hi99": 103,
+      "verdict": "no clear difference"
+     },
+     "blend_minus_rule": {
+      "dollars": 18,
+      "lo": -9,
+      "hi": 61,
+      "lo99": -16,
+      "hi99": 76,
+      "verdict": "no clear difference"
+     }
+    },
+    {
+     "test": "Karlan-List, last gift over 27 months before",
+     "donors": 8549,
+     "share": 0.5,
+     "rule": 218,
+     "model": 288,
+     "blend": 211,
+     "model_minus_rule": {
+      "dollars": 70,
+      "lo": -15,
+      "hi": 223,
+      "lo99": -25,
+      "hi99": 288,
+      "verdict": "no clear difference"
+     },
+     "blend_minus_rule": {
+      "dollars": -6,
+      "lo": -27,
+      "hi": 10,
+      "lo99": -35,
+      "hi99": 16,
+      "verdict": "no clear difference"
+     }
+    },
+    {
+     "test": "Karlan-List, last gift under 4 months before",
+     "donors": 10597,
+     "share": 0.1,
+     "rule": 5281,
+     "model": 2406,
+     "blend": 4845,
+     "model_minus_rule": {
+      "dollars": -2876,
+      "lo": -4230,
+      "hi": -1579,
+      "lo99": -4704,
+      "hi99": -1302,
+      "verdict": "behind"
+     },
+     "blend_minus_rule": {
+      "dollars": -436,
+      "lo": -1511,
+      "hi": 550,
+      "lo99": -1858,
+      "hi99": 844,
+      "verdict": "no clear difference"
+     }
+    },
+    {
+     "test": "Karlan-List, last gift under 4 months before",
+     "donors": 10597,
+     "share": 0.2,
+     "rule": 4014,
+     "model": 2370,
+     "blend": 3728,
+     "model_minus_rule": {
+      "dollars": -1644,
+      "lo": -2332,
+      "hi": -1020,
+      "lo99": -2621,
+      "hi99": -869,
+      "verdict": "behind"
+     },
+     "blend_minus_rule": {
+      "dollars": -286,
+      "lo": -756,
+      "hi": 86,
+      "lo99": -885,
+      "hi99": 221,
+      "verdict": "no clear difference"
+     }
+    },
+    {
+     "test": "Karlan-List, last gift under 4 months before",
+     "donors": 10597,
+     "share": 0.3,
+     "rule": 2991,
+     "model": 2247,
+     "blend": 3054,
+     "model_minus_rule": {
+      "dollars": -744,
+      "lo": -1180,
+      "hi": -330,
+      "lo99": -1310,
+      "hi99": -221,
+      "verdict": "behind"
+     },
+     "blend_minus_rule": {
+      "dollars": 63,
+      "lo": -136,
+      "hi": 247,
+      "lo99": -198,
+      "hi99": 281,
+      "verdict": "no clear difference"
+     }
+    },
+    {
+     "test": "Karlan-List, last gift under 4 months before",
+     "donors": 10597,
+     "share": 0.5,
+     "rule": 2135,
+     "model": 2258,
+     "blend": 2257,
+     "model_minus_rule": {
+      "dollars": 122,
+      "lo": -75,
+      "hi": 301,
+      "lo99": -152,
+      "hi99": 357,
+      "verdict": "no clear difference"
+     },
+     "blend_minus_rule": {
+      "dollars": 122,
+      "lo": 21,
+      "hi": 222,
+      "lo99": -4,
+      "hi99": 242,
+      "verdict": "ahead, only just"
      }
     }
    ]
