@@ -45,6 +45,11 @@ export function scoreFeatures(model, features) {
  * The model was trained in 1997 US dollars. We rescale so the group's typical gift lines up with the typical gift
  * in the training data, score, and convert the expected gift back. This is an assumption, stated in the write-up.
  *
+ * A gift larger than the largest the model was fitted on (the upper clip of "max") is counted at that size before
+ * the features are computed. Without this, one very large gift pushes "total given" far past the other amount
+ * features, a combination the training data never contains, and the predicted gift size falls as the gift grows.
+ * Mirrors score_donor() in the notebook; tests/model.test.mjs checks that both agree.
+ *
  * @param {object} model
  * @param {{month:number, amount:number}[]} gifts
  * @param {number} todayMonth
@@ -52,7 +57,8 @@ export function scoreFeatures(model, features) {
  */
 export function scoreDonor(model, gifts, todayMonth, typicalGift) {
   const k = model.reference_typical_gift / (typicalGift > 0 ? typicalGift : model.reference_typical_gift);
-  const scaled = gifts.map((g) => ({ month: g.month, amount: g.amount * k }));
+  const cap = model.clip_hi[FEATURES.indexOf('max')];
+  const scaled = gifts.map((g) => ({ month: g.month, amount: Math.min(g.amount * k, cap) }));
   const features = featuresFromGiftLog(scaled, todayMonth);
   if (!features) return null;
   const s = scoreFeatures(model, features);
@@ -63,6 +69,9 @@ export function scoreDonor(model, gifts, todayMonth, typicalGift) {
     chance: s.chance, size: s.size / k, expected: s.expected / k, clipped: s.clipped,
     features: Object.fromEntries(FEATURES.map((name, i) => [name, own[i]])),
     outsideTestedRange: recency < lo || recency > hi,
+    // Largest gift the model can tell apart, in the group's currency, and whether this donor has given more than that.
+    amountCap: cap / k,
+    aboveTestedAmounts: own[FEATURES.indexOf('max')] * k > cap,
   };
 }
 

@@ -106,3 +106,21 @@ test('median', () => {
   assert.equal(median([5, 1, 3]), 3);
   assert.equal(median([4, 2]), 3);
 });
+
+test('a gift above anything the model was fitted on is counted at that size, so a larger gift never lowers the prediction', () => {
+  const now = 2027 * 12 + 1, typical = 30;
+  const sizes = [30, 100, 200, 300, 500, 1000, 5000, 100000].map((amount) => scoreDonor(model, [{ month: now - 14, amount }], now, typical));
+  const cap = sizes[0].amountCap;
+  assert.ok(close(cap, (model.clip_hi[FEATURES.indexOf('max')] * typical) / model.reference_typical_gift));
+  assert.deepEqual(sizes.map((s) => s.aboveTestedAmounts), [false, false, false, true, true, true, true, true]);
+  // Past the cap every gift is the same donor to the model.
+  for (const s of sizes.slice(4)) { assert.ok(close(s.size, sizes[3].size)); assert.ok(close(s.chance, sizes[3].chance)); }
+  // Up to the cap, a larger single gift means a larger expected gift.
+  assert.ok(sizes[0].expected < sizes[1].expected && sizes[1].expected < sizes[2].expected);
+  // The donor's own figures are reported uncapped.
+  assert.equal(sizes[7].features.max, 100000);
+  // A long history of very large gifts cannot push "total given" past the other amount features either.
+  const many = scoreDonor(model, Array.from({ length: 12 }, (_, i) => ({ month: now - 6 - 3 * i, amount: 5000 })), now, typical);
+  const manyAtCap = scoreDonor(model, Array.from({ length: 12 }, (_, i) => ({ month: now - 6 - 3 * i, amount: cap })), now, typical);
+  assert.ok(close(many.size, manyAtCap.size) && close(many.chance, manyAtCap.chance));
+});

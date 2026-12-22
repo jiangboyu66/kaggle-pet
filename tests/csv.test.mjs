@@ -67,3 +67,62 @@ test('amounts: plain numbers, currency marks and separators are read; exponents,
   assert.equal(r.rows, 1);
   assert.equal(r.donors[0].id, 'B');
 });
+
+// ---------- column names as people really write them ----------
+
+test('column names: English and Malay words, in any order, with a column used for one thing only', () => {
+  const cols = (line) => { const r = parseGiftLog(line + '\nAli,05/03/2025,40,x,yes\n', T); return r.error ? r.error : [r.columns.who, r.columns.when, r.columns.amount].join('|'); };
+  assert.equal(cols('Name,Donation Date,Donation Amount (RM)'), 'Name|Donation Date|Donation Amount (RM)');
+  assert.equal(cols('nama,tarikh,jumlah'), 'nama|tarikh|jumlah');
+  const malay = parseGiftLog('Jumlah (RM),Nama Penderma,Tarikh Derma\n40,Ali,05/03/2025\n', T);
+  assert.deepEqual([malay.columns.who, malay.columns.when, malay.columns.amount, malay.donors[0].gifts[0].date], ['Nama Penderma', 'Tarikh Derma', 'Jumlah (RM)', '2025-03-05']);
+  assert.equal(cols('email,donated_at,value'), 'email|donated_at|value');
+  assert.equal(cols('id,gift_date,gift_amount'), 'id|gift_date|gift_amount');
+  // A payment or donation number is not the donor, and is not the amount.
+  const r = parseGiftLog('Date,Name,Amount,Payment ID\n05/03/2025,Ali,40,P-1\n06/03/2025,Ali,40,P-2\n', T);
+  assert.deepEqual([r.donors.length, r.donors[0].gifts.length, r.columns.who], [1, 2, 'Name']);
+  const d = parseGiftLog('donation_id,donor,date,rm\n77,Ali,2025-03-05,40\n', T);
+  assert.deepEqual([d.columns.who, d.columns.amount, d.donors[0].gifts[0].amount], ['donor', 'rm', 40]);
+});
+
+test('column names: a separate name column is shown, the id column identifies', () => {
+  const r = parseGiftLog('donor_id,name,date,amount\n7,Ali bin Abu,2025-03-05,40\n7,Ali bin Abu,2025-06-05,40\n8,Ali bin Abu,2025-03-05,10\n', T);
+  assert.deepEqual(r.donors.map((d) => [d.id, d.name, d.gifts.length]), [['7', 'Ali bin Abu', 2], ['8', 'Ali bin Abu', 1]]);
+});
+
+test('column names nobody could guess: the file is not refused, the person is asked, and their answer is used', () => {
+  const text = 'a,b,c\nAli,2025-03-05,40\nSiti,2025-04-01,15\n';
+  const first = parseGiftLog(text, T);
+  assert.equal(first.needColumns, true);
+  assert.deepEqual([first.header, first.sample, first.donors.length], [['a', 'b', 'c'], ['Ali', '2025-03-05', '40'], 0]);
+  const second = parseGiftLog(text, { ...T, columns: { who: 0, when: 1, amount: 2 } });
+  assert.deepEqual([second.error, second.rows, second.donors.length], [undefined, 2, 2]);
+  // A file with no header row at all: the first row is a gift too.
+  const bare = parseGiftLog('Ali,2025-03-05,40\nSiti,2025-04-01,15\n', { ...T, columns: { who: 0, when: 1, amount: 2 }, firstRowIsData: true });
+  assert.deepEqual([bare.rows, bare.donors.map((d) => d.id)], [2, ['Ali', 'Siti']]);
+  // Two roles on one column is not an answer.
+  assert.equal(parseGiftLog(text, { ...T, columns: { who: 0, when: 1, amount: 1 } }).needColumns, true);
+  assert.match(parseGiftLog('only,two\n1,2\n', T).error, /three columns/);
+});
+
+test('a consent column keeps the newest answer per donor; blanks say nothing', () => {
+  const r = parseGiftLog('donor_id,date,amount,Consent\nA,2025-01-05,20,yes\nA,2025-06-05,20,No\nB,2025-01-05,20,\nC,2025-06-05,20,tidak\nC,2025-01-05,20,ya\nD,2025-01-05,20,Ya\n', T);
+  assert.deepEqual(Object.fromEntries(r.donors.map((d) => [d.id, d.consent])), { A: false, B: undefined, C: false, D: true });
+  assert.equal(r.columns.consent, 'Consent');
+  assert.ok(r.donors.every((d) => !('consentDate' in d)));
+});
+
+test('every reason for skipping a row is counted, exact repeats are reported, and dates before 1980 are treated as mistakes', () => {
+  const r = parseGiftLog('donor_id,date,amount\nA,2025-01-05,20\nA,2025-01-05,20\nB,1900-01-01,20\nC,nope,20\nD,also-nope,20\nE,2025-02-01,-4\nF,2025-02-01,20\n', T);
+  assert.deepEqual([r.rows, r.skippedCount, r.repeatedRows], [3, 4, 1]);
+  assert.deepEqual(r.skippedBy, {
+    'date is before 1980': { count: 1, firstLine: 4 },
+    'date not understood (use YYYY-MM-DD or DD/MM/YYYY)': { count: 2, firstLine: 5 },
+    'amount is not a positive number': { count: 1, firstLine: 7 },
+  });
+});
+
+test('a file that is not text is refused with a reason', () => {
+  assert.match(parseGiftLog('\u00ff\u00d8\u00ff\u00e0\u0000\u0001\u0002\u0003', T).error, /not look like a text file/);
+  assert.match(parseGiftLog('PK\u0003\u0004\u0000\u0000,a,b\n1,2,3\n', T).error, /not look like a text file/);
+});

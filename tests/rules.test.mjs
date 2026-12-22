@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { askLadder, chooseRail, feeFor, giftToCover, planAsks, modelBeatsRule, responseLevel, FEE_PRESETS, MIN_ASK_SEN, LEVEL_PRIOR_GIFTS } from '../site/js/core/rules.js';
+import { askLadder, chooseRail, feeFor, giftToCover, splitCharge, daysBetween, planAsks, modelBeatsRule, responseLevel, FEE_PRESETS, MIN_ASK_SEN, LEVEL_PRIOR_GIFTS, TIP_SEN } from '../site/js/core/rules.js';
 import { signAppeal, readAppeal } from '../site/js/core/appeal.js';
 import { blendScores, shareRanks } from '../site/js/core/model.js';
 
@@ -175,4 +175,84 @@ test('appeal links: round trip, tamper, wrong key, expiry, junk', async () => {
   await assert.rejects(readAppeal(token, 'other', 1000), /changed/);
   await assert.rejects(readAppeal(token, 'k1', 3000), /expired/);
   for (const junk of ['', null, 'abc', 'a.b.c', body + '.']) await assert.rejects(readAppeal(junk, 'k1', 1000));
+});
+
+// ---------- who is never asked ----------
+
+test('plan: the pause after a gift is counted in days when the log gives the day', () => {
+  // Both gave in September; today is 22 December. Three calendar months have passed for both, 90 days for only one.
+  const dec = 2026 * 12 + 12, sep = 2026 * 12 + 9;
+  const withDay = (id, date) => ({ id, name: id, gifts: [{ month: sep, amount: 50, date }, { month: sep - 12, amount: 50 }] });
+  const donors = [withDay('day-88', '2026-09-25'), withDay('day-112', '2026-09-01'), { id: 'no-day', name: 'no-day', gifts: [{ month: sep, amount: 50 }, { month: sep - 12, amount: 50 }] }];
+  for (const m of [model, null]) {
+    const by = Object.fromEntries(planAsks(m, donors, { todayMonth: dec, today: '2026-12-22', typicalGift: 50, costPerAskSen: 0, budget: 9 }).map((r) => [r.id, r]));
+    assert.equal(by['day-88'].decision, 'too_recent');
+    assert.match(by['day-88'].reason, /88 days ago/);
+    assert.equal(by['day-112'].decision, 'ask');
+    assert.equal(by['day-112'].daysAgo, 112);
+    assert.equal(by['no-day'].decision, 'ask');                // no day on record: three calendar months is the rule
+    assert.equal(by['no-day'].daysAgo, null);
+  }
+  assert.equal(daysBetween('2026-09-25', '2026-12-22'), 88);
+  assert.ok(Number.isNaN(daysBetween('25/09/2026', '2026-12-22')));
+});
+
+test('plan: a gift made today moves the donor to "thank", whatever their history', () => {
+  const dec = 2026 * 12 + 12;
+  const loyal = { id: 'loyal', name: 'loyal', gifts: [{ month: dec - 14, amount: 100 }, { month: dec - 26, amount: 100 }, { month: dec, amount: 100, date: '2026-12-22' }] };
+  const first = { id: 'first', name: 'first', gifts: [{ month: dec, amount: 20, date: '2026-12-22' }] };
+  const by = Object.fromEntries(planAsks(model, [loyal, first], { todayMonth: dec, today: '2026-12-22', typicalGift: 50, costPerAskSen: 0, budget: 9 }).map((r) => [r.id, r]));
+  assert.equal(by.loyal.decision, 'too_recent');
+  assert.match(by.loyal.reason, /Gave today/);
+  assert.equal(by.loyal.lastGiftSen, 10000);
+  assert.equal(by.first.decision, 'too_recent');
+  assert.match(by.first.reason, /today, for the first time/);
+});
+
+test('plan: donors silent for over three years, opted out, or without consent are never asked', () => {
+  const donors = [donor('fresh', [14, 50]), donor('edge', [36, 50]), donor('old', [37, 500]), donor('ancient', [240, 500]),
+    { ...donor('gone', [14, 500]), optedOut: true }, { ...donor('no', [14, 500]), consent: false }, { ...donor('yes', [14, 40]), consent: true }];
+  for (const mode of ['blend', 'model', 'rule']) {
+    for (const m of [model, null]) {
+      const by = Object.fromEntries(planAsks(m, donors, { todayMonth: today, typicalGift: 50, costPerAskSen: 0, budget: 99, mode }).map((r) => [r.id, r.decision]));
+      assert.deepEqual(by, { fresh: 'ask', edge: 'ask', yes: 'ask', old: 'long_lapsed', ancient: 'long_lapsed', gone: 'opted_out', no: 'no_consent' }, `${mode}, model ${!!m}`);
+    }
+  }
+  // They also take no place in this month's number of asks.
+  const tight = planAsks(model, donors, { todayMonth: today, typicalGift: 50, costPerAskSen: 0, budget: 3 });
+  assert.deepEqual(tight.filter((r) => r.decision === 'ask').map((r) => r.id).sort(), ['edge', 'fresh', 'yes']);
+});
+
+test('plan: with the model loaded, the hand-rule ranking still skips people a paid message would lose money on', () => {
+  const donors = [donor('big', [14, 300], [26, 300]), donor('tiny', [14, 5], [26, 5])];
+  const opts = { todayMonth: today, typicalGift: 30, costPerAskSen: 35, budget: 9, mode: 'rule', responseRate: 0.003 };
+  const by = Object.fromEntries(planAsks(model, donors, opts).map((r) => [r.id, r]));
+  assert.equal(by.tiny.decision, 'not_worth_it');
+  assert.ok(by.tiny.netSen < 0 && by.tiny.expectedSen > 0);
+  assert.equal(by.big.mode, 'rule');
+  // Without the model there is no estimate, so nobody can be skipped on it.
+  assert.equal(planAsks(null, donors, opts).filter((r) => r.decision === 'ask').length, 2);
+});
+
+test('plan: a gift larger than anything the model was fitted on is flagged, and the cap is given in the group\'s currency', () => {
+  const plan = planAsks(model, [donor('whale', [14, 5000]), donor('usual', [14, 30])], { todayMonth: today, typicalGift: 30, costPerAskSen: 0, budget: 9 });
+  const by = Object.fromEntries(plan.map((r) => [r.id, r]));
+  assert.equal(by.whale.aboveTestedAmounts, true);
+  assert.equal(by.usual.aboveTestedAmounts, false);
+  assert.ok(by.whale.amountCapSen > 20000 && by.whale.amountCapSen < 30000, `cap ${by.whale.amountCapSen}`); // 100 dollars at 11.64 typical, in a file whose typical gift is RM 30
+  assert.equal(by.whale.largestGiftSen, 500000);
+});
+
+test('one charge for a gift and a tip: cheapest rail for the total, fee shared in proportion', () => {
+  assert.deepEqual(splitCharge(5000, 0), { chargedSen: 5000, rail: chooseRail(5000), feeSen: 75, giftNetSen: 4925, tipNetSen: 0 });
+  const c = splitCharge(5000, TIP_SEN);
+  assert.deepEqual([c.chargedSen, c.feeSen, c.giftNetSen, c.tipNetSen, c.rail.id], [5200, 78, 4925, 197, 'duitnow_qr']);
+  assert.equal(c.giftNetSen + c.tipNetSen + c.feeSen, c.chargedSen);
+  const big = splitCharge(30000, TIP_SEN);                    // above the point where the flat bank transfer is cheaper
+  assert.deepEqual([big.rail.id, big.feeSen, big.giftNetSen, big.tipNetSen], ['fpx', 125, 29876, 199]);
+  for (const need of [1500, 4925, 18000, 43075, 125000]) {
+    const gift = giftToCover(need, FEE_PRESETS.billplz_basic, TIP_SEN);
+    assert.ok(splitCharge(gift, TIP_SEN).giftNetSen >= need, `covers ${need} with a tip`);
+    assert.ok(gift === MIN_ASK_SEN || splitCharge(gift - 100, TIP_SEN).giftNetSen < need, `nothing smaller covers ${need}`);
+  }
 });

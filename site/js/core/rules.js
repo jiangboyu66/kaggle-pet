@@ -21,12 +21,22 @@ export const RAIL_SHORT = { duitnow_qr: 'DuitNow QR', fpx: 'FPX', card: 'Card' }
 
 /** What an ask costs to send, in sen. WhatsApp figure: Meta marketing template rate for Malaysia as reported by a reseller, unverified. */
 export const CHANNELS = {
-  email: { label: 'Email', costSen: 0 },
-  whatsapp: { label: 'WhatsApp (paid template)', costSen: 35 },
+  email: { label: 'Email', short: 'email', costSen: 0 },
+  whatsapp: { label: 'WhatsApp (paid template)', short: 'WhatsApp', costSen: 35 },
 };
 
 export const TOO_RECENT_MONTHS = 3;
+/** The same pause counted in days, used when the gift log gives the day of each gift. */
+export const TOO_RECENT_DAYS = 90;
+/** Donors silent for longer than this are listed apart and not asked: the model was tested on last gifts 4 to 27 months old. */
+export const LONG_LAPSED_MONTHS = 36;
 export const MIN_ASK_SEN = 1000;
+
+/** Whole days between two 'YYYY-MM-DD' dates, or NaN if either cannot be read. */
+export function daysBetween(fromIso, toIso) {
+  const read = (t) => { const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(t ?? '')); return m ? Date.UTC(+m[1], +m[2] - 1, +m[3]) : NaN; };
+  return Math.round((read(toIso) - read(fromIso)) / 86_400_000);
+}
 
 export function feeFor(amountSen, rail) {
   return Math.round(amountSen * rail.pct) + rail.flat;
@@ -40,10 +50,25 @@ export function chooseRail(amountSen, preset = FEE_PRESETS.billplz_basic) {
   return { ...best, feeShare: amountSen > 0 ? best.feeSen / amountSen : 0, options };
 }
 
+/** The optional amount a donor can add for the platform's running costs. A fixed figure, not a prediction. */
+export const TIP_SEN = 200;
+
+/**
+ * What one charge divides into before it is paid: the donor is charged the gift plus any tip in one payment, on the
+ * cheapest rail for that total, and the provider's fee is shared between the two in proportion.
+ * Ledger.split() does the same sum afterwards from the fee the provider actually reported.
+ */
+export function splitCharge(giftSen, tipSen = 0, preset = FEE_PRESETS.billplz_basic) {
+  const chargedSen = giftSen + tipSen;
+  const rail = chooseRail(chargedSen, preset);
+  const tipFee = chargedSen > 0 ? Math.round((rail.feeSen * tipSen) / chargedSen) : 0;
+  return { chargedSen, rail, feeSen: rail.feeSen, giftNetSen: giftSen - (rail.feeSen - tipFee), tipNetSen: tipSen - tipFee };
+}
+
 /** Smallest whole-ringgit gift that still leaves `needSen` for the bill after the cheapest rail's fee. */
-export function giftToCover(needSen, preset = FEE_PRESETS.billplz_basic) {
+export function giftToCover(needSen, preset = FEE_PRESETS.billplz_basic, tipSen = 0) {
   let sen = Math.max(MIN_ASK_SEN, Math.ceil(needSen / 100) * 100);
-  for (let tries = 0; tries < 500 && sen - chooseRail(sen, preset).feeSen < needSen; tries++) sen += 100;
+  for (let tries = 0; tries < 500 && splitCharge(sen, tipSen, preset).giftNetSen < needSen; tries++) sen += 100;
   return sen;
 }
 
@@ -72,13 +97,14 @@ export function askLadder(lastGiftSen) {
 /**
  * Decides who to ask.
  *
- * @param {object} model   parsed model.json, or null to use the hand rule
- * @param {{id:string, gifts:{month:number, amount:number}[]}[]} donors  amounts in ringgit
- * @param {{todayMonth:number, typicalGift:number, costPerAskSen:number, budget:number, preset?:object,
+ * @param {object} model   parsed model.json, or null when it could not be loaded
+ * @param {{id:string, gifts:{month:number, amount:number, date?:string}[], optedOut?:boolean, consent?:boolean}[]} donors
+ *   amounts in ringgit; date is 'YYYY-MM-DD' when the log gives the day
+ * @param {{todayMonth:number, today?:string, typicalGift:number, costPerAskSen:number, budget:number, preset?:object,
  *   mode?:'blend'|'model'|'rule', responseRate?:number}} opts
  *   mode: 'blend' (default) ranks by the model's estimate and the largest past gift together; 'model' by the model's
  *   estimate after fees and message cost; 'rule' by the largest past gift alone. Without a model the mode is 'rule'.
- *   In every mode with a model, a donor whose expected gift does not cover the message is skipped.
+ *   Whenever the model is loaded, in every mode, a donor whose expected gift does not cover the message is skipped.
  *   responseRate: the share of past donors who give when asked, for this group and this channel (0.02 = 2 in 100).
  *   The model's chances are rescaled so that their average over the file equals it. Leave it out to keep the level
  *   the model learned from the test data. Rescaling does not change the order of donors, only who is worth a paid message.
@@ -89,19 +115,23 @@ export function planAsks(model, donors, opts) {
   const mode = !model || opts.mode === 'rule' ? 'rule' : opts.mode === 'model' ? 'model' : 'blend';
   const rows = donors.map((donor) => {
     const past = donor.gifts.filter((g) => Number.isFinite(g.month) && g.amount > 0 && g.month <= opts.todayMonth);
-    const lastAgo = past.length ? opts.todayMonth - Math.max(...past.map((g) => g.month)) : null;
+    const base = { id: donor.id, name: donor.name };
+    if (!past.length) return { ...base, decision: 'no_history', reason: 'No past gift on record.', settled: true };
+    const newest = past.reduce((a, g) => (g.month > a.month || (g.month === a.month && String(g.date ?? '') >= String(a.date ?? '')) ? g : a));
+    const lastAgo = opts.todayMonth - newest.month;
+    const days = opts.today && newest.date ? daysBetween(newest.date, opts.today) : NaN;
+    Object.assign(base, { recency: lastAgo, lastMonth: newest.month, lastGiftSen: Math.round(newest.amount * 100), largestGiftSen: Math.round(Math.max(...past.map((g) => g.amount)) * 100),
+      daysAgo: Number.isFinite(days) ? days : null });
+    // People who must not be asked, whatever their score.
+    if (donor.optedOut) return { ...base, decision: 'opted_out', reason: 'Asked not to be contacted again.', settled: true };
+    if (donor.consent === false) return { ...base, decision: 'no_consent', reason: 'The gift log says this donor has not agreed to be contacted.', settled: true };
+    const tooRecent = Number.isFinite(days) ? days < TOO_RECENT_DAYS : lastAgo < TOO_RECENT_MONTHS;
     const rule = ruleScore(donor.gifts, opts.todayMonth);
-    if (rule === null) {
-      // The model only looks at gifts from before this month. A donor whose only gift is from this month has just given.
-      return lastAgo === null
-        ? { id: donor.id, name: donor.name, decision: 'no_history', reason: 'No past gift on record.', settled: true }
-        : { id: donor.id, name: donor.name, decision: 'too_recent', reason: 'Gave this month. Thank them instead.', recency: lastAgo, settled: true };
-    }
+    if (rule === null) return { ...base, decision: 'too_recent', reason: `Gave ${base.daysAgo === 0 ? 'today' : 'this month'}, for the first time. Thank them instead.`, settled: true }; // the only gifts are from this month
     const s = model ? scoreDonor(model, donor.gifts, opts.todayMonth, opts.typicalGift) : null;
-    const lastGift = s ? s.features.last : donor.gifts.filter((g) => g.month < opts.todayMonth).sort((a, b) => a.month - b.month).pop().amount;
-    const ladder = askLadder(Math.round(lastGift * 100));
-    const row = { id: donor.id, name: donor.name, ladder, rail: chooseRail(ladder[0], preset), ruleScore: rule, recency: lastAgo, lastGiftSen: Math.round(lastGift * 100) };
-    if (s) Object.assign(row, { modelChance: s.chance, sizeSen: s.size * 100, features: s.features, outsideTestedRange: s.outsideTestedRange });
+    const ladder = askLadder(base.lastGiftSen);
+    const row = { ...base, ladder, rail: chooseRail(ladder[0], preset), ruleScore: rule, tooRecent };
+    if (s) Object.assign(row, { modelChance: s.chance, sizeSen: s.size * 100, features: s.features, outsideTestedRange: s.outsideTestedRange, aboveTestedAmounts: s.aboveTestedAmounts, amountCapSen: Math.round(s.amountCap * 100) });
     return row;
   });
 
@@ -120,15 +150,19 @@ export function planAsks(model, donors, opts) {
   const ranked = open.map((r, i) => ({ ...r, rank: mode === 'blend' ? blended[i] : mode === 'model' ? r.netSen : r.ruleScore }))
     .sort((a, b) => b.rank - a.rank || (b.netSen ?? 0) - (a.netSen ?? 0));
   for (const row of ranked) {
-    if (row.recency < TOO_RECENT_MONTHS) {
+    if (row.tooRecent) {
       row.decision = 'too_recent';
-      row.reason = `Gave within the last ${TOO_RECENT_MONTHS} months. Thank them instead.`;
-    } else if (mode !== 'rule' && row.netSen <= 0) {
+      row.reason = row.daysAgo !== null ? `Gave ${row.daysAgo === 0 ? 'today' : row.daysAgo === 1 ? 'yesterday' : row.daysAgo + ' days ago'}. Nobody is asked again within ${TOO_RECENT_DAYS} days of a gift. Thank them instead.`
+        : `Gave within the last ${TOO_RECENT_MONTHS} months. Thank them instead.`;
+    } else if (row.recency > LONG_LAPSED_MONTHS) {
+      row.decision = 'long_lapsed';
+      row.reason = `Last gave more than ${LONG_LAPSED_MONTHS / 12} years ago. The model was tested on last gifts 4 to 27 months old, so it has nothing to say about this donor.`;
+    } else if (row.netSen !== undefined && row.netSen <= 0) {
       row.decision = 'not_worth_it';
       row.reason = 'The expected gift after fees is below what this message costs to send.';
     } else if (asked >= opts.budget) {
       row.decision = 'over_budget';
-      row.reason = 'Worth asking, but outside this month\'s number of asks.';
+      row.reason = 'Worth asking, but beyond the number of people you set for this month.';
     } else {
       row.decision = 'ask';
       row.reason = mode === 'blend' ? 'High on the model\'s estimate and on largest past gift together.'
@@ -137,9 +171,9 @@ export function planAsks(model, donors, opts) {
     }
   }
   // People to ask come first, then the rest grouped by reason. Within a group the best stay on top.
-  const group = { ask: 0, over_budget: 1, not_worth_it: 2, too_recent: 3, no_history: 4 };
+  const group = { ask: 0, over_budget: 1, not_worth_it: 2, long_lapsed: 3, too_recent: 4, opted_out: 5, no_consent: 6, no_history: 7 };
   return [...ranked, ...rows.filter((r) => r.settled)]
-    .map((r, i) => ({ ...r, mode, order: i, responseScale: scale, meanModelChance: meanChance }))
+    .map((r, i) => ({ ...r, mode, hasModel: !!model, order: i, responseScale: scale, meanModelChance: meanChance }))
     .sort((x, y) => group[x.decision] - group[y.decision] || x.order - y.order);
 }
 
