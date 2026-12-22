@@ -365,7 +365,14 @@ try {
     await page.getByLabel('Rescuer or shelter').fill('Rescuer D');
   };
   await fillBill();
-  await page.locator('#bd-photo').setInputFiles({ name: 'comel.png', mimeType: 'image/png', buffer: PNG });
+  // A drawn picture stands in for a photo: the public demo shows no real animal.
+  const drawn = await page.evaluate(() => {
+    const c = document.createElement('canvas'); c.width = 640; c.height = 420;
+    const g = c.getContext('2d'); g.fillStyle = '#f3dcc0'; g.fillRect(0, 0, 640, 420);
+    g.font = '230px serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('🐈', 320, 235);
+    return c.toDataURL('image/png').split(',')[1];
+  });
+  await page.locator('#bd-photo').setInputFiles({ name: 'comel.png', mimeType: 'image/png', buffer: Buffer.from(drawn, 'base64') });
   await view(page, 'bill-form');
   await page.getByRole('button', { name: 'Put the bill on file' }).click();
   await page.getByText('The bill is on file. It is listed under “Bills waiting to be checked” and cannot receive gifts yet.').waitFor();

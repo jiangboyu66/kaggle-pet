@@ -1,6 +1,6 @@
 // Rebuilds the pictures in docs/media so they cannot drift from the model file or the interface.
 //
-//   node scripts/make-media.mjs               cover only
+//   node scripts/make-media.mjs               cover only, without the picture of the donor page
 //   SHOTS=/tmp/shots SHOT_SCALE=2 npm run e2e
 //   node scripts/make-media.mjs /tmp/shots    cover, plus product screenshots cut from that test run
 //
@@ -15,65 +15,77 @@ const here = (p) => new URL(p, import.meta.url).pathname;
 const OUT = here('../docs/media/');
 const model = JSON.parse(await readFile(here('../site/model/model.json'), 'utf8'));
 const tests = model.validation.blend.tests;
-const top20 = tests.find((t) => t.test === 'KDD holdout' && t.share === 0.2);
-const random = model.validation.per_1000_asks_top20.Random.dollars;
-const overRandom = Math.round((top20.blend / random - 1) * 100);
-const better = tests.filter((t) => t.blend_minus_rule.lo > 0).length;
-const worse = tests.filter((t) => t.blend_minus_rule.hi < 0).length;
-if (worse > 0) throw new Error(`The cover says the app's ranking was never clearly below the hand rule, but it was in ${worse} tests. Rewrite the cover before publishing it.`);
+const verdict = (d) => d.verdict ?? (d.hi < 0 ? 'behind' : d.lo > 0 ? 'ahead' : 'no clear difference');
+const ahead = tests.filter((t) => verdict(t.blend_minus_rule).startsWith('ahead')).length;
+const behind = tests.filter((t) => verdict(t.blend_minus_rule).startsWith('behind')).length;
+const onlyJust = tests.filter((t) => verdict(t.blend_minus_rule) === 'ahead, only just').length;
+if (behind > 0) throw new Error(`The cover says the app's ranking was never behind the hand rule, but it was in ${behind} tests. Rewrite the cover before publishing it.`);
+const donors = model.validation.holdout_donors + model.validation.second_organisation.donors;
 
-const cover = `<!doctype html><meta charset="utf-8"><style>
+/** The cover. `phone` is a data URL of the donor page as the browser test saw it, or null. */
+const cover = (phone) => `<!doctype html><meta charset="utf-8"><style>
   html, body { margin:0; }
-  body { width:1280px; height:720px; background:#faf7f2; color:#1f2937; font-family:Inter,system-ui,"Segoe UI",Roboto,Helvetica,Arial,sans-serif; display:flex; flex-direction:column; justify-content:center; padding:0 90px; box-sizing:border-box; }
-  h1 { font-size:104px; line-height:1; margin:40px 0 26px; letter-spacing:-.02em; } h1 span { color:#b93a0b; }
-  p.tag { font-size:36px; line-height:1.3; margin:0 0 34px; max-width:980px; }
-  .tiles { display:flex; gap:22px; }
-  .tile { background:#fff; border:2px solid #e4ddd2; border-radius:16px; padding:18px 26px 20px; flex:1; }
-  .tile b { display:block; font-size:44px; line-height:1.15; color:#b93a0b; }
-  .tile span { font-size:23px; line-height:1.3; display:block; margin-top:4px; }
-  p.foot { font-size:20px; color:#5b6472; margin:40px 0 0; line-height:1.35; }
+  body { width:1280px; height:720px; background:#faf7f2; color:#1f2937; font-family:Inter,system-ui,"Segoe UI",Roboto,Helvetica,Arial,sans-serif; display:flex; align-items:center; box-sizing:border-box; padding:0 64px; gap:56px; overflow:hidden; }
+  .text { flex:1; min-width:0; }
+  h1 { font-size:92px; line-height:1; margin:0 0 22px; letter-spacing:-.02em; } h1 span { color:#b93a0b; }
+  p.tag { font-size:34px; line-height:1.28; margin:0 0 30px; }
+  .tiles { display:flex; flex-direction:column; gap:14px; }
+  .tile { background:#fff; border:2px solid #e4ddd2; border-radius:14px; padding:12px 20px 14px; }
+  .tile b { font-size:25px; line-height:1.2; color:#b93a0b; display:block; }
+  .tile span { font-size:19px; line-height:1.3; display:block; margin-top:2px; }
+  p.foot { font-size:16px; color:#5b6472; margin:22px 0 0; line-height:1.35; }
+  .phone { flex:none; width:330px; height:640px; border:10px solid #1f2937; border-radius:36px; overflow:hidden; background:#faf7f2; box-shadow:0 18px 40px rgba(31,41,55,.25); }
+  .phone img { width:100%; display:block; margin-top:-158px; }
 </style>
-<h1>🐾 Second <span>Gift</span></h1>
-<p class="tag">Ask the right past donors, and send the money to a named vet bill.</p>
-<div class="tiles">
-  <div class="tile"><b>+${overRandom}%</b><span>raised per ask, against asking at random</span></div>
-  <div class="tile"><b>${better} of ${tests.length} tests</b><span>clearly ahead of the best hand rule, none clearly behind</span></div>
-  <div class="tile"><b>RM 0</b><span>hosting and inference: it runs in the browser</span></div>
+<div class="text">
+  <h1>🐾 Second <span>Gift</span></h1>
+  <p class="tag">Ask the right past donors.<br>Pay a vet bill that someone has checked.</p>
+  <div class="tiles">
+    <div class="tile"><b>Every bill is checked by a second person</b><span>before it can take a gift. The money goes to the clinic, never to a person.</span></div>
+    <div class="tile"><b>Tested on ${donors.toLocaleString('en')} real donors of two charities</b><span>whom the model had not seen. Ahead of the best hand rule in ${ahead} of ${tests.length} comparisons${onlyJust ? ` (${onlyJust} only just)` : ''}, behind in none.</span></div>
+    <div class="tile"><b>RM 0 hosting and inference</b><span>It runs in the browser. Payment fees and paid messages are the real costs.</span></div>
+  </div>
+  <p class="foot">Demo with simulated payments, synthetic donors and fictional animals. Both test charities are American. An entry for PetFinder.my - AI Fur Good; not affiliated with or operated by PetFinder.my.</p>
 </div>
-<p class="foot">Tested on real donations to two US charities, on donors the model had not seen. The first figure: first charity, top 20% asked. Every payment in the demo is simulated. An entry for PetFinder.my – AI Fur Good, not operated by PetFinder.my.</p>`;
+${phone ? `<div class="phone"><img alt="" src="${phone}"></div>` : ''}`;
 
 const executablePath = process.env.CHROME ?? ['/usr/bin/google-chrome', '/usr/bin/chromium', '/usr/bin/chromium-browser'].find(existsSync);
 const browser = await chromium.launch({ executablePath, args: ['--no-sandbox'] });
 try {
   const page = await browser.newPage({ viewport: { width: 1280, height: 720 }, deviceScaleFactor: 2 });
-  await page.setContent(cover);
-  await page.evaluate(() => document.fonts.ready);
-  const fits = await page.evaluate(() => document.documentElement.scrollHeight <= 720 && document.documentElement.scrollWidth <= 1280);
+  const shots = process.argv[2];
+  const files = shots ? await readdir(shots) : [];
+  const find = (suffix) => { const f = files.find((x) => x.endsWith(suffix)); if (!f) throw new Error(`No picture ending in ${suffix} in ${shots}. Run the browser test with SHOTS set first.`); return join(shots, f); };
+  const phone = shots ? 'data:image/png;base64,' + (await readFile(find('-donor-page.png'))).toString('base64') : null;
+  if (!phone) console.log('No folder of test pictures given: the cover is drawn without the picture of the donor page.');
+  await page.setContent(cover(phone));
+  await page.evaluate(async () => { await document.fonts.ready; await Promise.all([...document.images].map((i) => i.decode())); });
+  const fits = await page.evaluate(() => document.querySelector('.text').scrollHeight <= 720 && document.documentElement.scrollWidth <= 1280);
   if (!fits) throw new Error('The cover text no longer fits in 1280 × 720.');
   await page.screenshot({ path: join(OUT, 'cover.png') });
-  console.log(`cover.png: +${overRandom}% against random, ${better} of ${tests.length} tests clearly ahead of the hand rule`);
+  console.log(`cover.png: ${donors.toLocaleString('en')} donors, ahead of the hand rule in ${ahead} of ${tests.length} comparisons, behind in ${behind}`);
 
   // Product screenshots: cut from the pictures the browser test saves, so they always show the interface as tested.
-  const shots = process.argv[2];
   if (shots) {
-    const files = await readdir(shots);
-    const find = (suffix) => { const f = files.find((x) => x.endsWith(suffix)); if (!f) throw new Error(`No picture ending in ${suffix} in ${shots}. Run the browser test with SHOTS set first.`); return join(shots, f); };
-    // [picture from the test run, file to write, width of that page in CSS pixels, height to keep from the top in CSS pixels (all of it when absent)]
+    // [picture from the test run, file to write, width of that page in CSS pixels, height to keep in CSS pixels (all of it when absent), CSS pixels to skip at the top]
     const wanted = [
-      ['-donor-added.png', 'screenshot-1-who-to-ask.png', 1280, 1850],
+      ['-donor-added.png', 'screenshot-1-who-to-ask.png', 1280, 1500],
       ['view-why.png', 'screenshot-2-why-this-donor.png', 1280],
-      ['-donor-page.png', 'screenshot-3-donor-page.png', 390],
-      ['-receipt.png', 'screenshot-4-receipt.png', 390],
-      ['-ledger-paid-out.png', 'screenshot-5-ledger.png', 1280, 1650],
-      ['about-1280.png', 'screenshot-6-validation.png', 1280, 1870],
+      ['-bill-waiting.png', 'screenshot-3-bill-being-checked.png', 1280, 1250],
+      ['-donor-page.png', 'screenshot-4-donor-page.png', 390],
+      ['-receipt.png', 'screenshot-5-receipt.png', 390],
+      ['-ledger-paid-out.png', 'screenshot-6-ledger.png', 1280, 1650],
+      ['-month-prepared.png', 'screenshot-7-month-of-appeals.png', 1280, 900],
+      ['about-1280.png', 'screenshot-8-validation.png', 1280, 1760, 1030],
     ];
-    for (const [from, to, cssWidth, keep] of wanted) {
+    for (const [from, to, cssWidth, keep, skip = 0] of wanted) {
       const data = (await readFile(find(from))).toString('base64');
       await page.setContent(`<body style="margin:0"><img src="data:image/png;base64,${data}">`);
       const size = await page.evaluate(async () => { const i = document.images[0]; await i.decode(); return { w: i.naturalWidth, h: i.naturalHeight }; });
-      const height = Math.min(size.h, Math.round((keep ?? Infinity) * size.w / cssWidth)); // the test may have saved at 1× or 2×
+      const scale = size.w / cssWidth;                                        // the test may have saved at 1× or 2×
+      const top = Math.round(skip * scale), height = Math.min(size.h - top, Math.round((keep ?? Infinity) * scale));
       const cut = await browser.newPage({ viewport: { width: size.w, height }, deviceScaleFactor: 1 });
-      await cut.setContent(`<body style="margin:0;overflow:hidden"><img style="display:block" src="data:image/png;base64,${data}">`);
+      await cut.setContent(`<body style="margin:0;overflow:hidden"><img style="display:block;margin-top:-${top}px" src="data:image/png;base64,${data}">`);
       await cut.evaluate(() => document.images[0].decode());
       await cut.screenshot({ path: join(OUT, to) });
       await cut.close();
