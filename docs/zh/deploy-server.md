@@ -1,0 +1,103 @@
+# 部署服务端（照做步骤）
+
+更新于 2026-12-22。做完这一页，在线演示就从“全部在浏览器里模拟”变成“链接由服务器签名、付款由服务器记账、电脑和手机看到同一本账”。全程免费，不需要绑卡。
+
+哪些我验证过、哪些没有：
+
+- 服务端代码我在 Cloudflare 官方的本地运行环境里完整测过（128 项单元测试，外加真实浏览器跨设备 13 步全流程）。
+- **真正部署到 Cloudflare 这一步我做不了**，因为要用你的账号。下面的命令来自 Cloudflare 官方文档，界面上的提问文字我没有亲眼见过，以你屏幕上显示的为准。
+- Billplz 沙箱的接入代码通过了 Billplz 官方文档里的三组签名样例，但**还没有连过真正的 Billplz 沙箱**。
+
+## 一、部署到 Cloudflare（约 15 分钟）
+
+**准备：** 电脑上要有 Git 和 Node.js 22 或更新的版本。在 PowerShell 里输入 `node -v` 能看到版本号；低于 22 就先到 nodejs.org 装最新的 LTS 版。
+
+**1. 下载代码并安装部署工具**
+
+```powershell
+git clone -b build/second-gift https://github.com/jiangboyu66/kaggle-pet.git
+cd kaggle-pet/server
+npm install
+```
+
+**2. 登录 Cloudflare**
+
+```powershell
+npx wrangler login
+```
+
+它会打开浏览器。没有账号就在那个页面注册（免费档即可），然后点允许。注册和接受条款由你本人完成。
+
+**3. 部署**
+
+```powershell
+npx wrangler deploy
+```
+
+第一次部署时它可能会问两件事：是否为这个项目新建数据库（答是），以及给你的账号起一个 `workers.dev` 子域名（随便起，之后会出现在网址里）。结束时它会打印一行网址，形如：
+
+```
+https://second-gift.<你的子域名>.workers.dev
+```
+
+**4. 设置签名密钥**
+
+先生成一串随机字符，再把它交给 Cloudflare 保管：
+
+```powershell
+node -e "console.log(require('node:crypto').randomBytes(32).toString('hex'))"
+npx wrangler secret put SIGNING_SECRET
+```
+
+第二条命令会让你输入值，把第一条命令打印出的那串字符粘贴进去回车（粘贴时屏幕上不显示，是正常的）。**这串字符不要发给我，不要放进仓库、截图或视频。** 它只存在 Cloudflare 里。
+
+**5. 自检**
+
+```powershell
+cd ..
+node scripts/check-server.mjs https://second-gift.<你的子域名>.workers.dev
+```
+
+它会新建一个演示空间，走一遍完整流程（改过的链接、伪造的到账通知、同时点 6 次支付、拨付），最后把这个空间删掉。每一行都应该以 `ok` 开头，最后一行写着全部通过。
+
+**6. 把两样东西发给我**
+
+- 第 3 步打印的网址；
+- `server/wrangler.jsonc` 里新多出来的那一行 `database_id`（部署工具自动写进去的。它是编号，不是密钥，可以公开）。
+
+收到后我会把网址写进 `site/config.js` 并重新发布，在线演示就切到服务端模式。我还需要你在弹出的授权卡上允许我的环境访问这个网址，这样我才能对着线上的服务器再跑一遍全流程测试并重拍录屏。
+
+**完成标准：** 第 5 步全部是 `ok`，网址和 `database_id` 已发给我。
+
+**如果卡住：** 把终端里的原文贴给我。常见情况：
+
+- 第 5 步第二行显示 `FAIL the signing secret is set`：第 4 步没成功，重做一次。
+- 第 5 步第三行显示 `FAIL browsers on https://jiangboyu66.github.io may call it`：告诉我，是配置文件里的站点地址要改。
+
+## 二、Billplz 沙箱（可选，约 15 分钟）
+
+做了这一步，募捐人可以在 “Bills and ledger” 页把支付方式从“模拟银行”换成 “Billplz sandbox”，捐赠人的付款会走 Billplz 自己的测试环境。用的仍然是测试资金，不连真实银行，没有钱流动。
+
+不做也不影响提交：默认的模拟银行已经由服务器签名和记账。
+
+1. 打开 https://www.billplz-sandbox.com 注册一个**沙箱**账号。沙箱和正式环境是两套账号，我们的服务器只会连沙箱。如果它要求你提交公司资料或等待审核而你没有，就跳过这一节。
+2. 在沙箱后台新建一个 Collection，记下它的 Collection ID。
+3. 在账号的设置页找到 API Secret Key 和 XSignature Key（XSignature 可能需要先启用）。
+4. 回到 `kaggle-pet/server` 目录，依次运行下面三条命令，每条都会让你粘贴对应的值：
+
+```powershell
+npx wrangler secret put BILLPLZ_API_KEY
+npx wrangler secret put BILLPLZ_COLLECTION_ID
+npx wrangler secret put BILLPLZ_X_SIGNATURE_KEY
+```
+
+5. 再跑一次第一节的第 5 步。输出里 `providers:` 那一行应该多出 `billplz-sandbox`。
+6. 自己试一笔：在在线演示的 “Bills and ledger” 页选 “Billplz sandbox”，回到 “Who to ask” 建一条募捐链接，以捐赠人身份付款。页面会把你带到 Billplz 沙箱的付款页，按它的提示选测试银行完成付款，然后会跳回我们的页面。
+
+**完成标准：** 跳回后页面显示这笔捐款已入账，“Bills and ledger” 页的账本里有对应的三行（pledged、paid、assigned）。无论成功还是失败，把你看到的告诉我；失败的话把页面上的原文贴给我。
+
+这三个值同样**不要发给我**，也不要出现在仓库、截图或视频里。
+
+## 三、以后想退回纯浏览器模式
+
+告诉我一声，我把 `site/config.js` 里的地址清空再发布一次即可。服务器可以留着，免费档不会产生费用：每天的免费额度用完时请求会失败到第二天早上 8 点（马来西亚时间），页面会显示 “Not connected”，不会显示任何虚假的入账。
