@@ -1,5 +1,5 @@
 import { frame, h, $, fill, rm, store, ledger, provider, fail, today, allBills, closeStalePledges, KINDS } from '../app.js';
-import { Ledger } from '../core/ledger.js';
+import { Ledger, nameKey } from '../core/ledger.js';
 import { randomId } from '../core/crypto.js';
 
 frame('ledger.html');
@@ -16,6 +16,7 @@ const short = (s) => (s ? String(s).slice(0, 10) : '');
 const when = (t) => new Date(t).toLocaleString('en-MY', { dateStyle: 'medium', timeStyle: 'short' });
 const dayOf = (t) => new Date(t).toLocaleDateString('en-MY', { day: 'numeric', month: 'short', year: 'numeric' });
 const animal = (billId) => ledger.registry().get(billId)?.animal ?? billId;
+const listOf = (names) => (names.length > 1 ? names.slice(0, -1).join(', ') + ' and ' + names[names.length - 1] : names[0] ?? '');
 const stat = (value, label) => h('div', { class: 'stat' }, h('b', {}, value), h('span', { class: 'small muted' }, label));
 
 function donationsIn(state, billId) {
@@ -26,12 +27,18 @@ function donationsIn(state, billId) {
 
 // ---------- bills ----------
 function renderBills() {
-  const totals = ledger.bills(), tips = Ledger.platformTips(ledger.entries());
+  const totals = ledger.bills(), tips = Ledger.platformTips(ledger.entries()), carries = Ledger.carries(ledger.entries());
   const bills = allBills().filter((b) => b.status === 'verified');
   fill($('#bills'), bills.map((bill) => {
-    const t = totals[bill.id] ?? { netSen: 0, countedSen: 0, waitingReviewSen: 0, feesSen: 0, allocatedSen: 0, disbursedSen: 0, surplusSen: 0, donations: 0, givers: 0, shares: {} };
+    const t = { netSen: 0, countedSen: 0, waitingReviewSen: 0, feesSen: 0, allocatedSen: 0, disbursedSen: 0, surplusSen: 0, donations: 0, givers: 0, shares: {}, heldSen: 0, carriedInSen: 0, carriedOutSen: 0, carriedUnpaidSen: 0, ...totals[bill.id] };
     const counted = Math.min(t.countedSen, bill.totalSen), paidInFull = t.disbursedSen >= bill.totalSen;
     const ready = donationsIn('allocated', bill.id).filter((id) => t.shares[id] > 0);
+    // Money above another bill of the same rescuer can be used here, by a step someone records.
+    const siblings = bills.filter((x) => x.id !== bill.id && nameKey(x.rescuer) === nameKey(bill.rescuer));
+    const free = counted < bill.totalSen ? siblings.filter((x) => totals[x.id]?.heldSen > 0) : [];
+    const notYet = counted < bill.totalSen ? siblings.filter((x) => (totals[x.id]?.surplusSen ?? 0) - (totals[x.id]?.carriedOutSen ?? 0) > (totals[x.id]?.heldSen ?? 0)) : [];
+    const carriedFrom = Object.keys(carries[bill.id]?.from ?? {}).map(animal), carriedTo = Object.keys(carries[bill.id]?.to ?? {}).map(animal);
+    const stillAbove = t.surplusSen - t.carriedOutSen;
     const note = h('input', { type: 'text', maxlength: 280, placeholder: `A line for ${bill.animal}’s donors, for example “went home today”`, 'aria-label': `Update for ${bill.animal}’s donors`, class: 'grow' });
     return h('div', { class: 'card', id: 'card-' + bill.id },
       h('div', { class: 'row', style: 'align-items:center' }, bill.photo ? h('img', { class: 'thumb', src: bill.photo, alt: '' }) : h('div', { style: 'font-size:2rem', 'aria-hidden': 'true' }, bill.emoji),
@@ -41,15 +48,25 @@ function renderBills() {
       h('div', { class: 'progress', style: 'margin:.6rem 0', role: 'progressbar', 'aria-valuemin': 0, 'aria-valuemax': bill.totalSen, 'aria-valuenow': counted, 'aria-label': `Raised for ${bill.animal}` },
         h('span', { style: `width:${((100 * counted) / bill.totalSen).toFixed(1)}%` })),
       h('div', { class: 'stats' },
-        stat(rm(counted), `counted for the bill, from ${t.givers} donor${t.givers === 1 ? '' : 's'}, after provider fees`),
+        stat(rm(counted), `counted for the bill, from ${t.givers} donor${t.givers === 1 ? '' : 's'}, after provider fees` + (t.carriedInSen ? `; ${rm(t.carriedInSen)} of it carried over from ${listOf(carriedFrom)}’s bill` : '')),
         t.waitingReviewSen ? stat(rm(t.waitingReviewSen), 'paid but waiting for a person’s check; not counted yet') : null,
         stat(rm(t.allocatedSen), 'assigned, not yet paid to the clinic'),
         stat(rm(t.disbursedSen), 'paid to the clinic'),
         stat(rm(bill.totalSen - counted), 'still needed')),
-      t.surplusSen > 0 ? h('div', { class: 'note info' }, `${rm(t.surplusSen)} arrived above the bill. It is not sent to the clinic. It is held for ${bill.rescuer}’s next bill.`) : null,
-      ready.length ? h('p', {}, h('button', { class: 'primary', onclick: guard(async () => {
+      t.surplusSen > 0 ? h('div', { class: 'note info' }, `${rm(t.surplusSen)} arrived above the bill. It is not sent to the clinic. `,
+        t.carriedOutSen ? `${rm(t.carriedOutSen)} of it has been used for ${listOf(carriedTo)}’s bill. ` : '',
+        stillAbove > 0 ? `${t.carriedOutSen ? 'The other ' + rm(stillAbove) : 'It'} is held for ${bill.rescuer}’s next bill` + (stillAbove > t.heldSen ? ', and can be used there once the payout for this bill is recorded.' : '.') : '') : null,
+      free.map((x) => {
+        const use = Math.min(totals[x.id].heldSen, bill.totalSen - counted);
+        const by = h('input', { type: 'text', maxlength: 60, placeholder: 'Your name', 'aria-label': `Recorded by, for the money from ${x.animal}’s bill` });
+        return h('div', { class: 'note info carry' }, `${rm(totals[x.id].heldSen)} that arrived above ${x.animal}’s bill is held for ${bill.rescuer}. `,
+          h('div', { class: 'row', style: 'margin-top:.4rem' }, by, h('button', { onclick: guard(async () => { await ledger.carry(x.id, bill.id, { by: by.value }); }) }, `Use ${rm(use)} of it for this bill`)));
+      }),
+      !free.length && notYet.length ? h('p', { class: 'small muted' }, `Money above ${listOf(notYet.map((x) => x.animal))}’s bill is held for ${bill.rescuer} and can be used here once that payout is recorded.`) : null,
+      ready.length || t.carriedUnpaidSen > 0 ? h('p', {}, h('button', { class: 'primary', onclick: guard(async () => {
         const ref = 'SIM-' + today() + '-' + Math.floor(Math.random() * 9000 + 1000);
         for (const id of ready) await ledger.disburse(id, { payee: bill.clinic, payoutRef: ref });
+        if (t.carriedUnpaidSen > 0) await ledger.disburseCarried(bill.id, { payee: bill.clinic, payoutRef: ref });
       }) }, `Record payout of ${rm(t.allocatedSen)} to the clinic (simulated)`)) : null,
       bill.updates.length ? h('ul', { class: 'small updates' }, bill.updates.map((u) => h('li', {}, h('strong', {}, `${u.by}, ${dayOf(u.at)}: `), u.text))) : null,
       t.givers ? h('div', { class: 'row', style: 'margin-top:.4rem' }, note, h('button', { onclick: guard(async () => { await ledger.billUpdate(bill.id, { by: bill.rescuer, text: note.value }); }) }, 'Post update')) : null);
@@ -70,6 +87,8 @@ function renderToVerify() {
       h('div', { class: 'row', style: 'align-items:center' }, bill.photo ? h('img', { class: 'thumb', src: bill.photo, alt: '' }) : h('span', { style: 'font-size:1.6rem', 'aria-hidden': 'true' }, bill.emoji),
         h('div', { class: 'grow' }, h('strong', {}, `${bill.animal}: ${bill.need}. ${rm(bill.totalSen)}`), h('div', { class: 'small' }, `Submitted by ${bill.rescuer} on ${dayOf(bill.submittedAt)}. ${bill.clinic}, invoice ${bill.invoiceNo}.`))),
       bill.story ? h('p', { class: 'small', style: 'margin:.4rem 0' }, `“${bill.story}”`) : null,
+      (bill.turnedDownBefore ?? []).map((x) => h('div', { class: 'note bad', role: 'alert' }, h('strong', {}, 'This invoice was turned down before. '),
+        `On ${dayOf(x.at)} ${x.by} wrote: “${x.why}” It was then for ${rm(x.totalSen)}` + (x.totalSen !== bill.totalSen ? `; now it is for ${rm(bill.totalSen)}.` : '.'))),
       boxes.map(([, box, label]) => h('label', { class: 'check' }, box, ' ' + label)),
       h('div', { class: 'row', style: 'margin-top:.5rem' }, by, h('button', { class: 'primary', onclick: guard(async () => {
         await ledger.verifyBill(bill.id, { by: by.value, checks: Object.fromEntries(boxes.map(([name, box]) => [name, box.checked])) });
@@ -137,7 +156,7 @@ function renderReview() {
 }
 
 // ---------- the ledger itself ----------
-const STEP = { pledged: 'pledged', paid: 'paid', allocated: 'assigned', disbursed: 'paid out', failed: 'not paid', refunded: 'refunded', review: 'flagged', optout: 'opt-out' };
+const STEP = { pledged: 'pledged', paid: 'paid', allocated: 'assigned', disbursed: 'paid out', failed: 'not paid', refunded: 'refunded', review: 'flagged', optout: 'opt-out', optin: 'opt-in', carried: 'carried over', 'carry-disbursed': 'paid out' };
 const BILL_STEP = { submitted: 'bill added', verified: 'bill verified', rejected: 'bill turned down', update: 'update' };
 
 function renderEntries() {
@@ -148,7 +167,10 @@ function renderEntries() {
     : e.type === 'paid' ? `fee ${rm(e.feeSen)}, ${e.sandbox ? 'sandbox ' : ''}payment ${short(e.paymentId)}`
     : e.type === 'allocated' ? `to ${animal(e.billId)}’s bill`
     : e.type === 'disbursed' ? `${rm(e.paidOutSen ?? e.amountSen)} to ${e.payee}, ref ${e.payoutRef}` + (e.surplusSen ? `. ${rm(e.surplusSen)} above the bill is held back` : '')
+    : e.type === 'carried' ? `from the money above ${animal(e.fromBillId)}’s bill to ${animal(e.billId)}’s bill, recorded by ${e.by}`
+    : e.type === 'carry-disbursed' ? `${rm(e.paidOutSen)} of carried-over money to ${e.payee}, ref ${e.payoutRef}`
     : e.type === 'optout' ? `donor ${e.donorId} asked not to be contacted again`
+    : e.type === 'optin' ? `donor ${e.donorId} took that back: they may be contacted`
     : e.type === 'bill' ? (e.event === 'submitted' ? `${e.animal}: ${e.need}. ${rm(e.totalSen)} at ${e.clinic}, invoice ${e.invoiceNo}, from ${e.rescuer}`
       : e.event === 'verified' ? `${animal(e.billId)}’s bill, checked by ${e.by}` : e.event === 'rejected' ? `${animal(e.billId)}’s bill, by ${e.by}: ${e.reason}` : `${animal(e.billId)}: ${e.text}`)
     : e.resolvesSeq ? `answers entry #${e.resolvesSeq}: ${e.reason}` : e.reason ?? '';
@@ -156,7 +178,7 @@ function renderEntries() {
     h('thead', {}, h('tr', {}, ['#', 'When', 'Step', 'Donation'].map((t) => h('th', {}, t)), h('th', { class: 'num' }, 'Amount'), h('th', {}, 'Detail'), h('th', {}, 'Fingerprint'))),
     h('tbody', {}, [...entries].reverse().slice(0, 300).map((e) => h('tr', {},
       h('td', { class: 'num' }, e.seq), h('td', {}, when(e.at)), h('td', {}, h('span', { class: 'badge ' + (e.type === 'bill' ? 'bill-' + e.event : e.type) }, label(e))), h('td', { class: 'mono' }, short(e.donationId)),
-      h('td', { class: 'num' }, e.amountSen ? rm(e.amountSen) : ''), h('td', { class: 'wrap' }, detail(e)), h('td', { class: 'mono' }, short(e.hash))))))),
+      h('td', { class: 'num' }, e.amountSen ?? e.paidOutSen ? rm(e.amountSen ?? e.paidOutSen) : ''), h('td', { class: 'wrap' }, detail(e)), h('td', { class: 'mono' }, short(e.hash))))))),
     entries.length > 300 ? h('p', { class: 'small muted' }, `Showing the latest 300 of ${entries.length} entries.`) : null);
 }
 

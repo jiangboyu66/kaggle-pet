@@ -17,3 +17,15 @@ export async function readAppeal(token, secret, now = Date.now()) {
   if (!(payload.expires > now)) throw new Error('This link has expired.');
   return payload;
 }
+
+/**
+ * The name to greet a donor by, or '' when what is on file does not read like a person's name (an ID, an email, a number).
+ * The whole name is kept. Its first word is a title (“Encik”, “Dr.”) or a family name (“Tan”) too often to stand alone.
+ */
+export function greetingName(name) {
+  const s = String(name ?? '').normalize('NFKC').replace(/\s+/g, ' ').trim();
+  if (s.length < 2 || s.length > 60) return '';
+  if (!/^[\p{L}\p{M} .'’\-/]+$/u.test(s)) return '';
+  if ((s.match(/\p{L}/gu) ?? []).length < 2) return '';
+  return s;
+}

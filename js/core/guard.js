@@ -50,6 +50,12 @@ export function assessPledge(ctx, limiter) {
 
 export function recordFailedPayment(deviceId, limiter, now) { limiter.hit(`fail:device:${deviceId}`, now); }
 
+/**
+ * A donor who went back from the checkout to change the amount gets that try on the link back.
+ * The count per device stays, so a script cannot open and close checkouts without end.
+ */
+export function releasePledge(appealId, limiter) { limiter.state[`pledge:appeal:${appealId}`]?.pop(); }
+
 /** One appeal per donor per 30 days, and a ceiling on how many links one fundraiser can create per hour. */
 export function assessAppeal({ donorId, fundraiserId, now }, limiter) {
   if (limiter.count(`appeal:donor:${donorId}`, 30 * DAY, now) >= LIMITS.appealsPerDonorPer30Days) {
@@ -61,6 +67,9 @@ export function assessAppeal({ donorId, fundraiserId, now }, limiter) {
   limiter.hit(`appeal:donor:${donorId}`, now);
   return { action: 'allow', reasons: [] };
 }
+
+/** A link taken back before it was sent frees the donor's place in the 30 days. The fundraiser's count per hour stays. */
+export function releaseAppeal(donorId, limiter) { limiter.state[`appeal:donor:${donorId}`]?.pop(); }
 
 /** Finds donors that look like the same person entered twice (same normalised name and same gift history). */
 export function findDuplicateDonors(donors) {

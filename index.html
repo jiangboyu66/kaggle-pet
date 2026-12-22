@@ -22,7 +22,7 @@
       <button id="add-donor">Add a donor by hand</button>
       <button id="clear-donors">Clear</button>
     </div>
-    <p class="small muted">A CSV with one row per gift: who gave, the date and the amount. Column names in English or Malay are recognised (<code>donor_id</code>, <code>name</code>, <code>nama</code>, <code>date</code>, <code>tarikh</code>, <code>amount</code>, <code>jumlah</code> and the like); if yours are not, the page asks you to point at them. Dates can be 2026-01-31 or 31/01/2026. A <code>consent</code> column with yes or no keeps people who said no off the list. The file is read in your browser and is not uploaded anywhere.</p>
+    <p class="small muted">A CSV with one row per gift: who gave, the date and the amount. Column names in English or Malay are recognised (<code>donor_id</code>, <code>name</code>, <code>nama</code>, <code>date</code>, <code>tarikh</code>, <code>amount</code>, <code>jumlah</code> and the like); if yours are not, the page asks you to point at them. Dates can be 2026-01-31 or 31/01/2026. A <code>consent</code> column with yes or no keeps everyone who did not say yes off the list. The file is read in your browser and is not uploaded anywhere.</p>
     <div id="log-status" role="status"></div>
   </section>
 
@@ -32,7 +32,7 @@
       <div><label for="budget">How many people can you ask?</label><input id="budget" type="number" min="0" max="100000" step="1" inputmode="numeric" style="width:8rem"></div>
       <div><label for="channel">How will you reach them?</label><select id="channel"></select></div>
       <div><label for="preset">Payment provider prices</label><select id="preset"></select></div>
-      <div><label for="typical">Typical gift (RM)</label><input id="typical" type="number" min="1" max="100000" step="1" inputmode="decimal" style="width:7rem" placeholder="auto"></div>
+      <div><label for="typical">Typical gift (RM)</label><input id="typical" type="number" min="1" max="10000" step="1" inputmode="decimal" style="width:7rem" placeholder="auto"></div>
       <div><label for="response">Gifts per 100 asks</label><input id="response" type="number" min="0.01" max="100" step="0.1" inputmode="decimal" style="width:8rem" placeholder="auto"></div>
       <div><label for="mode">Rank by</label><select id="mode"><option value="blend">Model and largest gift together (recommended)</option><option value="model">Model only: expected gift</option><option value="rule">Hand rule only: largest past gift</option></select></div>
     </div>
@@ -55,6 +55,11 @@
     <p class="small muted" style="margin-bottom:.2rem">Gifts (date and amount in RM)</p>
     <div id="dd-rows" class="gift-rows"></div>
     <button type="button" id="dd-more">Add another gift</button>
+    <fieldset class="choice" id="dd-consent">
+      <legend>Has this person agreed to hear from you?</legend>
+      <label class="check"><input type="radio" name="dd-consent" value="yes"> Yes</label>
+      <label class="check"><input type="radio" name="dd-consent" value="no"> No, or not sure</label>
+    </fieldset>
     <div id="dd-error" role="alert"></div>
     <div class="row" style="justify-content:flex-end;margin-top:.8rem"><button type="button" id="dd-cancel">Cancel</button><button class="primary" type="submit">Save donor</button></div>
   </form>

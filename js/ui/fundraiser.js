@@ -1,10 +1,10 @@
 import { frame, h, $, fill, rm, pct, store, settings, preset, today, todayMonth, localDate, loadModel, withLimiter, fail, ruleTag, ledger, allBills, closeStalePledges, DEMO_SECRET } from '../app.js';
-import { planAsks, modelBeatsRule, responseLevel, CHANNELS, FEE_PRESETS, RAIL_SHORT, TOO_RECENT_DAYS } from '../core/rules.js';
+import { planAsks, shareAsks, modelBeatsRule, responseLevel, CHANNELS, FEE_PRESETS, RAIL_SHORT, TOO_RECENT_DAYS } from '../core/rules.js';
 import { median } from '../core/model.js';
-import { parseGiftLog } from '../core/csv.js';
+import { parseGiftLog, EARLIEST_YEAR } from '../core/csv.js';
 import { monthIndex } from '../core/features.js';
-import { assessAppeal, findDuplicateDonors } from '../core/guard.js';
-import { signAppeal } from '../core/appeal.js';
+import { assessAppeal, releaseAppeal, findDuplicateDonors } from '../core/guard.js';
+import { signAppeal, greetingName } from '../core/appeal.js';
 import { Ledger } from '../core/ledger.js';
 import { randomId } from '../core/crypto.js';
 import { demoDonors } from '../demo.js';
@@ -22,10 +22,17 @@ const save = (patch) => { store.set('settings', { ...settings(), ...patch }); re
 const plural = (n, one, many = one + 's') => `${n.toLocaleString('en')} ${n === 1 ? one : many}`;
 const monthName = (index) => { const y = Math.floor((index - 1) / 12); return `${MONTH_NAMES[index - y * 12 - 1]} ${y}`; };
 
-/** The gift log, plus what the ledger knows and the file does not: gifts made through the app, and people who asked not to be contacted. */
+/** A donor whose row says nothing about consent: no consent column in the file. Old demo donors are made up, and count as agreed. */
+const consentUnsaid = (d) => d.consent === undefined && !d.synthetic;
+
+/**
+ * The gift log, plus what the ledger knows and the file does not: gifts made through the app, and people who asked not to be contacted.
+ * Where the file has no consent column, its donors are asked only once the fundraiser has confirmed, for the whole file, that they agreed.
+ */
 function donorsNow() {
-  const entries = ledger.entries(), viaApp = Ledger.giftsByDonor(entries), gone = Ledger.optedOut(entries);
-  return donors().map((d) => {
+  const entries = ledger.entries(), viaApp = Ledger.giftsByDonor(entries), gone = Ledger.optedOut(entries), fileConsent = settings().fileConsent === true;
+  return donors().map((d0) => {
+    const d = consentUnsaid(d0) ? { ...d0, consent: fileConsent ? true : null } : d0;
     const extra = (viaApp.get(d.id) ?? []).map((g) => { const at = new Date(g.at); return { month: monthIndex(at), amount: g.amountSen / 100, date: localDate(at), viaApp: true }; });
     return extra.length || gone.has(d.id) ? { ...d, gifts: [...d.gifts, ...extra], optedOut: d.optedOut || gone.has(d.id) } : d;
   });
@@ -46,6 +53,8 @@ function typicalGift(list) {
 }
 
 function setDonors(list, message, extra) {
+  // A confirmation of consent was given for one file. It does not carry over to the next.
+  if (settings().fileConsent) store.set('settings', { ...settings(), fileConsent: false });
   // People typed in by hand stay on the list when a file is loaded.
   const kept = donors().filter((d) => d.manual && list.length), ids = new Set(kept.map((d) => d.id));
   const ok = store.set('donors', [...kept, ...list.filter((d) => !ids.has(d.id))]);
@@ -83,7 +92,11 @@ function setupControls() {
   numberSetting('#budget', 'budget', { min: 0, max: 100000, whole: true, empty: 0, label: 'How many people' });
   numberSetting('#typical', 'typicalGift', { min: 1, max: 10000, empty: null, label: 'Typical gift' });
   numberSetting('#response', 'responsePer100', { min: 0.01, max: 100, empty: null, label: 'Gifts per 100 asks' });
-  $('#load-demo').onclick = () => { highlightId = null; setDonors(demoDonors(todayMonth()), 'Loaded 120 synthetic donors. They are made up, for trying the flow.'); };
+  $('#load-demo').onclick = () => {
+    highlightId = null;
+    const list = demoDonors(todayMonth()), no = list.filter((d) => d.consent === false).length, unclear = list.filter((d) => d.consent === null).length;
+    setDonors(list, `Loaded ${list.length} synthetic donors. They are made up, for trying the flow. Like a real file with a consent column, ${plural(no, 'donor says', 'donors say')} no to being contacted and ${plural(unclear, 'has', 'have')} no clear yes: they are set aside.`);
+  };
   $('#clear-donors').onclick = () => { highlightId = null; setDonors([], 'Gift log cleared.'); };
   $('#upload-btn').onclick = () => $('#upload').click();
   $('#upload').onchange = async (e) => {
@@ -105,10 +118,15 @@ function readGiftLog(name, text, columns) {
   const reasons = Object.entries(r.skippedBy).map(([why, x]) => `${x.count.toLocaleString('en')} × ${why} (first on line ${x.firstLine})`).join('; ');
   const skipped = r.skippedCount ? ` Skipped ${plural(r.skippedCount, 'row')}: ${reasons}.` : '';
   const order = r.dateOrder ? ` Dates read as ${r.dateOrder}.` : '';
-  const noContact = r.donors.filter((d) => d.consent === false).length;
+  const saysNo = r.donors.filter((d) => d.consent === false).length, unclear = r.donors.filter((d) => d.consent === null).length;
+  const consentLine = unclear
+    ? `${plural(saysNo, 'donor says', 'donors say')} no and ${plural(unclear, 'donor has', 'donors have')} no clear yes. They will not be asked.`
+    : `${plural(saysNo, 'donor says', 'donors say')} no and will not be asked.`;
   const extra = [
     r.repeatedRows ? h('div', { class: 'note warn' }, `${plural(r.repeatedRows, 'row repeats', 'rows repeat')} another row exactly (same donor, date and amount). They were kept. If they are double entries, remove them from the file and load it again.`) : null,
-    r.columns.consent ? h('div', { class: 'note info' }, `Column “${r.columns.consent}” was read as permission to contact. ${plural(noContact, 'donor says', 'donors say')} no and will not be asked.`) : null,
+    r.columns.consent
+      ? h('div', { class: 'note info' }, `Column “${r.columns.consent}” was read as permission to contact. ${consentLine}`)
+      : h('div', { class: 'note warn' }, 'This file has no column for permission to contact, so the app cannot tell who agreed. Nobody from it is asked until you confirm, under “Who to ask”, that they did. Or add a column named “consent” with yes or no and load the file again.'),
   ];
   highlightId = null;
   setDonors(r.donors, `Read ${plural(r.rows, 'gift')} from ${plural(r.donors.length, 'donor')}, using “${r.columns.who}” as the donor, “${r.columns.when}” as the date and “${r.columns.amount}” as the amount.${order}${skipped}`, extra);
@@ -136,7 +154,7 @@ function askColumns(name, text, r) {
 
 function giftRow(date = '', amount = '') {
   return h('div', {},
-    h('input', { type: 'date', 'aria-label': 'Gift date', value: date, max: today() }),
+    h('input', { type: 'date', 'aria-label': 'Gift date', value: date, min: `${EARLIEST_YEAR}-01-01`, max: today() }),
     h('input', { type: 'number', 'aria-label': 'Gift amount in RM', min: '0.01', step: '0.01', inputmode: 'decimal', placeholder: 'RM', value: amount, style: 'width:7rem' }),
     h('button', { type: 'button', 'aria-label': 'Remove this gift', onclick: (e) => { if ($('#dd-rows').children.length > 1) e.target.parentElement.remove(); } }, '×'));
 }
@@ -146,6 +164,7 @@ function setupDonorDialog() {
   const monthsAgo = (n) => { const d = new Date(); d.setDate(1); d.setMonth(d.getMonth() - n); return localDate(d); };
   $('#add-donor').onclick = () => {
     $('#dd-name').value = ''; fill($('#dd-error'));
+    for (const x of document.querySelectorAll('input[name="dd-consent"]')) x.checked = false;
     fill($('#dd-rows'), giftRow(monthsAgo(30), 100), giftRow(monthsAgo(22), 100), giftRow(monthsAgo(14), 50));
     dlg.showModal();
   };
@@ -163,6 +182,7 @@ function setupDonorDialog() {
       if (!d.value && !a.value) return;
       const month = monthIndex(d.value), amount = Number(a.value);
       if (Number.isNaN(month)) issues.push(`Gift ${i + 1}: pick a date.`);
+      else if (Number(d.value.slice(0, 4)) < EARLIEST_YEAR) issues.push(`Gift ${i + 1}: the year is before ${EARLIEST_YEAR}. Check the date.`);
       else if (d.value > today()) issues.push(`Gift ${i + 1}: the date is in the future.`);
       else if (!(amount > 0)) issues.push(`Gift ${i + 1}: enter an amount above zero.`);
       else if (amount > 1e6) issues.push(`Gift ${i + 1}: the largest amount this form takes is RM 1,000,000.`);
@@ -170,11 +190,13 @@ function setupDonorDialog() {
     });
     if (!name) issues.push('Give the donor a name or ID.');
     if (!gifts.length && !issues.length) issues.push('Add at least one gift.');
+    const agreed = document.querySelector('input[name="dd-consent"]:checked')?.value;
+    if (!agreed) issues.push('Say whether this person has agreed to hear from you.');
     if (issues.length) return void fill($('#dd-error'), h('div', { class: 'note bad' }, issues.join(' ')));
     const id = 'M-' + randomId('').slice(1, 7);
     dlg.close();
     highlightId = id;
-    store.set('donors', [{ id, name, gifts, manual: true }, ...donors()]);
+    store.set('donors', [{ id, name, gifts, manual: true, consent: agreed === 'yes' ? true : null }, ...donors()]);
     const { plan } = currentPlan();
     const at = plan.findIndex((r) => r.id === id), row = plan[at];
     if (at >= shown) shown = at + 1;
@@ -251,6 +273,14 @@ function render() {
     if (mode === 'rule' && !modelError) notes.push(h('div', { class: 'note info' }, 'Ranked by the hand rule: largest past gift first. ',
       hasModel ? 'The model’s estimates are still shown, and still decide who is not worth a paid message.' : 'No expected amounts are shown because the rule does not estimate them.'));
     if (mode === 'model') notes.push(h('div', { class: 'note warn' }, 'Ranked by the model alone. On the donors of a second organisation this order raised clearly less at the top of the list than the hand rule did; the two together did not. ', h('a', { href: 'about.html#second' }, 'See the test')));
+    const unsaid = donors().filter(consentUnsaid).length;
+    if (unsaid) {
+      const box = h('input', { type: 'checkbox', id: 'file-consent', checked: s.fileConsent === true, onchange: (e) => save({ fileConsent: e.target.checked }) });
+      notes.push(h('div', { class: 'note ' + (s.fileConsent ? 'info' : 'warn'), id: 'consent-note' },
+        s.fileConsent ? `You confirmed that the ${plural(unsaid, 'donor')} whose row says nothing about consent agreed to be contacted.`
+          : h('span', {}, h('strong', {}, 'The gift log does not say who agreed to be contacted. '), `${plural(unsaid, 'donor is', 'donors are')} set aside until you confirm it.`),
+        h('label', { class: 'check', for: 'file-consent' }, box, ' Everyone in this file has agreed to hear from us')));
+    }
     const dupes = findDuplicateDonors(list);
     if (dupes.length) notes.push(h('div', { class: 'note warn' }, `${dupes.length} donor${dupes.length > 1 ? 's look' : ' looks'} like a repeat of another row (same name and gifts), for example ${dupes[0].join(' and ')}. Check before asking twice.`));
     const outside = asked.filter((r) => r.outsideTestedRange).length;
@@ -351,10 +381,9 @@ function showDetail(r) {
 // ---------- appeals ----------
 const appealUrl = (a) => new URL('give.html#t=' + a.token, location.href).href;
 
-/** The words that go with a link. A person's name is used only when it reads like one. */
+/** The words that go with a link. The whole name is used, and only when it reads like one: the first word of a name is a title or a family name too often to be a safe greeting. */
 function messageFor(r, bill, url) {
-  const first = String(r.name ?? '').split(/\s+/)[0];
-  const hello = /^[A-Za-z\u00C0-\u024F'’-]{2,}$/.test(first) ? `Hi ${first},` : 'Hello,';
+  const hello = greetingName(r.name) ? `Hello ${greetingName(r.name)},` : 'Hello,';
   return `${hello} thank you for your gift of ${rm(r.lastGiftSen)} in ${monthName(r.lastMonth)}. ${bill.animal}, a ${bill.kind} in the care of ${bill.rescuer}, has a vet bill of ${rm(bill.totalSen)}: ${bill.need.charAt(0).toLowerCase() + bill.need.slice(1)}. `
     + `If you would like to help again, this link is yours: ${url} You can follow your gift there until the clinic is paid, or ask not to hear from us again.`;
 }
@@ -404,17 +433,27 @@ function createAppeal(r) {
   } catch (err) { fail(err); }
 }
 
-/**
- * Shares this month's asks among the open bills: each donor goes to the bill that is furthest from being covered
- * by what the donors already given to it are expected to bring. A fixed rule.
- */
-function assignBills(asked, open) {
-  const left = new Map(open.map((b) => [b.id, b.leftSen]));
-  return asked.map((r) => {
-    const bill = open.reduce((best, b) => (left.get(b.id) > left.get(best.id) ? b : best));
-    left.set(bill.id, left.get(bill.id) - (r.expectedSen ?? r.ladder[0] * 0.05));
-    return [r, bill];
-  });
+/** How a month's asks would be shared among the open bills, counting the open asks each bill already has. The rule is `shareAsks`. */
+function shareOut(todo, asked, askOf, open) {
+  const already = {};
+  for (const r of asked) { const a = askOf.get(r.id); if (a) already[a.billId] = (already[a.billId] ?? 0) + Math.max(1, r.expectedSen ?? r.ladder[0] * 0.05); }
+  return shareAsks(todo, open, already);
+}
+/** “11 for Oyen, 7 for Milo and 3 for Kopi”, in the order of the bills given. */
+function splitWords(pairs, open) {
+  const n = new Map();
+  for (const [, bill] of pairs) n.set(bill.id, (n.get(bill.id) ?? 0) + 1);
+  const parts = open.filter((b) => n.has(b.id)).map((b) => `${n.get(b.id)} for ${b.animal}`);
+  return parts.length > 1 ? `${parts.slice(0, -1).join(', ')} and ${parts.at(-1)}` : parts[0] ?? '';
+}
+/** Takes back links that nobody has opened a checkout from, and frees those donors to be asked. Returns how many. */
+function takeBack(ids) {
+  const used = new Set(ledger.entries().map((e) => e.appealId).filter(Boolean)), gone = [];
+  const keep = appeals().filter((a) => { const go = ids.includes(a.appealId) && !used.has(a.appealId); if (go) gone.push(a); return !go; });
+  store.set('appeals', keep);
+  store.set('withdrawn', [...store.get('withdrawn', []), ...gone.map((a) => a.appealId)].slice(-5000));
+  withLimiter((lim) => { for (const a of gone) releaseAppeal(a.donorId, lim); });
+  return gone.length;
 }
 
 const csvCell = (v) => { const t = String(v ?? ''); return /[",\n]/.test(t) || /^[=+\-@]/.test(t) ? `"${(/^[=+\-@]/.test(t) ? '\'' : '') + t.replace(/"/g, '""')}"` : t; };
@@ -436,15 +475,37 @@ function bulkBar(asked, askOf) {
   };
   const ready = asked.length - todo.length;
   return h('div', { class: 'row bulk' },
-    todo.length ? h('button', { id: 'bulk-make', onclick: async (e) => {
-      e.target.disabled = true;
+    todo.length ? h('button', { id: 'bulk-make', onclick: () => {
       try {
+        // First the plan, in words, and a second button. Links are made only from that one.
         const open = openBills();
         if (!open.length) return void fill(out, 'No verified bill needs money right now.');
-        let made = 0, refused = '';
-        for (const [r, bill] of assignBills(todo, open)) { try { await makeAppeal(r, bill); made += 1; } catch (err) { refused = err.message; } }
-        render();
-        fill($('#log-status'), h('div', { class: 'note ' + (refused ? 'warn' : 'ok') }, `Made ${plural(made, 'appeal link')}, shared among ${plural(open.length, 'open bill')} by how much each still needs.`, refused ? ` ${plural(todo.length - made, 'was', 'were')} refused: ${refused}` : '', ' Download the list to send them.'));
+        const pairs = shareOut(todo, asked, askOf, open);
+        const go = h('button', { class: 'primary', id: 'bulk-confirm', onclick: async () => {
+          go.disabled = true;
+          try {
+            const made = [];
+            let refused = '';
+            for (const [r, bill] of pairs) { try { made.push([r, bill, await makeAppeal(r, bill)]); } catch (err) { refused = err.message; } }
+            render();
+            const ids = made.map(([, , a]) => a.appealId);
+            const undo = h('button', { id: 'bulk-undo', onclick: () => {
+              const n = takeBack(ids);
+              render();
+              fill($('#log-status'), h('div', { class: 'note info', role: 'status' }, `Took back ${plural(n, 'link')}. Those people can be asked again.`
+                + (n < ids.length ? ` ${plural(ids.length - n, 'link was', 'links were')} already opened by a donor and ${ids.length - n === 1 ? 'stays' : 'stay'}.` : '')));
+            } }, `Take these ${plural(ids.length, 'link')} back`);
+            fill($('#log-status'), h('div', { class: 'note ' + (refused ? 'warn' : 'ok'), role: 'status' },
+              made.length ? `Made ${plural(made.length, 'appeal link')}: ${splitWords(made, open)}. Each bill gets asks in proportion to what it still needs.` : 'No link was made.',
+              refused ? ` ${plural(pairs.length - made.length, 'was', 'were')} refused: ${refused}` : '',
+              made.length ? [' Download the list to send them. Not sending them after all? ', undo] : null));
+          } catch (err) { fail(err); }
+        } }, `Make the ${plural(pairs.length, 'link')}`);
+        fill($('#log-status'), h('div', { class: 'note info', role: 'status', id: 'bulk-plan' },
+          h('p', {}, h('strong', {}, `This would make ${plural(pairs.length, 'link')}: ${splitWords(pairs, open)}. `),
+            `Asks are shared in proportion to what each of the ${plural(open.length, 'open bill')} still needs, best prospects first. Nothing is sent: you send the messages yourself. A person with a link is not asked again for ${APPEAL_DAYS} days.`),
+          h('div', { class: 'row' }, go, h('button', { onclick: () => fill($('#log-status')) }, 'Cancel'))));
+        $('#log-status').scrollIntoView({ block: 'nearest' });
       } catch (err) { fail(err); }
     } }, `Prepare appeals for all ${todo.length.toLocaleString('en')} people to ask`) : null,
     ready ? h('button', { id: 'bulk-download', onclick: download }, `Download ${plural(ready, 'message')} to send (CSV)`) : null,

@@ -1,7 +1,7 @@
 import { frame, h, $, fill, rm, pct, store, preset, provider, ledger, withLimiter, clearLimits, deviceId, fail, ruleTag, allBills, closeStalePledges, DEMO_SECRET } from '../app.js';
-import { readAppeal } from '../core/appeal.js';
+import { readAppeal, greetingName } from '../core/appeal.js';
 import { splitCharge, giftToCover, RAIL_NAMES, MIN_ASK_SEN, TIP_SEN } from '../core/rules.js';
-import { assessPledge, recordFailedPayment } from '../core/guard.js';
+import { assessPledge, recordFailedPayment, releasePledge } from '../core/guard.js';
 import { Ledger } from '../core/ledger.js';
 import { sha256Hex, randomId } from '../core/crypto.js';
 
@@ -25,8 +25,8 @@ const people = (n) => (n === 1 ? '1 person' : `${n} people`);
 function greeting() {
   const mine = store.get('appeals', []).find((a) => a.appealId === appeal.appealId);
   if (!mine?.lastGiftSen || !mine.lastMonth) return h('p', { class: 'greeting' }, 'Thank you for giving before.');
-  const first = String(mine.donorName ?? '').split(/\s+/)[0], y = Math.floor((mine.lastMonth - 1) / 12);
-  const hello = /^[A-Za-z\u00C0-\u024F'’-]{2,}$/.test(first) ? `Hi ${first}. ` : '';
+  const y = Math.floor((mine.lastMonth - 1) / 12);
+  const hello = greetingName(mine.donorName) ? `Hello ${greetingName(mine.donorName)}. ` : '';
   return h('p', { class: 'greeting' }, `${hello}Thank you for your gift of ${rm(mine.lastGiftSen)} in ${MONTH_NAMES[mine.lastMonth - y * 12 - 1]} ${y}.`);
 }
 
@@ -65,6 +65,8 @@ function tracker(id) {
     if (disbursed) {
       steps.push(step(true, `Paid to ${disbursed.payee}`, `${day(disbursed)}, reference ${disbursed.payoutRef}.`
         + (disbursed.surplusSen ? ` ${rm(disbursed.paidOutSen)} went to the clinic. ${rm(disbursed.surplusSen)} was above the bill and is held for ${b.rescuer}’s next bill.` : '')));
+      const movedTo = Object.keys(Ledger.carries(entries)[b.id]?.to ?? {}).map((x) => findBill(x)?.animal ?? x);
+      if (disbursed.surplusSen && movedTo.length) steps.push(step(true, `Money above ${b.animal}’s bill was used for ${movedTo.join(' and ')}’s bill`, `Both are in the care of ${b.rescuer}.`));
     } else if (allocated && share === 0) {
       steps.push(step(true, `Held for ${b.rescuer}’s next bill`, `${b.animal}’s bill was already covered when this gift arrived.`));
     } else {
@@ -101,7 +103,8 @@ const billButtons = (list) => h('div', { class: 'stack' }, list.map((b) => h('bu
 function optOut() {
   const box = h('p', { class: 'small muted optout' });
   const gone = () => Ledger.optedOut(ledger.entries()).has(appeal.donorId);
-  const draw = () => fill(box, gone() ? 'You asked not to be contacted again, and that is on record. This link keeps working if you ever want to give.'
+  const draw = () => fill(box, gone() ? ['You asked not to be contacted again, and that is on record. This link keeps working if you ever want to give. Tapped by mistake? ',
+    h('button', { class: 'link', onclick: async () => { try { await ledger.optIn(appeal.donorId, appeal.appealId); draw(); } catch (err) { fail(err, app); } } }, 'You may contact me after all')]
     : h('button', { class: 'link', onclick: async () => { try { await ledger.optOut(appeal.donorId, appeal.appealId); draw(); } catch (err) { fail(err, app); } } }, 'Don’t ask me again'));
   draw();
   return box;
@@ -204,7 +207,10 @@ async function checkout(payment, resumed) {
       const result = await ledger.applyCallback(cb.rawBody, cb.signature);
       if (outcome === 'failed') {
         donationId = undefined;
-        if (cancelled) return void chooser(h('div', { class: 'note info', role: 'status' }, 'That payment was cancelled. Nothing was taken.'));
+        if (cancelled) {
+          withLimiter((lim) => releasePledge(appeal.appealId, lim)); // changing one's mind does not use up the link
+          return void chooser(h('div', { class: 'note info', role: 'status' }, 'That payment was cancelled. Nothing was taken.'));
+        }
         withLimiter((lim) => recordFailedPayment(deviceId(), lim, Date.now()));
         return void chooser(h('div', { class: 'note bad', role: 'alert' }, 'The payment did not go through. Nothing was taken. You can try again.'));
       }
@@ -263,7 +269,9 @@ function receipt(payment, cb, result, held, leftBefore) {
     held ? h('div', { class: 'note warn' }, 'This gift was flagged for a person to look at before it is assigned to the bill.')
       : h('p', {}, `Your gift is on the ledger, where ${bill.rescuer} and the organisation can see it. Come back to this link to follow it until ${bill.clinic} is paid.`),
     tracker(payment.intentId),
-    h('dl', { class: 'why' }, [['You paid', rm(payment.amountSen)], ['Provider fee', rm(entry?.feeSen ?? 0)], ['For the bill', rm(net)], ...(part.tip ? [['For the platform', rm(part.tip)]] : []),
+    h('dl', { class: 'why' }, [['You paid', rm(payment.amountSen)], ['Provider fee', rm(entry?.feeSen ?? 0)],
+      ...(!held && net > leftBefore ? [['For the bill', rm(Math.max(0, leftBefore))], [`Held for ${bill.rescuer}’s next bill`, rm(net - Math.max(0, leftBefore))]] : [['For the bill', rm(net)]]),
+      ...(part.tip ? [['For the platform', rm(part.tip)]] : []),
       ['Ledger entry', '#' + (entry?.seq ?? '–') + ' ' + (entry?.hash ?? '').slice(0, 10)],
       ['Status', result.status === 'duplicate' ? 'already recorded' : held ? 'paid, waiting for review' : 'paid and assigned to the bill'], ['Receipt', 'DEMO, not a tax receipt']].map(([k, v]) => h('div', {}, h('dt', {}, k), h('dd', {}, v)))),
     h('p', { class: 'small muted' }, 'In this demo the ledger is kept in this browser, so the fundraiser’s pages show this gift only when opened in the same browser. A real deployment keeps it on a server.'),
@@ -290,6 +298,8 @@ async function init() {
   const token = new URLSearchParams(location.hash.slice(1)).get('t');
   if (!token) return noToken();
   try { appeal = await readAppeal(token, DEMO_SECRET); } catch (err) { return noToken(err.message); }
+  // A link the fundraiser took back before sending it. The list lives in this browser; a server would keep it.
+  if (store.get('withdrawn', []).includes(appeal.appealId)) return noToken('This link was taken back by the fundraiser and is no longer in use.');
   bill = findBill(appeal.billId);
   const okLadder = Array.isArray(appeal.ladder) && appeal.ladder.length && appeal.ladder.every((v) => Number.isInteger(v) && v >= MIN_ASK_SEN);
   if (!bill || !okLadder) return noToken('This link points to a bill that is not on file in this browser.');

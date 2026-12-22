@@ -98,7 +98,7 @@ export function askLadder(lastGiftSen) {
  * Decides who to ask.
  *
  * @param {object} model   parsed model.json, or null when it could not be loaded
- * @param {{id:string, gifts:{month:number, amount:number, date?:string}[], optedOut?:boolean, consent?:boolean}[]} donors
+ * @param {{id:string, gifts:{month:number, amount:number, date?:string}[], optedOut?:boolean, consent?:boolean|null}[]} donors
  *   amounts in ringgit; date is 'YYYY-MM-DD' when the log gives the day
  * @param {{todayMonth:number, today?:string, typicalGift:number, costPerAskSen:number, budget:number, preset?:object,
  *   mode?:'blend'|'model'|'rule', responseRate?:number}} opts
@@ -125,6 +125,7 @@ export function planAsks(model, donors, opts) {
     // People who must not be asked, whatever their score.
     if (donor.optedOut) return { ...base, decision: 'opted_out', reason: 'Asked not to be contacted again.', settled: true };
     if (donor.consent === false) return { ...base, decision: 'no_consent', reason: 'The gift log says this donor has not agreed to be contacted.', settled: true };
+    if (donor.consent === null) return { ...base, decision: 'no_consent', reason: 'Nothing on file says this donor has agreed to be contacted. Ask only after they say yes.', settled: true };
     const tooRecent = Number.isFinite(days) ? days < TOO_RECENT_DAYS : lastAgo < TOO_RECENT_MONTHS;
     const rule = ruleScore(donor.gifts, opts.todayMonth);
     if (rule === null) return { ...base, decision: 'too_recent', reason: `Gave ${base.daysAgo === 0 ? 'today' : 'this month'}, for the first time. Thank them instead.`, settled: true }; // the only gifts are from this month
@@ -241,4 +242,25 @@ export function responseLevel(outcomes) {
   const z = 1.96, p = gifts / n, denom = 1 + (z * z) / n;
   const centre = (p + (z * z) / (2 * n)) / denom, half = (z * Math.sqrt((p * (1 - p)) / n + (z * z) / (4 * n * n))) / denom;
   return { ...base, rate: p, lo: Math.max(0, centre - half), hi: Math.min(1, centre + half), ratio: expected > 0 ? gifts / expected : null };
+}
+
+/**
+ * Shares a month's asks among the open bills. Each donor, best first, goes to the bill whose asks so far are expected
+ * to cover the smallest part of what it still needs. So every bill gets an ask before any bill gets a second one,
+ * and over a month the expected money is in proportion to each bill's need. A fixed rule, not a model.
+ * @param {{id:string, expectedSen?:number, ladder:number[]}[]} asked  in the order they will be asked
+ * @param {{id:string, leftSen:number}[]} open  verified bills that still need money
+ * @param {Record<string, number>} [alreadySen]  what the asks each bill already has are expected to bring
+ * @returns {[object, object][]} pairs of donor and bill
+ */
+export function shareAsks(asked, open, alreadySen = {}) {
+  const bills = open.filter((b) => b.leftSen > 0);
+  if (!bills.length) return [];
+  const got = new Map(bills.map((b) => [b.id, Math.max(0, alreadySen[b.id] ?? 0)]));
+  const part = (b) => got.get(b.id) / b.leftSen;
+  return asked.map((r) => {
+    const bill = bills.reduce((best, b) => (part(b) < part(best) || (part(b) === part(best) && b.leftSen > best.leftSen) ? b : best));
+    got.set(bill.id, got.get(bill.id) + Math.max(1, r.expectedSen ?? r.ladder[0] * 0.05));
+    return [r, bill];
+  });
 }
