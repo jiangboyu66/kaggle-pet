@@ -65,7 +65,7 @@ The repository carries its own watch. `scripts/monitor.mjs` reads the public sit
 
 | What | Why | How | State on 23 December 2026 |
 |---|---|---|---|
-| The site answers | Judges and donors must be able to open it | The hourly watch | **Ready, not yet switched on.** GitHub runs a schedule from the default branch only, so the watch starts when the file reaches `main`. Run by hand against the public demo on 23 December: every check passed |
+| The site answers | Judges and donors must be able to open it | The hourly watch | **Ready, not yet switched on.** GitHub runs a schedule from the default branch only, so the hourly runs start when the file reaches `main`. It has run once on GitHub's machine, on 23 December 2026 (run 51173705641 under Actions): every check passed, and the server answered that machine in 0.7 seconds |
 | The server answers | In server mode nothing is recorded while it is down | The hourly watch, which says what it is in its `User-Agent`, as a `workers.dev` address requires | The same |
 | The model online is the notebook's export | A stale or damaged model file would rank the wrong people | The hourly watch compares the public file with the one in the repository, byte for byte | The same |
 | The day's free allowance | Past it the server stops until 08:00 Malaysia time | The hourly watch warns at 80% and fails at 100%; Cloudflare's dashboard has the billed counts | The same |
