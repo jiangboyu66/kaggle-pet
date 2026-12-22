@@ -16,7 +16,7 @@ const LAST = 'ABCDEFGHJKLMNOPRSTWY';
 
 /** 120 synthetic donors with gift dates relative to today, so the demo never goes stale. */
 export function demoDonors(todayMonth, count = 120) {
-  const r = prng(20270301), dayOf = prng(20270302); // days come from their own stream, so adding them changed no donor
+  const r = prng(20270301), dayOf = prng(20270302), agreed = prng(20270303); // days and consent come from their own streams, so adding them changed no gift
   const pick = (list) => list[Math.floor(r() * list.length)];
   const dateIn = (month) => { const y = Math.floor((month - 1) / 12), m = month - y * 12; return `${y}-${String(m).padStart(2, '0')}-${String(1 + Math.floor(dayOf() * 28)).padStart(2, '0')}`; };
   const donors = [];
@@ -30,7 +30,9 @@ export function demoDonors(todayMonth, count = 120) {
       gifts.push({ month: todayMonth - ago, amount, date: dateIn(todayMonth - ago) });
       ago += 1 + Math.floor(r() * 9);
     }
-    donors.push({ id: 'D-' + String(i + 1).padStart(3, '0'), name: `${pick(FIRST)} ${pick([...LAST])}.`, gifts, synthetic: true });
+    // Like a real file with a consent column: most said yes, a few said no, and for a few the cell is empty.
+    const c = agreed(), consent = c < 0.07 ? false : c < 0.11 ? null : true;
+    donors.push({ id: 'D-' + String(i + 1).padStart(3, '0'), name: `${pick(FIRST)} ${pick([...LAST])}.`, gifts, synthetic: true, consent });
   }
   return donors;
 }

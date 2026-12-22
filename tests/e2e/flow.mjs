@@ -92,6 +92,9 @@ try {
   await page.getByLabel('Name or ID').fill('Judge Test Donor');
   await snap(page, 'add-donor');
   await page.getByRole('button', { name: 'Save donor' }).click();
+  await page.locator('#dd-error').getByText('Say whether this person has agreed to hear from you.').waitFor();   // consent is asked, never assumed
+  await page.getByLabel('Yes', { exact: true }).check();
+  await page.getByRole('button', { name: 'Save donor' }).click();
   const row = page.locator('tbody tr', { hasText: 'Judge Test Donor' });
   await row.waitFor();
   await page.getByText(/Added Judge Test Donor\. Ranked \d+ of 121: Ask\./).waitFor();
@@ -176,7 +179,7 @@ try {
   await clean(phone, 'donor page');
   assert.ok(await phone.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), 'the donor page fits a phone');
   await snap(phone, 'donor-page');
-  await phone.getByText(/^Hi Judge\. Thank you for your gift of RM 50 in /).waitFor();   // the donor is met as someone who gave before
+  await phone.getByText(/^Hello Judge Test Donor\. Thank you for your gift of RM 50 in /).waitFor();   // the donor is met as someone who gave before, by their whole name
   await phone.getByText('Milo was found weak and feverish').waitFor();
   await phone.getByLabel('Other amount in RM').fill('3');            // below the minimum
   assert.ok(await phone.getByRole('button', { name: 'Give', exact: true }).isDisabled());
@@ -300,11 +303,13 @@ try {
 
   // 11. The limits stop a link that is used again and again, and the message says how a tester carries on.
   await fresh(phone, link);
-  await payAs(phone, 'Give RM 50');                                   // third pledge on this link today (one was cancelled): still allowed
+  await payAs(phone, 'Give RM 50');                                   // the fifth checkout from this device in ten minutes
   await fresh(phone, link);
   await phone.waitForTimeout(1000);
   await phone.getByRole('button', { name: 'Give RM 50' }).click();
-  await phone.getByText('This link has been used too many times today.').waitFor();
+  await phone.getByText('Too many attempts from this device. Try again in a few minutes.').waitFor();
+  // The link itself is not used up: the checkout the donor backed out of in step 6 was handed back, so this is only its third try today.
+  assert.equal(await phone.getByText('This link has been used too many times today.').count(), 0);
   await snap(phone, 'blocked');
   await phone.getByRole('button', { name: 'Clear the limits in this browser' }).click();
   await phone.getByText('Limits cleared for this browser.').waitFor();
@@ -330,6 +335,16 @@ try {
   await page.goto(base);
   await page.locator('#upload').setInputFiles({ name: 'gifts.csv', mimeType: 'text/csv', buffer: Buffer.from('donor_id,date,amount\nX1,01/06/2025,40\nX1,25/11/2025,RM 40.00\nX2,15/12/2024,15\nX3,not-a-date,9\nX4,01/02/2025,1e9\n') });
   await page.getByText(/Read 3 gifts from 2 donors, using “donor_id” as the donor, “date” as the date and “amount” as the amount\. Dates read as day\/month\/year\. Skipped 2 rows: 1 × date not understood .* \(first on line 5\); 1 × amount is not a positive number \(first on line 6\)\. Kept the 1 donor you added by hand\./).waitFor();
+  // No consent column: nobody from the file is asked until the fundraiser says, for the whole file, that they agreed.
+  await page.getByText('This file has no column for permission to contact, so the app cannot tell who agreed. Nobody from it is asked until you confirm').waitFor();
+  await page.locator('#consent-note').getByText('The gift log does not say who agreed to be contacted. 2 donors are set aside until you confirm it.').waitFor();
+  assert.equal(await page.locator('.badge.no_consent').count(), 2);
+  assert.equal(await page.locator('.badge.ask').count(), 0, 'nobody from the file is asked yet');
+  await snap(page, 'no-consent-column');
+  await page.getByLabel('Everyone in this file has agreed to hear from us').check();
+  await page.locator('#consent-note').getByText('You confirmed that the 2 donors whose row says nothing about consent agreed to be contacted.').waitFor();
+  assert.equal(await page.locator('.badge.no_consent').count(), 0);
+  assert.equal(await page.locator('.badge.ask').count(), 2);
   await page.locator('#upload').setInputFiles({ name: 'cat.jpg', mimeType: 'image/jpeg', buffer: Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0, 1, 2, 3]) });
   await page.getByText(/Could not read “cat.jpg”\. This does not look like a text file/).waitFor();
   assert.equal(await page.locator('tbody tr').count(), 3, 'a bad file leaves the current list untouched: two donors from the file and the one typed by hand');
@@ -338,8 +353,10 @@ try {
   await page.locator('#upload').setInputFiles({ name: 'derma.csv', mimeType: 'text/csv', buffer: Buffer.from('Nama Penderma,Tarikh Derma,Jumlah (RM),Izin\nAli,05/03/2025,40,ya\nAli,05/03/2025,40,ya\nSiti,11/04/2025,25,tidak\nMei,02/02/2025,60,\n') });
   await page.getByText(/Read 4 gifts from 3 donors, using “Nama Penderma” as the donor, “Tarikh Derma” as the date and “Jumlah \(RM\)” as the amount/).waitFor();
   await page.getByText('1 row repeats another row exactly').waitFor();
-  await page.getByText('Column “Izin” was read as permission to contact. 1 donor says no and will not be asked.').waitFor();
+  await page.getByText('Column “Izin” was read as permission to contact. 1 donor says no and 1 donor has no clear yes. They will not be asked.').waitFor();
   await page.locator('tbody tr', { hasText: 'Siti' }).locator('.badge.no_consent').waitFor();
+  await page.locator('tbody tr', { hasText: 'Mei' }).locator('.badge.no_consent').waitFor();   // an empty cell is not a yes
+  await page.locator('tbody tr', { hasText: 'Ali' }).locator('.badge.ask').waitFor();
   // Column names nobody could guess: the page asks, and reads the file with the answer.
   await page.locator('#upload').setInputFiles({ name: 'export.csv', mimeType: 'text/csv', buffer: Buffer.from('c1,c2,c3\nZed,2025-03-05,40\nYan,2025-04-01,15\n') });
   await page.getByText('“export.csv” was read, but its column names were not recognised.').waitFor();
@@ -349,6 +366,7 @@ try {
   await page.getByLabel('Amount', { exact: true }).selectOption('2');
   await page.getByRole('button', { name: 'Read the file with these columns' }).click();
   await page.getByText(/Read 2 gifts from 2 donors, using “c1” as the donor/).waitFor();
+  assert.equal(await page.getByLabel('Everyone in this file has agreed to hear from us').isChecked(), false, 'a confirmation given for one file does not carry over to the next');
   await clean(page, 'after the column picker');
 
   // 14. A rescuer adds a vet bill, with a photo. It can receive gifts only after someone else has checked it.
@@ -402,6 +420,70 @@ try {
   await page.locator('#bill-dialog').getByRole('button', { name: 'Cancel' }).click();
   await clean(page, 'bills after verification');
 
+  // 14b. Money that arrived above one bill reaches the same rescuer's next bill, by a step someone records.
+  //      Kopi's bill (Shelter C) was covered in step 10 with RM 17.50 to spare, and its payout is recorded.
+  const addBill = async (f) => {
+    await page.getByRole('button', { name: 'Add a vet bill' }).click();
+    await page.getByLabel('Animal’s name').fill(f.animal);
+    await page.getByLabel('Kind').selectOption(f.kind);
+    await page.getByLabel('What the bill is for').fill(f.need);
+    await page.getByLabel('Clinic').fill(f.clinic);
+    await page.getByLabel('Invoice number').fill(f.invoiceNo);
+    await page.getByLabel('Amount on the invoice (RM)').fill(String(f.rm));
+    await page.getByLabel('Rescuer or shelter').fill(f.rescuer);
+    await page.getByRole('button', { name: 'Put the bill on file' }).click();
+    await page.getByText('The bill is on file.').waitFor();
+  };
+  const checkAs = async (card, name) => {
+    await card.getByLabel('Checked by').fill(name);
+    for (const box of await card.getByRole('checkbox').all()) await box.check();
+    await card.getByRole('button', { name: 'Verify: open for gifts' }).click();
+  };
+  await addBill({ animal: 'Tompok', kind: 'kitten', need: 'Deworming and a first vaccination', clinic: 'Klinik Haiwan Contoh Tiga', invoiceNo: 'KHT-1201', rm: 90, rescuer: 'shelter c.' });
+  const tompokWaiting = page.locator('.verify', { hasText: 'Tompok' });
+  await checkAs(tompokWaiting, 'Shelter  C');                         // the rescuer, typed another way, is still the rescuer
+  await page.locator('#action-error').getByText('A bill cannot be checked by the rescuer who submitted it.').waitFor();
+  await checkAs(tompokWaiting, 'Officer Lim');
+  const tompok = page.locator('#bills .card', { hasText: 'Tompok' });
+  await tompok.getByText(/RM 17\.50 that arrived above Kopi’s bill is held for shelter c\./).waitFor();
+  await tompok.getByRole('button', { name: 'Use RM 17.50 of it for this bill' }).click();
+  await page.locator('#action-error').getByText('Say who is recording this.').waitFor();   // a step with nobody's name on it is refused
+  await tompok.getByLabel('Recorded by, for the money from Kopi’s bill').fill('Officer Lim');
+  await tompok.getByRole('button', { name: 'Use RM 17.50 of it for this bill' }).click();
+  await tompok.getByText(/RM 17\.50 of it carried over from Kopi’s bill/).waitFor();
+  await page.locator('#card-bill-kopi').getByText('RM 17.50 arrived above the bill. It is not sent to the clinic. RM 17.50 of it has been used for Tompok’s bill.').waitFor();
+  assert.equal(await tompok.getByRole('button', { name: /Use RM/ }).count(), 0, 'the same money cannot be used twice');
+  assert.match(await page.locator('#entries tbody tr').first().innerText(), /carried over\s+RM 17\.50\s+from the money above Kopi’s bill to Tompok’s bill, recorded by Officer Lim/);
+  await tompok.getByRole('button', { name: /Record payout of RM 17\.50 to the clinic/ }).click();
+  await page.locator('#entries tbody tr').first().getByText(/of carried-over money to Klinik Haiwan Contoh Tiga/).waitFor();
+  await tompok.getByText('RM 72.50', { exact: true }).waitFor();      // still needed: 90 less the 17.50
+  assert.match(await page.locator('#entries tbody tr').first().innerText(), /paid out\s+RM 17\.50\s+RM 17\.50 of carried-over money to Klinik Haiwan Contoh Tiga, ref SIM-/);
+  assert.equal(await tompok.getByRole('button', { name: /Record payout/ }).count(), 0);
+  await page.getByRole('button', { name: 'Verify the chain' }).click();
+  await page.getByText(/All \d+ entries check out\./).waitFor();
+  await clean(page, 'money carried to the next bill');
+  await snap(page, 'ledger-carried');
+  await fresh(phone, kopi);                                           // the donor whose gift went over sees where the rest went
+  await phone.getByText('Money above Kopi’s bill was used for Tompok’s bill').waitFor();
+  await clean(phone, 'donor page after the carry');
+
+  // 14c. An invoice that was turned down comes back for ten times as much: the checker is told.
+  await addBill({ animal: 'Belang', kind: 'dog', need: 'Skin treatment', clinic: 'Klinik Haiwan Contoh Lima', invoiceNo: 'KHL-0007', rm: 300, rescuer: 'Rescuer E' });
+  const belang = page.locator('.verify', { hasText: 'Belang' });
+  await belang.getByLabel('Checked by').fill('Officer Lim');
+  await belang.getByLabel('Reason for turning the bill down').fill('The clinic has no such invoice.');
+  await belang.getByRole('button', { name: 'Turn down' }).click();
+  await page.getByText(/Turned down: Belang \(Klinik Haiwan Contoh Lima, invoice KHL-0007\), by Officer Lim\. The clinic has no such invoice\./).waitFor();
+  await addBill({ animal: 'Belang', kind: 'dog', need: 'Skin treatment', clinic: 'klinik haiwan contoh lima', invoiceNo: 'khl 0007', rm: 3000, rescuer: 'Rescuer E' });
+  await belang.getByText(/This invoice was turned down before\. On .* Officer Lim wrote: “The clinic has no such invoice\.” It was then for RM 300; now it is for RM 3,000\./).waitFor();
+  await snap(page, 'bill-turned-down-before');
+  await belang.getByLabel('Checked by').fill('Officer Lim');
+  await belang.getByLabel('Reason for turning the bill down').fill('Still no such invoice.');
+  await belang.getByRole('button', { name: 'Turn down' }).click();
+  await page.getByText(/Turned down: Belang \(klinik haiwan contoh lima, invoice khl 0007\), by Officer Lim\. Still no such invoice\./).waitFor();
+  assert.equal(await page.locator('.verify').count(), 0);
+  await clean(page, 'a refiled invoice');
+
   // 15. An appeal for the new bill: the donor sees the story, the photo and who checked it, adds a tip, and keeps a card.
   await page.goto(base);
   await page.getByRole('button', { name: 'Load demo donor file' }).click();
@@ -440,24 +522,52 @@ try {
   await fresh(phone, comelLink);
   await phone.getByRole('button', { name: 'Don’t ask me again' }).click();
   await phone.getByText('You asked not to be contacted again, and that is on record.').waitFor();
+  await phone.getByRole('button', { name: 'You may contact me after all' }).click();   // a tap by mistake can be taken back, and both wishes stay on the ledger
+  await phone.getByRole('button', { name: 'Don’t ask me again' }).click();
+  await phone.getByText('You asked not to be contacted again, and that is on record.').waitFor();
   await page.reload();
   await page.locator(thirdRow).locator('.badge.opted_out').waitFor();
   await page.goto(base + 'ledger.html');
   await page.getByText(/RM 1\.9\d has come in for the platform, from 1 gift where the donor chose to add it/).waitFor();
-  await page.locator('#entries .badge.optout').waitFor();
-  await page.locator('#entries .badge.bill-verified').waitFor();
+  assert.equal(await page.locator('#entries .badge.optout').count(), 2);
+  assert.equal(await page.locator('#entries .badge.optin').count(), 1);
+  await page.locator('#entries .badge.bill-verified').first().waitFor();
   await clean(page, 'ledger with a bill, a tip and an opt-out');
   await snap(page, 'ledger-with-bill');
 
   // 17. The whole month at once: a link for everyone to ask, shared among the open bills, and a file of messages to send.
   await page.goto(base);
+  const toAsk = await page.locator('.badge.ask').count();
   await page.getByRole('button', { name: /Prepare appeals for all \d+ people to ask/ }).click();
-  await page.getByText(/Made \d+ appeal links, shared among 3 open bills by how much each still needs\./).waitFor();
+  // First the plan in words, and nothing made yet. Oyen needs the most, so most asks go there, and every open bill gets some.
+  const planText = await page.locator('#bulk-plan').innerText();
+  const split = planText.match(/This would make (\d+) links: (\d+) for Oyen, (\d+) for Bella, (\d+) for Comel and (\d+) for Tompok\./);
+  assert.ok(split, planText);
+  const [all, oyen, bella, comel, tompokAsks] = split.slice(1).map(Number);
+  assert.equal(all, toAsk);
+  assert.equal(oyen + bella + comel + tompokAsks, all);
+  assert.ok(oyen > bella && bella >= comel && comel >= tompokAsks && tompokAsks >= 1, `asks follow need: ${split[0]}`);
+  assert.equal(await page.locator('.badge.ask').count(), toAsk, 'nothing is made before the second button');
+  await snap(page, 'month-plan');
+  await page.getByRole('button', { name: `Make the ${all} links` }).click();
+  await page.getByText(new RegExp(`Made ${all} appeal links: ${oyen} for Oyen, ${bella} for Bella, ${comel} for Comel and ${tompokAsks} for Tompok\\. Each bill gets asks in proportion to what it still needs\\.`)).waitFor();
+  assert.equal(await page.locator('.badge.ask').count(), 0, 'everyone to ask now shows as asked');
+  // Not sending them after all: the links are taken back, the people can be asked again, and a link that got out no longer opens.
+  const stray = await page.evaluate(() => JSON.parse(localStorage.getItem('second-gift:v1:appeals'))[0].token);
+  await page.getByRole('button', { name: `Take these ${all} links back` }).click();
+  await page.getByText(`Took back ${all} links. Those people can be asked again.`).waitFor();
+  assert.equal(await page.locator('.badge.ask').count(), toAsk);
+  await fresh(phone, base + 'give.html#t=' + stray);
+  await phone.getByText('This link was taken back by the fundraiser and is no longer in use.').waitFor();
+  await clean(page, 'after taking the month back');
+  await page.getByRole('button', { name: /Prepare appeals for all \d+ people to ask/ }).click();
+  await page.getByRole('button', { name: `Make the ${all} links` }).click();
+  await page.getByText(new RegExp(`Made ${all} appeal links: `)).waitFor();
   const [list] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: /Download \d+ messages to send \(CSV\)/ }).click()]);
   const sendList = (await readFile(await list.path(), 'utf8')).replace(/^\uFEFF/, '').trim().split('\r\n');
   assert.equal(sendList[0], 'donor_id,name,ask_for_rm,for,link,message');
   assert.ok(sendList.length >= 20, `${sendList.length - 1} messages in the file`);
-  assert.ok(sendList.slice(1).every((line) => /^D-\d{3},[^,]+,\d+\.00,(Oyen|Bella|Comel),http[^,]+give\.html#t=[^,]+,/.test(line)), 'every row has a donor, an amount, an open bill and a link');
+  assert.ok(sendList.slice(1).every((line) => /^D-\d{3},[^,]+,\d+\.00,(Oyen|Bella|Comel|Tompok),http[^,]+give\.html#t=[^,]+,"Hello [^,]+ [A-Z]\., thank you for your gift of RM /.test(line)), 'every row has a donor, an amount, an open bill, a link and a message that greets the donor by their whole name');
   assert.equal(await page.locator('.badge.ask').count(), 0, 'everyone to ask now shows as asked');
   await clean(page, 'after preparing the month');
   await snap(page, 'month-prepared');
@@ -465,6 +575,13 @@ try {
   // 18. About page shows the validation table from the model file.
   await page.goto(base + 'about.html');
   await page.getByText(/ours, the model in this app/).waitFor();
+  // The bot test runs in the page, with the checks the checkout uses, and names the bot it does not stop.
+  await page.getByRole('button', { name: 'Run the bot test' }).click();
+  const bots = page.locator('#bot-test');
+  await bots.getByText(/^0 of 2,276 simulated ordinary pledges were stopped or sent to a person\./).waitFor();
+  assert.match(await bots.locator('tbody tr').nth(1).innerText(), /one link replayed 300 times from one device\s+300\s+0\s+3\s+297/);
+  assert.match(await bots.locator('tbody tr').nth(5).innerText(), /ordinary amounts\s+100\s+100\s+0\s+0/);
+  await bots.getByText(/100 of 100 got through/).waitFor();
   // Test 2: the second charity, with the model alone clearly behind the hand rule and the app's ranking not behind.
   const secondTest = page.locator('#second');
   await secondTest.getByText('Model and hand rule together (this app)').waitFor();
@@ -507,13 +624,28 @@ try {
   assert.equal(await dateBoxes.first().getAttribute('max'), '2026-12-23', 'today is the 23rd in Kuala Lumpur');
   assert.deepEqual(await dateBoxes.evaluateAll((els) => els.map((e) => e.value)), ['2024-06-01', '2025-02-01', '2025-10-01'], 'the starting gifts are 30, 22 and 14 months back, to the month');
   await p3.getByLabel('Name or ID').fill('Early Bird');
+  await dateBoxes.first().fill('1900-01-01');                         // a year no gift log would hold
+  await p3.getByLabel('Yes', { exact: true }).check();
+  await p3.getByRole('button', { name: 'Save donor' }).click();
+  assert.ok(await dateBoxes.first().evaluate((el) => el.validity.rangeUnderflow), 'the browser itself refuses the year 1900');
+  assert.ok(await p3.locator('#donor-dialog').evaluate((d) => d.open), 'and the form stays open');
+  await dateBoxes.first().fill('2024-06-01');
   await p3.getByRole('button', { name: 'Save donor' }).click();
   await p3.locator('tbody tr', { hasText: 'Early Bird' }).getByText('14 mo ago').first().waitFor();
   await p3.getByRole('button', { name: 'Add a donor by hand' }).click();
   await p3.getByLabel('Name or ID').fill('Gave Today');
   await dateBoxes.first().fill('2026-12-23');                         // a gift dated today is not "in the future"
+  await p3.getByLabel('Yes', { exact: true }).check();
   await p3.getByRole('button', { name: 'Save donor' }).click();
   await p3.getByText(/Added Gave Today\. Ranked 2 of 2: Thank, don’t ask\. Gave today\./).waitFor();
+  // Someone whose consent is not known is kept on the list and never asked.
+  await p3.getByRole('button', { name: 'Add a donor by hand' }).click();
+  await p3.getByLabel('Name or ID').fill('Not Sure');
+  await p3.getByLabel('No, or not sure').check();
+  await p3.getByRole('button', { name: 'Save donor' }).click();
+  await p3.getByText(/Added Not Sure\. Ranked \d of 3: No consent\. Nothing on file says this donor has agreed to be contacted\./).waitFor();
+  await p3.locator('tbody tr', { hasText: 'Not Sure' }).locator('.badge.no_consent').waitFor();
+  assert.equal(await p3.locator('tbody tr', { hasText: 'Not Sure' }).getByRole('button', { name: 'Create appeal' }).count(), 0);
   await clean(p3, 'dates in Kuala Lumpur before 08:00');
   await kl.close();
 

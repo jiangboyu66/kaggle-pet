@@ -105,10 +105,16 @@ test('column names nobody could guess: the file is not refused, the person is as
   assert.match(parseGiftLog('only,two\n1,2\n', T).error, /three columns/);
 });
 
-test('a consent column keeps the newest answer per donor; blanks say nothing', () => {
+test('a consent column keeps the newest answer per donor; a donor with no clear answer is marked as not known to have agreed', () => {
   const r = parseGiftLog('donor_id,date,amount,Consent\nA,2025-01-05,20,yes\nA,2025-06-05,20,No\nB,2025-01-05,20,\nC,2025-06-05,20,tidak\nC,2025-01-05,20,ya\nD,2025-01-05,20,Ya\n', T);
-  assert.deepEqual(Object.fromEntries(r.donors.map((d) => [d.id, d.consent])), { A: false, B: undefined, C: false, D: true });
+  assert.deepEqual(Object.fromEntries(r.donors.map((d) => [d.id, d.consent])), { A: false, B: null, C: false, D: true });
   assert.equal(r.columns.consent, 'Consent');
+  // An answer the reader does not know is no answer, and no column at all leaves the field out: the page then says it cannot tell.
+  const odd = parseGiftLog('donor_id,date,amount,Consent\nA,2025-01-05,20,maybe\nB,2025-01-05,20,yes\n', T);
+  assert.deepEqual(Object.fromEntries(odd.donors.map((d) => [d.id, d.consent])), { A: null, B: true });
+  const none = parseGiftLog('donor_id,date,amount\nA,2025-01-05,20\n', T);
+  assert.equal('consent' in none.donors[0], false);
+  assert.equal(none.columns.consent, undefined);
   assert.ok(r.donors.every((d) => !('consentDate' in d)));
 });
 

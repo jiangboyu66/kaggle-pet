@@ -91,7 +91,7 @@ export function findColumns(header) {
  * @param {string} text
  * @param {{todayMonth?: number, columns?: {who:number, when:number, amount:number, name?:number, consent?:number}, firstRowIsData?: boolean}} [opts]
  *   rows dated after todayMonth are skipped. `columns` overrides what the header row says (column numbers from 0).
- * @returns {{donors:{id:string,name:string,gifts:{month:number,amount:number,date:string}[],consent?:boolean}[], rows:number,
+ * @returns {{donors:{id:string,name:string,gifts:{month:number,amount:number,date:string}[],consent?:boolean|null}[], rows:number,
  *   skipped:{line:number,why:string}[] (first 50), skippedCount?:number, skippedBy?:Record<string,{count:number,firstLine:number}>,
  *   repeatedRows?:number, dateOrder?:'day/month/year'|'month/day/year', columns?:object,
  *   error?:string, needColumns?:boolean, header?:string[], sample?:string[], guess?:object}}
@@ -165,7 +165,8 @@ export function parseGiftLog(text, opts = {}) {
   }
   const tell = { skipped, skippedCount, skippedBy };
   if (!rows) return { ...empty, ...tell, error: 'No usable rows were found.' + (skipped.length ? ` First problem: line ${skipped[0].line}, ${skipped[0].why}.` : '') };
-  const donors = [...byDonor.values()].map(({ consentDate, ...d }) => d);
+  // With a consent column in the file, a donor it says nothing clear about is marked null: not known to have agreed.
+  const donors = [...byDonor.values()].map(({ consentDate, ...d }) => (iConsent >= 0 && d.consent === undefined ? { ...d, consent: null } : d));
   const out = { donors, rows, ...tell, repeatedRows, columns: { who: header[iWho], when: header[iWhen], amount: header[iAmount], ...(iConsent >= 0 ? { consent: header[iConsent] } : {}) } };
   if (dayFirstProof + monthFirstProof + ambiguous > 0) out.dateOrder = monthFirst ? 'month/day/year' : 'day/month/year';
   return out;

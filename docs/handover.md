@@ -14,7 +14,7 @@ You need a free GitHub account.
 
 Nothing else is needed. There is no server, no database and no bill. The site does not sleep or expire.
 
-**To use your own gift log:** export three columns from your records: who gave, when (YYYY-MM-DD is safest; day-first dates such as 31/12/2025 are also read) and how much. Save as CSV and click **Upload CSV**. Common column names in English and Malay are recognised; if the app cannot tell the columns apart it shows the first rows and asks you to pick. A column that says whether the donor agreed to be contacted is respected: anyone marked "no" is never asked. The file is read inside your browser and is not sent anywhere.
+**To use your own gift log:** export three columns from your records: who gave, when (YYYY-MM-DD is safest; day-first dates such as 31/12/2025 are also read) and how much. Save as CSV and click **Upload CSV**. Common column names in English and Malay are recognised; if the app cannot tell the columns apart it shows the first rows and asks you to pick. A column that says whether the donor agreed to be contacted is respected: only people marked "yes" are asked, and an empty or unclear cell counts as not agreed. If the file has no such column, the app says it cannot tell who agreed and leaves that check to you. The file is read inside your browser and is not sent anywhere.
 
 **To add a vet bill:** open **Bills and ledger**, click **Add a vet bill**, and fill in the animal, the clinic, the invoice number and the amount. Then a different person opens the same page, compares the entry with the invoice, confirms it with the clinic, ticks the three boxes and signs with their name. Only then can an appeal point at the bill.
 

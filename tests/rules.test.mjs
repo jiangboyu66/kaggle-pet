@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { askLadder, chooseRail, feeFor, giftToCover, splitCharge, daysBetween, planAsks, modelBeatsRule, responseLevel, FEE_PRESETS, MIN_ASK_SEN, LEVEL_PRIOR_GIFTS, TIP_SEN } from '../site/js/core/rules.js';
+import { askLadder, chooseRail, feeFor, giftToCover, splitCharge, daysBetween, planAsks, modelBeatsRule, responseLevel, FEE_PRESETS, MIN_ASK_SEN, LEVEL_PRIOR_GIFTS, TIP_SEN, shareAsks } from '../site/js/core/rules.js';
 import { signAppeal, readAppeal } from '../site/js/core/appeal.js';
 import { blendScores, shareRanks } from '../site/js/core/model.js';
 
@@ -211,11 +211,11 @@ test('plan: a gift made today moves the donor to "thank", whatever their history
 
 test('plan: donors silent for over three years, opted out, or without consent are never asked', () => {
   const donors = [donor('fresh', [14, 50]), donor('edge', [36, 50]), donor('old', [37, 500]), donor('ancient', [240, 500]),
-    { ...donor('gone', [14, 500]), optedOut: true }, { ...donor('no', [14, 500]), consent: false }, { ...donor('yes', [14, 40]), consent: true }];
+    { ...donor('gone', [14, 500]), optedOut: true }, { ...donor('no', [14, 500]), consent: false }, { ...donor('unclear', [14, 500]), consent: null }, { ...donor('yes', [14, 40]), consent: true }];
   for (const mode of ['blend', 'model', 'rule']) {
     for (const m of [model, null]) {
       const by = Object.fromEntries(planAsks(m, donors, { todayMonth: today, typicalGift: 50, costPerAskSen: 0, budget: 99, mode }).map((r) => [r.id, r.decision]));
-      assert.deepEqual(by, { fresh: 'ask', edge: 'ask', yes: 'ask', old: 'long_lapsed', ancient: 'long_lapsed', gone: 'opted_out', no: 'no_consent' }, `${mode}, model ${!!m}`);
+      assert.deepEqual(by, { fresh: 'ask', edge: 'ask', yes: 'ask', old: 'long_lapsed', ancient: 'long_lapsed', gone: 'opted_out', no: 'no_consent', unclear: 'no_consent' }, `${mode}, model ${!!m}`);
     }
   }
   // They also take no place in this month's number of asks.
@@ -255,4 +255,25 @@ test('one charge for a gift and a tip: cheapest rail for the total, fee shared i
     assert.ok(splitCharge(gift, TIP_SEN).giftNetSen >= need, `covers ${need} with a tip`);
     assert.ok(gift === MIN_ASK_SEN || splitCharge(gift - 100, TIP_SEN).giftNetSen < need, `nothing smaller covers ${need}`);
   }
+});
+
+test('a month of asks is shared among the open bills in proportion to what each still needs', () => {
+  const bills = [{ id: 'big', leftSen: 100_000 }, { id: 'mid', leftSen: 50_000 }, { id: 'small', leftSen: 10_000 }, { id: 'done', leftSen: 0 }];
+  const asked = Array.from({ length: 32 }, (_, i) => ({ id: 'd' + i, expectedSen: 300, ladder: [5000] }));
+  const count = (pairs) => pairs.reduce((n, [, b]) => ({ ...n, [b.id]: (n[b.id] ?? 0) + 1 }), {});
+  // 100 : 50 : 10 of 32 asks is 20 : 10 : 2. A covered bill gets none. The old rule sent all 32 to the largest bill.
+  assert.deepEqual(count(shareAsks(asked, bills)), { big: 20, mid: 10, small: 2 });
+  // Every bill gets an ask before any bill gets a second one, and the best prospect goes to the largest need.
+  assert.deepEqual(shareAsks(asked.slice(0, 3), bills).map(([r, b]) => [r.id, b.id]), [['d0', 'big'], ['d1', 'mid'], ['d2', 'small']]);
+  // Asks a bill already has count: here the largest bill is ahead by what 20 asks are expected to bring.
+  assert.deepEqual(count(shareAsks(asked.slice(0, 12), bills, { big: 6000 })), { mid: 10, small: 2 });
+  // A donor expected to bring more moves a bill further: one RM 30 prospect is worth ten RM 3 ones.
+  const mixed = [{ id: 'star', expectedSen: 3000, ladder: [20000] }, ...asked.slice(0, 10)];
+  const two = [{ id: 'a', leftSen: 50_000 }, { id: 'b', leftSen: 50_000 }];
+  assert.deepEqual(count(shareAsks(mixed, two)), { a: 1, b: 10 });
+  // Without a model score the first amount of the ladder stands in, and nothing is shared when no bill is open.
+  assert.equal(shareAsks([{ id: 'x', ladder: [5000] }], two).length, 1);
+  assert.deepEqual(shareAsks(asked, [{ id: 'done', leftSen: 0 }]), []);
+  assert.deepEqual(shareAsks(asked, []), []);
+  assert.deepEqual(shareAsks([], bills), []);
 });

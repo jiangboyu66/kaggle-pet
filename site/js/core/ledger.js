@@ -10,6 +10,9 @@
 // The same chain also records things that are not donations but must not be editable afterwards:
 // a vet bill being submitted, checked or turned down, an update for its donors, and a donor asking not to be
 // contacted again. Those entries carry no donationId.
+//
+// Money above a bill can be carried to another bill of the same rescuer once the first bill's payout has been
+// recorded, so the amount is final. "carried" assigns it; "carry-disbursed" records its payout to the second clinic.
 import { sha256Hex, canonical } from './crypto.js';
 import { verifyEvent } from './payments.js';
 
@@ -20,6 +23,10 @@ const NEXT = {
   disbursed: [], refunded: [], failed: [],
 };
 export const GENESIS = '0'.repeat(64);
+
+/** A typed name without case, spaces, punctuation or letter variants, for telling whether two names are the same. */
+export const nameKey = (s) => String(s ?? '').normalize('NFKC').toLowerCase().replace(/[^\p{L}\p{N}]/gu, '');
+const invoiceKey = (b) => `${nameKey(b.clinic)}|${nameKey(b.invoiceNo)}`;
 
 export class MemoryStore {
   constructor(entries = []) { this.entries = entries; }
@@ -162,11 +169,68 @@ export class Ledger {
       if (billTotalSen !== undefined) {
         const already = entries.filter((e) => e.type === 'disbursed' && Ledger.billOf(entries, e.donationId) === billId)
           .reduce((sum, e) => sum + (e.paidOutSen ?? Ledger.netOf(entries, e.donationId)), 0);
-        paidOutSen = Math.min(net, Math.max(0, billTotalSen - already));
+        // Money carried over from another bill came first and keeps its place, paid out or not.
+        paidOutSen = Math.min(net, Math.max(0, billTotalSen - already - (Ledger.carries(entries)[billId]?.inSen ?? 0)));
         if (paidOutSen === 0) throw new Error('This bill has already been paid in full. The gift stays on the ledger as surplus.');
       }
       const first = entries.find((e) => e.donationId === donationId);
       return { type: 'disbursed', donationId, amountSen: first.amountSen, billId, payee, payoutRef, paidOutSen, surplusSen: net - paidOutSen };
+    });
+  }
+
+  /** Per bill: money carried in from other bills, carried out to other bills, and how much of what came in has reached the clinic. */
+  static carries(entries) {
+    const out = {}, of = (id) => (out[id] ??= { inSen: 0, outSen: 0, paidSen: 0, to: {}, from: {} });
+    for (const e of entries) {
+      if (e.type === 'carried') {
+        of(e.billId).inSen += e.amountSen; of(e.fromBillId).outSen += e.amountSen;
+        of(e.billId).from[e.fromBillId] = (of(e.billId).from[e.fromBillId] ?? 0) + e.amountSen;
+        of(e.fromBillId).to[e.billId] = (of(e.fromBillId).to[e.billId] ?? 0) + e.amountSen;
+      } else if (e.type === 'carry-disbursed') of(e.billId).paidSen += e.paidOutSen;
+    }
+    return out;
+  }
+
+  /**
+   * Uses money that arrived above one bill for another bill of the same rescuer. A person at the collecting
+   * organisation records this; nothing moves by itself. Only money whose amount is final can be carried: what was
+   * left over when the first bill's payout was recorded. The amount is all of that, up to what the second bill still needs.
+   */
+  carry(fromBillId, toBillId, { by } = {}) {
+    return this.#write(async (entries) => {
+      const check = await this.verify();
+      if (!check.ok) throw new Error(`Entry #${check.brokenAt} of the ledger does not match its fingerprint, so the history was changed after it was written. No money is reassigned until that is resolved.`);
+      const bills = this.registry(entries), from = bills.get(fromBillId), to = bills.get(toBillId);
+      if (!from || !to) throw new Error('Unknown bill.');
+      if (fromBillId === toBillId) throw new Error('Money cannot be carried to the bill it came from.');
+      if (to.status !== 'verified') throw new Error('Money can only be carried to a bill that has been checked.');
+      if (nameKey(from.rescuer) !== nameKey(to.rescuer)) throw new Error(`Money held for ${from.rescuer} can only be used for another bill of ${from.rescuer}.`);
+      const who = String(by ?? '').trim().slice(0, 60);
+      if (!nameKey(who)) throw new Error('Say who is recording this.');
+      const totals = this.bills();
+      const heldSen = totals[fromBillId]?.heldSen ?? 0;
+      if (heldSen <= 0) throw new Error(`Nothing from ${from.animal}’s bill is free to be used elsewhere. Money above a bill becomes free once the payout for that bill is recorded.`);
+      const roomSen = to.totalSen - Math.min(to.totalSen, totals[toBillId]?.countedSen ?? 0);
+      if (roomSen <= 0) throw new Error(`${to.animal}’s bill is already covered.`);
+      return { type: 'carried', billId: toBillId, fromBillId, amountSen: Math.min(heldSen, roomSen), by: who };
+    });
+  }
+
+  /** Records that carried-over money has been paid to the clinic of the bill it was carried to. Never more than the bill. */
+  disburseCarried(billId, { payee, payoutRef } = {}) {
+    if (!payee || !payoutRef) throw new Error('A payout needs a payee and a reference.');
+    return this.#write(async (entries) => {
+      const check = await this.verify();
+      if (!check.ok) throw new Error(`Entry #${check.brokenAt} of the ledger does not match its fingerprint, so the history was changed after it was written. No payout is recorded until that is resolved.`);
+      const bill = this.registry(entries).get(billId);
+      if (!bill) throw new Error('Unknown bill.');
+      if (bill.status !== 'verified') throw new Error('This bill has not been checked, so nothing can be paid for it.');
+      if (payee !== bill.clinic) throw new Error(`Money for this bill can only be paid to ${bill.clinic}.`);
+      const c = Ledger.carries(entries)[billId] ?? { inSen: 0, paidSen: 0 };
+      const fromGifts = entries.filter((e) => e.type === 'disbursed' && Ledger.billOf(entries, e.donationId) === billId).reduce((sum, e) => sum + (e.paidOutSen ?? 0), 0);
+      const paidOutSen = Math.min(c.inSen - c.paidSen, Math.max(0, bill.totalSen - fromGifts - c.paidSen));
+      if (paidOutSen <= 0) throw new Error('No carried-over money is waiting to be paid for this bill.');
+      return { type: 'carry-disbursed', billId, payee, payoutRef, paidOutSen };
     });
   }
 
@@ -245,16 +309,21 @@ export class Ledger {
    * Totals per bill, net of provider fees.
    * @param {Record<string, number>} totals  bill amounts in sen, for bills that are not on file. Without an amount a bill has no cap.
    * @returns {Record<string, {pledgedSen:number, receivedSen:number, feesSen:number, netSen:number, countedSen:number, waitingReviewSen:number,
-   *   allocatedSen:number, disbursedSen:number, surplusSen:number, refundedSen:number, donations:number, givers:number, shares:Record<string, number>}>}
+   *   allocatedSen:number, disbursedSen:number, surplusSen:number, refundedSen:number, donations:number, givers:number, shares:Record<string, number>,
+   *   heldSen:number, carriedInSen:number, carriedOutSen:number, carriedUnpaidSen:number}>}
    *   netSen is everything paid in for the bill after fees and tips; countedSen leaves out gifts still waiting for a
    *   person's check, and is what the bill's progress shows. givers is how many different donors the counted gifts came from. allocatedSen is what the bill can still use from gifts
-   *   already assigned; shares says how much of each waiting gift that is.
+   *   already assigned; shares says how much of each waiting gift that is. surplusSen is everything that arrived above
+   *   the bill; heldSen is the part of it that is final (the payout was recorded) and has not been carried to another
+   *   bill. Money carried in counts towards the bill like a gift: carriedInSen, of which carriedUnpaidSen has not reached the clinic.
    */
   bills(totals = {}) {
     const entries = this.entries();
     const out = {}, waiting = {}, people = {};
     totals = { ...totals, ...Object.fromEntries([...this.registry(entries).values()].map((b) => [b.id, b.totalSen])) };
-    const blank = () => ({ pledgedSen: 0, receivedSen: 0, feesSen: 0, netSen: 0, countedSen: 0, waitingReviewSen: 0, allocatedSen: 0, disbursedSen: 0, surplusSen: 0, refundedSen: 0, donations: 0, givers: 0, shares: {} });
+    const blank = () => ({ pledgedSen: 0, receivedSen: 0, feesSen: 0, netSen: 0, countedSen: 0, waitingReviewSen: 0, allocatedSen: 0, disbursedSen: 0, surplusSen: 0, refundedSen: 0, donations: 0, givers: 0, shares: {},
+      heldSen: 0, carriedInSen: 0, carriedOutSen: 0, carriedUnpaidSen: 0 });
+    const carried = Ledger.carries(entries), settled = {};
     for (const id of new Set(entries.filter((e) => e.type === 'pledged').map((e) => e.donationId))) {
       const mine = entries.filter((e) => e.donationId === id && e.type !== 'review');
       const last = mine[mine.length - 1], state = last.type;
@@ -270,17 +339,23 @@ export class Ledger {
       if (state === 'paid') b.waitingReviewSen += net;
       else { b.countedSen += net; (people[billId] ??= new Set()).add(mine[0].donorId ?? id); b.givers = people[billId].size; }
       if (state === 'allocated') (waiting[billId] ??= []).push({ id, net, seq: last.seq });
-      if (state === 'disbursed') { const sent = last.paidOutSen ?? net; b.disbursedSen += sent; b.surplusSen += net - sent; }
+      if (state === 'disbursed') { const sent = last.paidOutSen ?? net; b.disbursedSen += sent; b.surplusSen += net - sent; settled[billId] = (settled[billId] ?? 0) + net - sent; }
     }
     for (const [billId, list] of Object.entries(waiting)) {
       const b = out[billId];
-      let room = Math.max(0, (totals[billId] ?? Infinity) - b.disbursedSen);
+      let room = Math.max(0, (totals[billId] ?? Infinity) - b.disbursedSen - (carried[billId]?.inSen ?? 0));
       for (const w of list.sort((x, y) => x.seq - y.seq)) {
         const share = Math.min(w.net, room);
         room -= share;
         b.allocatedSen += share; b.surplusSen += w.net - share; b.shares[w.id] = share;
       }
     }
+    for (const [billId, c] of Object.entries(carried)) {
+      const b = (out[billId] ??= blank());
+      Object.assign(b, { carriedInSen: c.inSen, carriedOutSen: c.outSen, carriedUnpaidSen: c.inSen - c.paidSen });
+      b.netSen += c.inSen; b.countedSen += c.inSen; b.allocatedSen += c.inSen - c.paidSen; b.disbursedSen += c.paidSen;
+    }
+    for (const [billId, b] of Object.entries(out)) b.heldSen = Math.max(0, (settled[billId] ?? 0) - b.carriedOutSen);
     return out;
   }
 
@@ -301,12 +376,11 @@ export class Ledger {
       if (!Number.isInteger(b.totalSen) || b.totalSen < 1000 || b.totalSen > 5_000_000) throw new Error('The bill amount must be between RM 10 and RM 50,000.');
       const known = this.registry(entries);
       if (known.has(b.billId)) throw new Error('A bill with this id is already on file.');
-      const key = (x) => `${x.clinic}|${x.invoiceNo}`.toLowerCase().replace(/[^a-z0-9|]/g, '');
-      const twin = [...known.values()].find((x) => x.status !== 'rejected' && x.invoiceNo && key(x) === key(b));
+      const twin = [...known.values()].find((x) => x.status !== 'rejected' && x.invoiceNo && invoiceKey(x) === invoiceKey(b));
       if (twin) throw new Error(`Invoice ${b.invoiceNo} from ${b.clinic} is already on file, for ${twin.animal}. One invoice can be funded once.`);
       // A bill stops counting against its rescuer once the clinic has been paid in full.
-      const paidOut = (id) => entries.filter((e) => e.type === 'disbursed' && e.billId === id).reduce((t, e) => t + (e.paidOutSen ?? 0), 0);
-      const openOfRescuer = [...known.values()].filter((x) => x.status !== 'rejected' && x.rescuer.toLowerCase() === b.rescuer.toLowerCase() && paidOut(x.id) < x.totalSen).length;
+      const paidOut = (id) => entries.filter((e) => (e.type === 'disbursed' || e.type === 'carry-disbursed') && e.billId === id).reduce((t, e) => t + (e.paidOutSen ?? 0), 0);
+      const openOfRescuer = [...known.values()].filter((x) => x.status !== 'rejected' && nameKey(x.rescuer) === nameKey(b.rescuer) && paidOut(x.id) < x.totalSen).length;
       if (openOfRescuer >= maxOpenPerRescuer) throw new Error(`${b.rescuer} already has ${openOfRescuer} unpaid bills on file. A rescuer can have ${maxOpenPerRescuer} at a time.`);
       return { type: 'bill', event: 'submitted', ...b };
     });
@@ -322,8 +396,8 @@ export class Ledger {
       if (!bill) throw new Error('Unknown bill.');
       if (bill.status !== 'submitted') throw new Error(`This bill is already ${bill.status}.`);
       const who = String(by ?? '').trim().slice(0, 60);
-      if (!who) throw new Error('Say who checked the bill.');
-      if (who.toLowerCase() === bill.rescuer.toLowerCase()) throw new Error('A bill cannot be checked by the rescuer who submitted it.');
+      if (!nameKey(who)) throw new Error('Say who checked the bill.');
+      if (nameKey(who) === nameKey(bill.rescuer)) throw new Error('A bill cannot be checked by the rescuer who submitted it.');
       for (const [name, label] of [['invoiceSeen', 'the invoice was seen'], ['clinicConfirmed', 'the clinic confirmed it'], ['amountMatches', 'the amount matches the invoice']]) {
         if (checks[name] !== true) throw new Error(`Not checked yet: ${label}.`);
       }
@@ -338,7 +412,7 @@ export class Ledger {
       if (!bill) throw new Error('Unknown bill.');
       if (bill.status !== 'submitted') throw new Error(`This bill is already ${bill.status}.`);
       const who = String(by ?? '').trim().slice(0, 60), why = String(reason ?? '').trim().slice(0, 200);
-      if (!who || !why) throw new Error('Say who turned the bill down, and why.');
+      if (!nameKey(who) || !why) throw new Error('Say who turned the bill down, and why.');
       return { type: 'bill', event: 'rejected', billId, by: who, reason: why };
     });
   }
@@ -369,15 +443,21 @@ export class Ledger {
       const bill = bills.get(e.billId);
       if (!bill) continue;
       if (e.event === 'verified') Object.assign(bill, { status: 'verified', verifiedBy: e.by, verifiedAt: e.at });
-      else if (e.event === 'rejected') Object.assign(bill, { status: 'rejected', rejectedBy: e.by, rejectedWhy: e.reason });
+      else if (e.event === 'rejected') Object.assign(bill, { status: 'rejected', rejectedBy: e.by, rejectedWhy: e.reason, rejectedAt: e.at });
       else if (e.event === 'update') bill.updates.push({ by: e.by, text: e.text, at: e.at });
+    }
+    // A turned-down invoice may be put on file again, corrected. Whoever checks it next is told what happened before.
+    for (const bill of bills.values()) {
+      if (!bill.invoiceNo || bill.builtin) continue;
+      const before = [...bills.values()].filter((x) => x !== bill && x.status === 'rejected' && x.invoiceNo && x.rejectedAt <= bill.submittedAt && invoiceKey(x) === invoiceKey(bill));
+      if (before.length) bill.turnedDownBefore = before.map((x) => ({ by: x.rejectedBy, why: x.rejectedWhy, totalSen: x.totalSen, at: x.rejectedAt }));
     }
     return bills;
   }
 
   // ---------- contact wishes ----------
 
-  /** A donor asks not to be contacted again. Recorded once; it cannot be undone from the app. */
+  /** A donor asks not to be contacted again. Recorded once while it stands. */
   optOut(donorId, appealId) {
     return this.#write((entries) => {
       if (!donorId) throw new Error('Unknown donor.');
@@ -386,8 +466,21 @@ export class Ledger {
     });
   }
 
-  /** Ids of donors who asked not to be contacted again. */
-  static optedOut(entries) { return new Set(entries.filter((e) => e.type === 'optout').map((e) => e.donorId)); }
+  /** The donor takes that back, from their own link. A new entry: the earlier wish stays on the record. */
+  optIn(donorId, appealId) {
+    return this.#write((entries) => {
+      if (!donorId) throw new Error('Unknown donor.');
+      if (!Ledger.optedOut(entries).has(donorId)) return null;
+      return { type: 'optin', donorId, appealId };
+    });
+  }
+
+  /** Ids of donors whose latest word is not to be contacted again. */
+  static optedOut(entries) {
+    const out = new Set();
+    for (const e of entries) { if (e.type === 'optout') out.add(e.donorId); else if (e.type === 'optin') out.delete(e.donorId); }
+    return out;
+  }
 
   /**
    * Gifts that were paid through the app and not refunded, by donor: what the gift log does not know yet.

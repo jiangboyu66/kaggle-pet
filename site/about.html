@@ -83,14 +83,19 @@
   <section class="card">
     <h2>Safeguards</h2>
     <ul>
-      <li>A bill takes gifts only after a second person has checked it. The same clinic invoice cannot be added twice, and a rescuer can have at most three unpaid bills at a time.</li>
+      <li>A bill takes gifts only after a second person has checked it. Names are compared without regard to capitals, spaces or punctuation. The same clinic invoice cannot be added twice, an invoice that was turned down comes back to the checker with a warning, and a rescuer can have at most three unpaid bills at a time.</li>
       <li>Money is paid out only to the clinic named on the bill, never to a person, never above the bill, and not at all while the ledger fails its own check.</li>
-      <li>A gift that arrives above the bill is shown to the donor before they pay, kept on the ledger as surplus, and held for the same rescuer’s next bill.</li>
+      <li>A gift that arrives above the bill is shown to the donor before they pay, kept on the ledger as surplus, and held for the same rescuer’s next bill. Once the first bill’s payout is recorded, a named person can move that money to the rescuer’s next checked bill. The move is a ledger entry, and the donor’s page shows where the money went.</li>
+      <li>Only people on record as having agreed to be contacted are asked. In a file with a consent column, an empty or unclear cell is not a yes. A donor’s “don’t ask me again” is a ledger entry the list obeys.</li>
       <li>Appeal links are signed. A link edited to point at another bill or donor is refused.</li>
       <li>Payment callbacks are checked for a valid signature, and the same callback delivered twice is counted once.</li>
-      <li>Limits per device and per link stop scripted pledges. Very large, instant or out-of-range gifts wait for a person, and do not count towards the bill until that person has looked.</li>
+      <li>Limits per device and per link stop scripted pledges. Very large, instant or out-of-range gifts wait for a person, and do not count towards the bill until that person has looked. A donor who goes back to change the amount does not use the link up.</li>
       <li>Every ledger entry carries the fingerprint of the one before it, so a later edit is detectable. Try it on the ledger page.</li>
     </ul>
+    <h3 id="bot-test-title">Try the limits against scripted bots</h3>
+    <p>This runs five scripted attacks and one day of simulated ordinary donors through the same checks the checkout uses, in your browser. The ordinary donors are made up from stated assumptions (how long a person looks at the page, how often a payment fails), so this is a stress test of the rules and not evidence from the field.</p>
+    <p><button id="run-bots" class="primary">Run the bot test</button></p>
+    <div id="bot-test" role="status" aria-live="polite"></div>
     <p><strong>What this demo cannot protect.</strong> Everything here runs in your browser, including the key that signs links and payment callbacks. Someone who reads the page’s code can forge a link or clear the limits. The checks show the logic and are tested, but they only protect money once the same code runs on a server that keeps the key. The write-up says what that server costs.</p>
   </section>
 
@@ -108,7 +113,23 @@
 </main>
 <script type="module">
 import { frame, h, $, fill, loadModel } from './js/app.js';
+import { runAbuseSim } from './js/core/abuse-sim.js';
 frame('about.html');
+$('#run-bots').onclick = () => {
+  const t = runAbuseSim(), rows = Object.entries(t), honest = t['honest donors (simulated)'];
+  const n = (x) => x.toLocaleString('en');
+  const said = { 'honest donors (simulated)': 'One day of ordinary donors, simulated', 'bot: replay one link': 'Bot: one link replayed 300 times from one device', 'bot: one link, many devices': 'Bot: one link from 200 fresh devices, submitted instantly',
+    'bot: card testing': 'Bot: card testing, one device walking through 150 links with failing payments', 'bot: slow, large amounts': 'Bot: patient, a fresh device and link each time, very large amounts', 'bot: slow, ordinary amounts': 'Bot: patient, a fresh device and link each time, ordinary amounts' };
+  const quiet = t['bot: slow, ordinary amounts'];
+  fill($('#bot-test'),
+    h('div', { class: 'table-wrap' }, h('table', { class: 'compare' },
+      h('thead', {}, h('tr', {}, ['Who', 'Tries', 'Let through', 'To a person', 'Blocked'].map((x, i) => h('th', { class: i ? 'num' : null }, x)))),
+      h('tbody', {}, rows.map(([who, v]) => h('tr', {}, h('td', { class: 'name' }, said[who] ?? who), h('td', { class: 'num' }, n(v.attempts)), h('td', { class: 'num' }, n(v.allow)), h('td', { class: 'num' }, n(v.review)), h('td', { class: 'num' }, n(v.block))))))),
+    h('p', {}, `${n(honest.review + honest.block)} of ${n(honest.attempts)} simulated ordinary pledges were stopped or sent to a person. `,
+      `The last row is the gap: a patient bot that uses a fresh device and link each time and pays ordinary amounts looks like a person to these rules, and ${n(quiet.allow)} of ${n(quiet.attempts)} got through. `,
+      'What such a bot can take out is limited, because money leaves only towards the clinic named on a checked bill. What it can cost the organisation is chargebacks, if the cards were stolen, so a real deployment should add the payment provider’s own fraud screening.'),
+    h('p', { class: 'small muted' }, 'The same simulation runs in the test suite: ', h('code', {}, 'node scripts/abuse-sim.mjs'), ' in the repository. We have not tested this with real play-test records from people.'));
+};
 loadModel().then((m) => {
   const v = m.validation, t = v.per_1000_asks_top20;
   const usd = (x) => (x < 0 ? '−$' : '$') + Math.abs(x).toLocaleString('en');

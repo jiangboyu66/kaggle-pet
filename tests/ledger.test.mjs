@@ -26,7 +26,8 @@ test('full path: pledged, paid, allocated, disbursed', async () => {
   await ledger.disburse('don1', { payee: 'clinic1', payoutRef: 'TRF-1' });
   assert.deepEqual(ledger.entries().map((e) => e.type), ['pledged', 'paid', 'allocated', 'disbursed']);
   assert.equal(ledger.state('don1'), 'disbursed');
-  assert.deepEqual(ledger.bills().bill1, { pledgedSen: 0, receivedSen: 2000, feesSen: 30, netSen: 1970, countedSen: 1970, waitingReviewSen: 0, allocatedSen: 0, disbursedSen: 1970, surplusSen: 0, refundedSen: 0, donations: 1, givers: 1, shares: {} });
+  assert.deepEqual(ledger.bills().bill1, { pledgedSen: 0, receivedSen: 2000, feesSen: 30, netSen: 1970, countedSen: 1970, waitingReviewSen: 0, allocatedSen: 0, disbursedSen: 1970, surplusSen: 0, refundedSen: 0, donations: 1, givers: 1, shares: {},
+    heldSen: 0, carriedInSen: 0, carriedOutSen: 0, carriedUnpaidSen: 0 });
   assert.deepEqual(await ledger.verify(), { ok: true, entries: 4 });
 });
 
@@ -374,6 +375,15 @@ test('a donor who asks not to be contacted is recorded once', async () => {
   assert.ok(await ledger.optOut('d1', 'ap1'));
   assert.equal(await ledger.optOut('d1', 'ap2'), null);
   await assert.rejects(ledger.optOut('', 'ap1'), /Unknown donor/);
+  // The donor can take it back from their own link. Both wishes stay on the record, and the latest one counts.
+  assert.equal(await ledger.optIn('d2', 'ap9'), null, 'nothing to take back');
+  assert.equal((await ledger.optIn('d1', 'ap1')).type, 'optin');
+  assert.equal(Ledger.optedOut(ledger.entries()).has('d1'), false);
+  assert.equal(await ledger.optIn('d1', 'ap1'), null);
+  assert.ok(await ledger.optOut('d1', 'ap1'));
+  assert.equal(Ledger.optedOut(ledger.entries()).has('d1'), true);
+  assert.deepEqual(ledger.entries().filter((e) => /^opt/.test(e.type)).map((e) => e.type), ['optout', 'optin', 'optout']);
+  await assert.rejects(ledger.optIn('', 'ap1'), /Unknown donor/);
   assert.deepEqual([...Ledger.optedOut(ledger.entries())], ['d1']);
   assert.equal((await ledger.verify()).ok, true);
 });
@@ -385,4 +395,110 @@ test('writes from two ledgers on one store wait for each other when a lock is gi
   const a = new Ledger({ store, secret: SECRET, lock }), b = new Ledger({ store, secret: SECRET, lock });
   await Promise.all(Array.from({ length: 10 }, (_, i) => (i % 2 ? a : b).pledge({ donationId: 'don' + i, amountSen: 1000 + i, donorId: 'd', appealId: 'ap', billId: 'bill1', rail: 'duitnow_qr' })));
   assert.deepEqual(await a.verify(), { ok: true, entries: 10 });
+});
+
+test('money above a bill is used for the same rescuer’s next bill, by a recorded step, once the first payout is final', async () => {
+  const first = { id: 'first', animal: 'Tompok', kind: 'cat', need: 'Stitches', clinic: 'Klinik Satu', invoiceNo: 'T-1', rescuer: 'Kak Zainab', totalSen: 10000 };
+  const other = { id: 'other', animal: 'Kopi', kind: 'kitten', need: 'Medicine', clinic: 'Klinik Tiga', invoiceNo: 'K-1', rescuer: 'Shelter C', totalSen: 5000 };
+  const store = new MemoryStore();
+  let t = 1_000;
+  const now = () => (t += 1);
+  const ledger = new Ledger({ store, secret: SECRET, now, bills: [first, other], strictBills: true }), provider = new SandboxProvider({ secret: SECRET, now });
+  const give = async (id, billId, amountSen) => {
+    await ledger.pledge({ donationId: id, amountSen, donorId: id, appealId: 'ap-' + id, billId, rail: 'duitnow_qr' });
+    const pay = await provider.createPayment({ intentId: id, amountSen, rail: 'duitnow_qr' });
+    const cb = await provider.simulate(pay.paymentId);
+    await ledger.applyCallback(cb.rawBody, cb.signature);
+    await ledger.allocate(id, billId);
+  };
+  await give('g1', 'first', 30000);                                  // RM 300, fee RM 4.50: RM 295.50 for a RM 100 bill
+  await ledger.submitBill({ ...BILL, billId: 'next', animal: 'Comot', clinic: 'Klinik Dua', invoiceNo: 'T-2', rescuer: 'kak  zainab.', totalSen: 22000 });
+  await assert.rejects(ledger.carry('first', 'next', { by: 'Officer' }), /bill that has been checked/);
+  await ledger.verifyBill('next', { by: 'Officer', checks: CHECKS });
+
+  // Until the first clinic is paid the amount above the bill is not final, so it cannot be moved.
+  assert.deepEqual([ledger.bills().first.surplusSen, ledger.bills().first.heldSen], [19550, 0]);
+  await assert.rejects(ledger.carry('first', 'next', { by: 'Officer' }), /becomes free once the payout/);
+  await ledger.disburse('g1', { payee: 'Klinik Satu', payoutRef: 'P1' });
+  assert.equal(ledger.bills().first.heldSen, 19550);
+
+  await assert.rejects(ledger.carry('first', 'first', { by: 'Officer' }), /bill it came from/);
+  await assert.rejects(ledger.carry('first', 'next', { by: ' . ' }), /who is recording/);
+  await assert.rejects(ledger.carry('first', 'other', { by: 'Officer' }), /only be used for another bill of Kak Zainab/);
+  await assert.rejects(ledger.carry('first', 'nope', { by: 'Officer' }), /Unknown bill/);
+  const kept = store.entries[0];
+  store.entries[0] = { ...kept, amountSen: 1 };                       // an edited history stops the move
+  await assert.rejects(ledger.carry('first', 'next', { by: 'Officer' }), /No money is reassigned/);
+  store.entries[0] = kept;
+
+  const moved = await ledger.carry('first', 'next', { by: 'Officer' });
+  assert.deepEqual([moved.type, moved.amountSen, moved.fromBillId, moved.billId], ['carried', 19550, 'first', 'next']);
+  let b = ledger.bills();
+  assert.deepEqual([b.first.heldSen, b.first.carriedOutSen, b.first.surplusSen, b.first.disbursedSen], [0, 19550, 19550, 10000]);
+  assert.deepEqual([b.next.countedSen, b.next.carriedInSen, b.next.carriedUnpaidSen, b.next.allocatedSen, b.next.disbursedSen], [19550, 19550, 19550, 19550, 0]);
+  await assert.rejects(ledger.carry('first', 'next', { by: 'Officer' }), /Nothing from Tompok/); // a second click moves nothing
+
+  // A later gift to the second bill has only the room that is left: RM 220 less the RM 195.50 carried in.
+  await give('g2', 'next', 10000);                                    // RM 98.50 after the fee
+  b = ledger.bills();
+  assert.deepEqual(b.next.shares, { g2: 2450 });
+  assert.equal(b.next.surplusSen, 7400);
+
+  await assert.rejects(ledger.disburseCarried('next', { payee: 'Kak Zainab', payoutRef: 'P2' }), /only be paid to Klinik Dua/);
+  const paid = await ledger.disburseCarried('next', { payee: 'Klinik Dua', payoutRef: 'P2' });
+  assert.deepEqual([paid.type, paid.paidOutSen], ['carry-disbursed', 19550]);
+  await assert.rejects(ledger.disburseCarried('next', { payee: 'Klinik Dua', payoutRef: 'P2' }), /No carried-over money/);
+  const g2 = await ledger.disburse('g2', { payee: 'Klinik Dua', payoutRef: 'P3' });
+  assert.deepEqual([g2.paidOutSen, g2.surplusSen], [2450, 7400]);
+  b = ledger.bills();
+  assert.equal(b.next.disbursedSen, 22000, 'the second clinic received exactly its bill');
+  assert.deepEqual([b.next.allocatedSen, b.next.carriedUnpaidSen, b.next.heldSen], [0, 0, 7400]);
+  assert.equal(b.first.disbursedSen + b.next.disbursedSen + b.next.heldSen, 29550 + 9850, 'every sen of both gifts is at a clinic or held');
+  assert.equal((await ledger.verify()).ok, true);
+});
+
+test('money carried to a bill that already has gifts waiting is capped at what the bill still needs', async () => {
+  const first = { id: 'first', animal: 'Tompok', kind: 'cat', need: 'Stitches', clinic: 'Klinik Satu', invoiceNo: 'T-1', rescuer: 'Kak Zainab', totalSen: 10000 };
+  const next = { id: 'next', animal: 'Comot', kind: 'cat', need: 'Spay', clinic: 'Klinik Dua', invoiceNo: 'T-2', rescuer: 'Kak Zainab', totalSen: 12000 };
+  const { ledger, provider } = strictSetup([first, next]);
+  for (const [id, billId, amountSen] of [['g1', 'first', 30000], ['g2', 'next', 10000]]) {
+    await ledger.pledge({ donationId: id, amountSen, donorId: id, appealId: 'ap-' + id, billId, rail: 'duitnow_qr' });
+    const pay = await provider.createPayment({ intentId: id, amountSen, rail: 'duitnow_qr' });
+    const cb = await provider.simulate(pay.paymentId);
+    await ledger.applyCallback(cb.rawBody, cb.signature);
+    await ledger.allocate(id, billId);
+  }
+  await ledger.disburse('g1', { payee: 'Klinik Satu', payoutRef: 'P1' });
+  const moved = await ledger.carry('first', 'next', { by: 'Officer' }); // RM 195.50 is free; the bill needs RM 120 less the RM 98.50 already given
+  assert.equal(moved.amountSen, 2150);
+  const b = ledger.bills();
+  assert.deepEqual([b.first.heldSen, b.next.countedSen, b.next.allocatedSen, b.next.surplusSen], [17400, 12000, 12000, 0]);
+  assert.deepEqual(b.next.shares, { g2: 9850 });
+  await assert.rejects(ledger.carry('first', 'next', { by: 'Officer' }), /already covered/);
+  await ledger.disburse('g2', { payee: 'Klinik Dua', payoutRef: 'P2' });
+  await ledger.disburseCarried('next', { payee: 'Klinik Dua', payoutRef: 'P2' });
+  assert.equal(ledger.bills().next.disbursedSen, 12000);
+});
+
+test('typed names are compared without case, spaces or punctuation: the checker, and the limit of unpaid bills', async () => {
+  const { ledger } = strictSetup();
+  await ledger.submitBill(BILL);                                      // the rescuer is "Aina"
+  for (const by of ['aina', ' AINA ', 'A i n a', 'Aina.', 'Aina\u00a0', '\uff21\uff49\uff4e\uff41']) {
+    await assert.rejects(ledger.verifyBill('b1', { by, checks: CHECKS }), /cannot be checked by the rescuer/, JSON.stringify(by));
+  }
+  await assert.rejects(ledger.verifyBill('b1', { by: '...', checks: CHECKS }), /who checked/);
+  await ledger.submitBill({ ...BILL, billId: 'b2', invoiceNo: 'INV-78', rescuer: 'Aina.' });
+  await ledger.submitBill({ ...BILL, billId: 'b3', invoiceNo: 'INV-79', rescuer: 'AINA' });
+  await assert.rejects(ledger.submitBill({ ...BILL, billId: 'b4', invoiceNo: 'INV-80', rescuer: ' a ina ' }), /already has 3 unpaid bills/);
+});
+
+test('whoever checks an invoice that was turned down before is told what happened', async () => {
+  const { ledger } = strictSetup();
+  await ledger.submitBill(BILL);
+  await ledger.rejectBill('b1', { by: 'Officer', reason: 'The clinic has no record of it.' });
+  await ledger.submitBill({ ...BILL, billId: 'b2', invoiceNo: 'inv 77', totalSen: 480000 }); // the same invoice again, at ten times the amount
+  assert.deepEqual(ledger.registry().get('b2').turnedDownBefore.map((x) => [x.by, x.why, x.totalSen]), [['Officer', 'The clinic has no record of it.', 48000]]);
+  assert.equal(ledger.registry().get('b1').turnedDownBefore, undefined);
+  await ledger.submitBill({ ...BILL, billId: 'b3', invoiceNo: 'INV-90' });
+  assert.equal(ledger.registry().get('b3').turnedDownBefore, undefined);
 });
