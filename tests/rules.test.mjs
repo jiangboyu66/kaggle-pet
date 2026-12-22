@@ -42,8 +42,9 @@ test('plan: recent donors are thanked, not asked; the budget is respected; rows 
   assert.equal(plan.filter((r) => r.decision === 'ask').length, 2);
   assert.equal(plan.filter((r) => r.decision === 'over_budget').length, 1);
   assert.equal(plan[plan.length - 1].id, 'none');
-  const ranked = plan.filter((r) => r.netSen !== undefined).map((r) => r.netSen);
-  assert.deepEqual(ranked, [...ranked].sort((x, y) => y - x));
+  assert.deepEqual(plan.map((r) => r.decision), ['ask', 'ask', 'over_budget', 'too_recent', 'no_history']);
+  const asked = plan.filter((r) => r.decision === 'ask').map((r) => r.netSen);
+  assert.deepEqual(asked, [...asked].sort((x, y) => y - x));
 });
 
 test('plan: a high cost per ask removes donors whose expected gift does not cover it', () => {

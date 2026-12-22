@@ -110,7 +110,11 @@ export function planAsks(model, donors, opts) {
       asked += 1;
     }
   }
-  return [...ranked, ...rows.filter((r) => r.decision === 'no_history')].map((r) => ({ ...r, mode }));
+  // People to ask come first, then the rest grouped by reason. Within a group the best stay on top.
+  const group = { ask: 0, over_budget: 1, not_worth_it: 2, too_recent: 3, no_history: 4 };
+  return [...ranked, ...rows.filter((r) => r.decision === 'no_history')]
+    .map((r, i) => ({ ...r, mode, order: i }))
+    .sort((x, y) => group[x.decision] - group[y.decision] || x.order - y.order);
 }
 
 /**

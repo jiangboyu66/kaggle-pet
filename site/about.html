@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Second Gift: how it works</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 100 100%27%3E%3Ctext y=%27.9em%27 font-size=%2790%27%3E🐾%3C/text%3E%3C/svg%3E">
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<main style="max-width:780px">
+  <h1>How Second Gift works</h1>
+
+  <section class="card">
+    <h2>In one minute</h2>
+    <p>Most rescuers pay vet bills out of their own pocket. A rescue group usually has a list of people who gave once and were never asked again. Asking everyone costs money and goodwill. Asking the wrong people raises very little.</p>
+    <p>Second Gift reads the gift log a group already has (donor, date, amount). For each past donor it estimates the money a single ask would bring in, keeps the people worth a message, suggests an amount and the cheapest way to pay, and creates a personal link to one named vet bill. When the donor pays, the gift is written to a ledger that the rescuer can read.</p>
+    <p><strong>Who pays:</strong> past donors. <strong>Who receives:</strong> the organisation that collects (PetFinder.my or a shelter) and, through it, the clinic that issued the bill.</p>
+  </section>
+
+  <section class="card">
+    <h2>What the model does, and how it was tested</h2>
+    <p>The model has two small parts: the chance that a donor gives if asked now, and the size of the gift if they do. Donors are ranked by chance × size. It uses 20 numbers computed from the gift log and runs in your browser.</p>
+    <p>We tested it on real donations: 191,779 lapsed donors of a US national veterans' organisation (KDD Cup 1998). The model was fitted on half and scored on the other half, which it had never seen.</p>
+    <div id="validation"><p class="muted">Loading the results…</p></div>
+    <p>Three things we learned and built in:</p>
+    <ul>
+      <li><strong>Ranking by “most likely to give” loses money.</strong> It did worse than picking people at random, because people who give often give little.</li>
+      <li><strong>A bigger model was not worth it.</strong> Gradient boosting on the same inputs was no better beyond noise. A version with 470 columns scored higher only by using US census fields no shelter has. We removed both.</li>
+      <li><strong>Matching grants help, but cannot be aimed.</strong> In a randomised experiment on 50,083 donors (Karlan and List, 2007) a match offer raised the response rate. A model to pick who should get the match did not beat chance, so we do not ship one.</li>
+    </ul>
+    <p>The full analysis is in the Kaggle notebook attached to our write-up.</p>
+  </section>
+
+  <section class="card">
+    <h2>What is a rule, not a prediction</h2>
+    <p>Anything marked <span class="rule-tag">rule</span> is a fixed rule that we have not been able to test on donation data:</p>
+    <ul>
+      <li>Suggested amounts start at the donor's last gift. In the test data, the middle donor who gave again gave the same amount as before.</li>
+      <li>The payment method is the one with the lowest fee for that amount, using the providers' published prices.</li>
+      <li>Anyone who gave in the last 3 months is thanked, not asked.</li>
+      <li>A donor is asked at most once every 30 days.</li>
+    </ul>
+  </section>
+
+  <section class="card">
+    <h2>What is simulated</h2>
+    <ul>
+      <li><strong>Payments.</strong> The checkout is a sandbox. No bank or payment provider is contacted and no money moves.</li>
+      <li><strong>People, animals and clinics.</strong> The demo donors are synthetic. The animals, rescuers and clinics are fictional.</li>
+      <li><strong>Sending.</strong> The demo creates the appeal link but does not send any email or WhatsApp message.</li>
+      <li><strong>Storage.</strong> The ledger lives in your browser. A real deployment keeps it, and the signing key, on a server. The same code runs in both places.</li>
+    </ul>
+  </section>
+
+  <section class="card">
+    <h2>Safeguards</h2>
+    <ul>
+      <li>Appeal links are signed. A link edited to point at another bill or donor is refused.</li>
+      <li>Payment callbacks are checked for a valid signature, and the same callback delivered twice is counted once.</li>
+      <li>Limits per device and per link stop scripted pledges. Very large, instant or out-of-range gifts wait for a person.</li>
+      <li>Every ledger entry carries the hash of the one before it, so a later edit is detectable. Try it on the ledger page.</li>
+    </ul>
+  </section>
+
+  <section class="card">
+    <h2>Limits</h2>
+    <ul>
+      <li>The test data is American and from 1997. We have not tested this with Malaysian donors.</li>
+      <li>The model was tested on donors whose last gift was 4 to 27 months ago. Outside that window the app shows a warning.</li>
+      <li>Amounts are rescaled so a group's typical gift lines up with the typical gift in the test data. That is an assumption.</li>
+      <li>Contacting past donors is subject to local law on personal data and fundraising. A group should take local advice before using this with real donors.</li>
+    </ul>
+  </section>
+</main>
+<script type="module">
+import { frame, h, $, loadModel } from './js/app.js';
+frame('about.html');
+loadModel().then((m) => {
+  const v = m.validation, t = v.per_1000_asks_top20;
+  const names = Object.keys(t).filter((k) => !/470|9 features|Boosting, 20/.test(k));
+  const max = Math.max(...names.map((k) => t[k].dollars));
+  $('#validation').replaceChildren(
+    h('p', {}, `US dollars raised per 1,000 asks on ${v.holdout_donors.toLocaleString('en')} unseen donors, when asking the top 20% (95% interval in brackets):`),
+    h('div', { class: 'table-wrap' }, h('table', {}, h('tbody', {}, names.map((k) => h('tr', {},
+      h('td', { style: /ours/.test(k) ? 'font-weight:700' : null }, k.replace(' (ours)', ' (ours, the one in this app)')),
+      h('td', { class: 'num' }, '$' + t[k].dollars.toLocaleString('en')), h('td', { class: 'num muted' }, `[${t[k].lo.toLocaleString('en')}, ${t[k].hi.toLocaleString('en')}]`),
+      h('td', { style: 'width:40%' }, h('div', { class: 'progress', 'aria-hidden': 'true' }, h('span', { style: `width:${(100 * t[k].dollars / max).toFixed(0)}%;background:${/ours/.test(k) ? 'var(--accent)' : '#9aa3af'}` })))))))),
+    h('p', {}, `Against the best hand rule the model raised $${v.ours_minus_best_rule_top20.dollars} more per 1,000 asks (95% interval $${v.ours_minus_best_rule_top20.lo} to $${v.ours_minus_best_rule_top20.hi}). That is a real but modest gain. The app lets you switch to the hand rule at any time.`));
+}).catch(() => $('#validation').replaceChildren(h('p', { class: 'note warn' }, 'The results could not be loaded. They are in the notebook.')));
+</script>
+<noscript><p style="padding:1rem">This page needs JavaScript to show the results table.</p></noscript>
+</body>
+</html>

@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Second Gift: who to ask again</title>
+<meta name="description" content="Demo: tells a rescue group which past donors to ask again, how much to ask for, and sends the money to a named vet bill. Payments are simulated.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 100 100%27%3E%3Ctext y=%27.9em%27 font-size=%2790%27%3E🐾%3C/text%3E%3C/svg%3E">
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<main>
+  <h1>Who should you ask again this month?</h1>
+  <p class="muted">Load the gift log you already have. A model that runs in your browser estimates what each past donor is likely to give if asked once now, and keeps only the people worth a message.</p>
+
+  <section class="card" aria-labelledby="h-log">
+    <h2 id="h-log">1. Your gift log</h2>
+    <div class="row">
+      <button id="load-demo" class="primary">Load demo donor file</button>
+      <button id="upload-btn">Upload CSV</button>
+      <input id="upload" type="file" accept=".csv,text/csv,text/plain" hidden>
+      <button id="add-donor">Add a donor by hand</button>
+      <button id="clear-donors">Clear</button>
+    </div>
+    <p class="small muted">CSV needs three columns: <code>donor_id, date, amount</code> (date as YYYY-MM-DD). The file is read in your browser and is not uploaded anywhere.</p>
+    <div id="log-status" role="status"></div>
+  </section>
+
+  <section class="card" aria-labelledby="h-month">
+    <h2 id="h-month">2. This month</h2>
+    <div class="row">
+      <div><label for="budget">How many people can you ask?</label><input id="budget" type="number" min="0" max="100000" step="1" inputmode="numeric" style="width:8rem"></div>
+      <div><label for="channel">How will you reach them?</label><select id="channel"></select></div>
+      <div><label for="preset">Payment provider prices</label><select id="preset"></select></div>
+      <div><label for="typical">Typical gift (RM)</label><input id="typical" type="number" min="1" max="100000" step="1" inputmode="decimal" style="width:7rem" placeholder="auto"></div>
+      <div><label for="mode">Rank by</label><select id="mode"><option value="model">Model: expected gift</option><option value="rule">Hand rule: largest past gift</option></select></div>
+    </div>
+    <div id="summary" class="stats" style="margin-top:.8rem"></div>
+  </section>
+
+  <section class="card" aria-labelledby="h-list">
+    <h2 id="h-list">3. Who to ask</h2>
+    <div id="plan"></div>
+  </section>
+</main>
+
+<dialog id="donor-dialog" aria-labelledby="dd-title">
+  <form method="dialog" id="donor-form">
+    <h2 id="dd-title">Add a donor</h2>
+    <p class="small muted">Type any gift history. The score appears as soon as you save.</p>
+    <div><label for="dd-name">Name or ID</label><input id="dd-name" type="text" maxlength="80" required style="width:100%"></div>
+    <p class="small muted" style="margin-bottom:.2rem">Gifts (date and amount in RM)</p>
+    <div id="dd-rows" class="gift-rows"></div>
+    <button type="button" id="dd-more">Add another gift</button>
+    <div id="dd-error" role="alert"></div>
+    <div class="row" style="justify-content:flex-end;margin-top:.8rem"><button type="button" id="dd-cancel">Cancel</button><button class="primary" type="submit">Save donor</button></div>
+  </form>
+</dialog>
+
+<dialog id="detail-dialog" aria-labelledby="dt-title"><div id="detail"></div></dialog>
+
+<script type="module" src="js/ui/fundraiser.js"></script>
+<noscript><p style="padding:1rem">This demo needs JavaScript, because the model runs in your browser.</p></noscript>
+</body>
+</html>
