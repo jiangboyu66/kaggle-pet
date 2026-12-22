@@ -1,6 +1,6 @@
 # Unit economics
 
-Per 1,000 monthly active users. We count as an **active user every past donor the system works for in the month: the 1,000 eligible donors at the top of the funnel**, each counted once, whether or not they end up being asked. Eligible means on record as having agreed to be contacted, last gift 4 to 27 months ago, not asked in the last 90 days, and not opted out. The fundraisers, rescuers and bill checkers who use the other pages are a handful per organisation.
+Per 1,000 monthly active users. We count as an **active user every past donor the system works for in the month: the 1,000 eligible donors at the top of the funnel**, each counted once, whether or not they end up being asked. Eligible is what the app's own rules let through: on record as having agreed to be contacted, last gift between 90 days and three years ago, not asked in the last 30 days, and not opted out. (The model was tested on last gifts 4 to 27 months old. The app marks anyone it asks outside that range.) The fundraisers, rescuers and bill checkers who use the other pages are a handful per organisation.
 
 Every number carries a tag:
 
