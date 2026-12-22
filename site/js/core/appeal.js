@@ -1,0 +1,19 @@
+// Personal appeal links. The payload is signed so a link cannot be edited to point at another bill or donor.
+import { hmacHex, safeEqual, b64url, canonical } from './crypto.js';
+
+/** @param {{appealId:string, donorId:string, billId:string, ladder:number[], expires:number, match?:boolean}} payload */
+export async function signAppeal(payload, secret) {
+  const body = b64url.encode(canonical(payload));
+  return body + '.' + (await hmacHex(secret, body));
+}
+
+/** Returns the payload, or throws with a reason a person can read. */
+export async function readAppeal(token, secret, now = Date.now()) {
+  const [body, sig, extra] = String(token ?? '').split('.');
+  if (!body || !sig || extra !== undefined) throw new Error('This link is incomplete.');
+  if (!safeEqual(sig, await hmacHex(secret, body))) throw new Error('This link has been changed and cannot be trusted.');
+  let payload;
+  try { payload = JSON.parse(b64url.decode(body)); } catch { throw new Error('This link cannot be read.'); }
+  if (!(payload.expires > now)) throw new Error('This link has expired.');
+  return payload;
+}

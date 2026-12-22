@@ -1,0 +1,75 @@
+# Architecture decisions
+
+Each decision says what we chose, what we did not, and when to switch. Documentation in this folder is CC BY 4.0.
+
+## 1. Static site, model in the browser
+
+**Chose:** plain HTML, CSS and ES modules served as static files, with the model evaluated in the page. The model is a 5 KB JSON file. Scoring and ranking 50,000 donors takes under a second in Node on the build machine.
+**Did not choose:** an inference API (a server to pay for, keep awake and secure) or an ONNX runtime (hundreds of kilobytes to run 42 coefficients).
+**Switch when:** the model stops being a pair of linear models, or scoring must happen where the gift log lives because a group will not load it into a browser.
+
+## 2. No build step
+
+**Chose:** hand-written ES modules with JSDoc comments, loaded directly by the browser. The only dependency is `playwright-core`, used by one test.
+**Did not choose:** React, a bundler or TypeScript compilation. They would add a build pipeline that someone has to keep working for a four-page site.
+**Switch when:** the interface grows past a handful of views or a second developer joins. The `core/` modules have no page code and can move into a typed project unchanged.
+
+## 3. Two small linear models, not gradient boosting
+
+**Chose:** logistic regression for the chance of a gift and ridge regression for its size, on 20 inputs derived from the gift log.
+**Did not choose:** gradient boosting on the same inputs (no gain beyond noise in cross-validation or on the holdout) or on all 470 columns (better, but built on US census fields a shelter does not have).
+**Switch when:** a group's own data shows a tree model beating the linear one with an interval clear of zero.
+
+## 4. Rules where there is no evidence
+
+**Chose:** fixed, labelled rules for the suggested amount, the payment method, the 3-month "do not ask" window and the 30-day ask limit.
+**Did not choose:** models for amount, timing or matching. Neither dataset randomises timing; the one experiment that randomised the suggested amount found no significant effect; our uplift model for matching did not beat chance.
+**Switch when:** the ledger has enough randomised asks to test an amount or timing policy.
+
+## 5. Who holds the money
+
+**Chose:** the collecting organisation (PetFinder.my or a registered shelter) is the merchant with the payment provider. Donor money goes from the donor to the provider to the organisation's own account. Second Gift never holds funds; it records what happened and what should be paid to which clinic. "Disbursed" is written when the organisation confirms it paid the clinic.
+**Did not choose:** collecting into a platform account and paying out (a regulated activity), or paying individual rescuers directly (harder to verify, and open to impersonation).
+**Switch when:** a provider offers split settlement straight to clinics at acceptable cost. The ledger already records the payee per payout.
+
+## 6. Replaceable payment layer
+
+**Chose:** one small interface: `createPayment()` returns a checkout, and the provider later sends a signed event that `verifyEvent()` checks. `SandboxProvider` implements it without moving money.
+**Did not choose:** calling a provider SDK from page code, or a real provider's test mode (needs an account and keys the judges' browsers must never see).
+**Switch when:** going live. Write a provider class for the chosen gateway with the same two methods and run it on a server; the ledger does not change.
+
+## 7. Append-only, hash-chained ledger
+
+**Chose:** every step is a new entry carrying the hash of the previous one. States are pledged, paid, allocated, disbursed, refunded, failed, with a fixed table of allowed moves. A callback is applied only after its signature is verified, and an event ID is applied once. Anything that does not fit (payment without a pledge, wrong amount, refund after payout) becomes a review entry instead of changing a balance.
+**Did not choose:** a mutable "donations" table with a status column. It cannot show its own history.
+**Switch when:** never for the model; the storage behind it should change (see 8).
+
+## 8. Where the ledger lives
+
+**Chose for the demo:** the browser's localStorage. The demo cannot go down during judging, costs nothing and needs no account. The price is that each visitor has their own ledger and the signing key is public, which the demo states.
+**Did not choose for the demo:** a free hosted database. Free tiers sleep, expire or need an operator.
+**Switch when:** real money is involved. The ledger takes any store with `read()` and `append()`. A production deployment runs the same `core/` modules on a server (for example a Cloudflare Worker with a database), keeps the signing key there, and serialises writes in the database. Two browser tabs writing at the same instant are not serialised in the demo.
+
+## 9. Hosting
+
+**Chose for the demo:** GitHub Pages, published from the `gh-pages` branch by `scripts/publish-pages.sh`. It does not sleep or expire.
+**Did not choose:** platforms with sleeping free tiers.
+**Switch when:** going live. GitHub's own terms say Pages is not for sites that handle sensitive transactions or run as an online business, so a real deployment belongs on a host that allows it.
+
+## 10. Signed appeal links
+
+**Chose:** each link carries its donor, bill, suggested amounts and expiry, signed with HMAC-SHA256. An edited link is refused.
+**Did not choose:** opaque IDs looked up on a server (no server in the demo), or unsigned query parameters.
+**Switch when:** there is a server; then store appeals server-side and keep links short.
+
+## 11. Abuse checks
+
+**Chose:** per-device and per-link rate limits, one ask per donor per 30 days, a block after repeated failed payments, and a review queue for very large, instant or out-of-range pledges.
+**Did not choose:** a CAPTCHA (a third-party script and a cost to honest donors) or a learned fraud model (no labelled fraud to train or test on).
+**Switch when:** real traffic shows patient bots with ordinary amounts, which these rules cannot tell from people. Then add a challenge at checkout and rely on the provider's own fraud screening.
+
+## 12. One model file, checked on both sides
+
+**Chose:** the notebook writes `model.json` plus two fixture files. The JavaScript tests score 202 fixed donors and rebuild features for 200 gift logs, and require the same numbers as Python to nine significant digits.
+**Did not choose:** re-implementing the model by hand in the app.
+**Switch when:** never; any new model must ship with its fixtures.
