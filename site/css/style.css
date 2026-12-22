@@ -49,6 +49,8 @@ table.compare td:first-child, table.compare th:first-child { white-space:nowrap;
 table.compare td.name { white-space:normal; }
 table.compare td.num { white-space:nowrap; }
 table.compare td.num .small { white-space:normal; }
+/* On a phone the first column may break too, so the table still fits where the system font is a wide one. */
+@media (max-width:480px) { table.compare td:first-child, table.compare th:first-child { white-space:normal; } }
 /* The list in use next to the hand rule's: two columns of names that fit a phone. */
 table.side { table-layout:fixed; max-width:40rem; }
 table.side th, table.side td { white-space:normal; overflow-wrap:anywhere; }
@@ -59,6 +61,7 @@ table.side td.differs { font-weight:600; }
 #rule-compare p { margin:.2rem 0 .4rem; }
 #what-changed p { margin:.15rem 0; }
 @media (max-width:640px) { table.compare td.bar { display:none; } table.compare th, table.compare td { padding:.4rem .3rem; } #bot-test table { font-size:.8rem; } #bot-test th { font-size:.72rem; } }
+@media (max-width:400px) { #bot-test th, #bot-test td { padding-left:.2rem; padding-right:.2rem; } #bot-test td.name { overflow-wrap:anywhere; } }
 .badge { display:inline-block; padding:.1rem .5rem; border-radius:999px; font-size:.8rem; font-weight:600; background:#eee; }
 .badge.ask, .badge.paid, .badge.allocated, .badge.disbursed, .badge.carry-disbursed, .badge.bill-verified { background:var(--ok-bg); color:var(--ok); }
 .badge.over_budget, .badge.pledged, .badge.too_recent, .badge.bill-submitted { background:var(--warn-bg); color:var(--warn); }
@@ -115,6 +118,8 @@ footer { max-width:1320px; margin:1.5rem auto; padding:0 1rem 2rem; color:var(--
 .why { display:grid; grid-template-columns:repeat(auto-fit,minmax(150px,1fr)); gap:.6rem .9rem; margin:.6rem 0; }
 .sr-only { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); white-space:nowrap; }
 table.plan td { vertical-align:middle; }
+/* A column heading may break onto a second line, so the list still fits where the system font is a wide one. */
+table.plan th { white-space:normal; vertical-align:bottom; }
 table.plan .c-donor button { max-width:15rem; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; display:block; text-align:left; }
 table.plan .c-donor .id { display:block; font-size:.75rem; color:var(--muted); font-weight:400; max-width:15rem; overflow:hidden; text-overflow:ellipsis; }
 table.plan .when { display:none; }

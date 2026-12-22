@@ -649,7 +649,8 @@ try {
   for (const width of [1280, 390, 360]) {
     await page.setViewportSize({ width, height: 900 });
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), `the about page does not scroll sideways at ${width}px`);
-    assert.ok(await page.evaluate(() => [...document.querySelectorAll('main .table-wrap')].every((w) => w.scrollWidth <= w.clientWidth)), `every table on the about page fits at ${width}px`);
+    assert.deepEqual(await page.evaluate(() => [...document.querySelectorAll('main .table-wrap')].filter((w) => w.scrollWidth > w.clientWidth)
+      .map((w) => `${w.closest('[id]')?.id ?? '?'}: “${w.querySelector('tr').innerText.replace(/\s+/g, ' ').slice(0, 50)}” is ${w.scrollWidth - w.clientWidth}px too wide`)), [], `every table on the about page fits at ${width}px`);
     if (shots) await page.screenshot({ path: `${shots}/about-${width}.png`, fullPage: true });
   }
   await page.setViewportSize({ width: 1280, height: 900 });
