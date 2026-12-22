@@ -40,6 +40,7 @@
       <li>The payment method is the one with the lowest fee for that amount, using the providers' published prices.</li>
       <li>Anyone who gave in the last 3 months is thanked, not asked.</li>
       <li>A donor is asked at most once every 30 days.</li>
+      <li>When a bill is nearly covered, the donor page offers the exact amount that covers the rest.</li>
     </ul>
   </section>
 
@@ -59,8 +60,10 @@
       <li>Appeal links are signed. A link edited to point at another bill or donor is refused.</li>
       <li>Payment callbacks are checked for a valid signature, and the same callback delivered twice is counted once.</li>
       <li>Limits per device and per link stop scripted pledges. Very large, instant or out-of-range gifts wait for a person.</li>
+      <li>A clinic is never paid more than its bill. A gift that arrives above the bill is shown to the donor before they pay, kept on the ledger as surplus, and held for the same rescuer's next bill.</li>
       <li>Every ledger entry carries the hash of the one before it, so a later edit is detectable. Try it on the ledger page.</li>
     </ul>
+    <p><strong>What this demo cannot protect.</strong> Everything here runs in your browser, including the key that signs links and payment callbacks. Someone who reads the page's code can forge a link or clear the limits. The checks show the logic and are tested, but they only protect money once the same code runs on a server that keeps the key. The write-up says what that server costs.</p>
   </section>
 
   <section class="card">
@@ -74,20 +77,20 @@
   </section>
 </main>
 <script type="module">
-import { frame, h, $, loadModel } from './js/app.js';
+import { frame, h, $, fill, loadModel } from './js/app.js';
 frame('about.html');
 loadModel().then((m) => {
   const v = m.validation, t = v.per_1000_asks_top20;
   const names = Object.keys(t).filter((k) => !/470|9 features|Boosting, 20/.test(k));
   const max = Math.max(...names.map((k) => t[k].dollars));
-  $('#validation').replaceChildren(
+  fill($('#validation'),
     h('p', {}, `US dollars raised per 1,000 asks on ${v.holdout_donors.toLocaleString('en')} unseen donors, when asking the top 20% (95% interval in brackets):`),
     h('div', { class: 'table-wrap' }, h('table', {}, h('tbody', {}, names.map((k) => h('tr', {},
       h('td', { style: /ours/.test(k) ? 'font-weight:700' : null }, k.replace(' (ours)', ' (ours, the one in this app)')),
       h('td', { class: 'num' }, '$' + t[k].dollars.toLocaleString('en')), h('td', { class: 'num muted' }, `[${t[k].lo.toLocaleString('en')}, ${t[k].hi.toLocaleString('en')}]`),
       h('td', { style: 'width:40%' }, h('div', { class: 'progress', 'aria-hidden': 'true' }, h('span', { style: `width:${(100 * t[k].dollars / max).toFixed(0)}%;background:${/ours/.test(k) ? 'var(--accent)' : '#9aa3af'}` })))))))),
     h('p', {}, `Against the best hand rule the model raised $${v.ours_minus_best_rule_top20.dollars} more per 1,000 asks (95% interval $${v.ours_minus_best_rule_top20.lo} to $${v.ours_minus_best_rule_top20.hi}). That is a real but modest gain. The app lets you switch to the hand rule at any time.`));
-}).catch(() => $('#validation').replaceChildren(h('p', { class: 'note warn' }, 'The results could not be loaded. They are in the notebook.')));
+}).catch(() => fill($('#validation'), h('p', { class: 'note warn' }, 'The results could not be loaded. They are in the notebook.')));
 </script>
 <noscript><p style="padding:1rem">This page needs JavaScript to show the results table.</p></noscript>
 </body>

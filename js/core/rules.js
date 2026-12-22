@@ -17,6 +17,7 @@ export const FEE_PRESETS = {
   },
 };
 export const RAIL_NAMES = { duitnow_qr: 'DuitNow QR', fpx: 'FPX online banking', card: 'Card' };
+export const RAIL_SHORT = { duitnow_qr: 'DuitNow QR', fpx: 'FPX', card: 'Card' };
 
 /** What an ask costs to send, in sen. WhatsApp figure: Meta marketing template rate for Malaysia as reported by a reseller, unverified. */
 export const CHANNELS = {
@@ -37,6 +38,13 @@ export function chooseRail(amountSen, preset = FEE_PRESETS.billplz_basic) {
   options.sort((a, b) => a.feeSen - b.feeSen || (a.id === 'duitnow_qr' ? -1 : 1));
   const best = options[0];
   return { ...best, feeShare: amountSen > 0 ? best.feeSen / amountSen : 0, options };
+}
+
+/** Smallest whole-ringgit gift that still leaves `needSen` for the bill after the cheapest rail's fee. */
+export function giftToCover(needSen, preset = FEE_PRESETS.billplz_basic) {
+  let sen = Math.max(MIN_ASK_SEN, Math.ceil(needSen / 100) * 100);
+  for (let tries = 0; tries < 500 && sen - chooseRail(sen, preset).feeSen < needSen; tries++) sen += 100;
+  return sen;
 }
 
 function niceSen(sen) {
@@ -66,36 +74,47 @@ export function askLadder(lastGiftSen) {
  *
  * @param {object} model   parsed model.json, or null to use the hand rule
  * @param {{id:string, gifts:{month:number, amount:number}[]}[]} donors  amounts in ringgit
- * @param {{todayMonth:number, typicalGift:number, costPerAskSen:number, budget:number, preset?:object, mode?:'model'|'rule'}} opts
+ * @param {{todayMonth:number, typicalGift:number, costPerAskSen:number, budget:number, preset?:object, mode?:'model'|'rule',
+ *   responseRate?:number}} opts
+ *   responseRate: the share of past donors who give when asked, for this group and this channel (0.02 = 2 in 100).
+ *   The model's chances are rescaled so that their average over the file equals it. Leave it out to keep the level
+ *   the model learned from the test data. Rescaling does not change the order of donors, only who is worth a paid message.
  * @returns {object[]} one row per donor, best first
  */
 export function planAsks(model, donors, opts) {
   const preset = opts.preset ?? FEE_PRESETS.billplz_basic;
   const mode = model && opts.mode !== 'rule' ? 'model' : 'rule';
   const rows = donors.map((donor) => {
-    const s = model ? scoreDonor(model, donor.gifts, opts.todayMonth, opts.typicalGift) : null;
+    const past = donor.gifts.filter((g) => Number.isFinite(g.month) && g.amount > 0 && g.month <= opts.todayMonth);
+    const lastAgo = past.length ? opts.todayMonth - Math.max(...past.map((g) => g.month)) : null;
     const rule = ruleScore(donor.gifts, opts.todayMonth);
-    if (rule === null) return { id: donor.id, name: donor.name, decision: 'no_history', reason: 'No past gift on record.', rank: -Infinity };
+    if (rule === null) {
+      // The model only looks at gifts from before this month. A donor whose only gift is from this month has just given.
+      return lastAgo === null
+        ? { id: donor.id, name: donor.name, decision: 'no_history', reason: 'No past gift on record.', settled: true }
+        : { id: donor.id, name: donor.name, decision: 'too_recent', reason: 'Gave this month. Thank them instead.', recency: lastAgo, settled: true };
+    }
+    const s = model ? scoreDonor(model, donor.gifts, opts.todayMonth, opts.typicalGift) : null;
     const lastGift = s ? s.features.last : donor.gifts.filter((g) => g.month < opts.todayMonth).sort((a, b) => a.month - b.month).pop().amount;
     const ladder = askLadder(Math.round(lastGift * 100));
-    const rail = chooseRail(ladder[0], preset);
-    const row = { id: donor.id, name: donor.name, ladder, rail, ruleScore: rule };
-    if (s) {
-      const expectedSen = s.expected * 100;
-      Object.assign(row, {
-        chance: s.chance, sizeSen: s.size * 100, expectedSen,
-        netSen: expectedSen * (1 - rail.feeShare) - opts.costPerAskSen,
-        recency: s.features.recency_m, features: s.features, outsideTestedRange: s.outsideTestedRange,
-      });
-    }
-    row.rank = mode === 'model' ? row.netSen : rule;
+    const row = { id: donor.id, name: donor.name, ladder, rail: chooseRail(ladder[0], preset), ruleScore: rule, recency: lastAgo, lastGiftSen: Math.round(lastGift * 100) };
+    if (s) Object.assign(row, { modelChance: s.chance, sizeSen: s.size * 100, features: s.features, outsideTestedRange: s.outsideTestedRange });
     return row;
   });
 
+  const scored = rows.filter((r) => r.modelChance !== undefined);
+  const meanChance = scored.length ? scored.reduce((t, r) => t + r.modelChance, 0) / scored.length : 0;
+  const scale = opts.responseRate > 0 && meanChance > 0 ? opts.responseRate / meanChance : 1;
+  for (const row of scored) {
+    row.chance = Math.min(1, row.modelChance * scale);
+    row.expectedSen = row.chance * row.sizeSen;
+    row.netSen = row.expectedSen * (1 - row.rail.feeShare) - opts.costPerAskSen;
+  }
+
   let asked = 0;
-  const ranked = rows.filter((r) => r.decision !== 'no_history').sort((a, b) => b.rank - a.rank);
+  const ranked = rows.filter((r) => !r.settled).map((r) => ({ ...r, rank: mode === 'model' ? r.netSen : r.ruleScore })).sort((a, b) => b.rank - a.rank);
   for (const row of ranked) {
-    if (row.recency !== undefined && row.recency < TOO_RECENT_MONTHS) {
+    if (row.recency < TOO_RECENT_MONTHS) {
       row.decision = 'too_recent';
       row.reason = `Gave within the last ${TOO_RECENT_MONTHS} months. Thank them instead.`;
     } else if (mode === 'model' && row.netSen <= 0) {
@@ -112,29 +131,59 @@ export function planAsks(model, donors, opts) {
   }
   // People to ask come first, then the rest grouped by reason. Within a group the best stay on top.
   const group = { ask: 0, over_budget: 1, not_worth_it: 2, too_recent: 3, no_history: 4 };
-  return [...ranked, ...rows.filter((r) => r.decision === 'no_history')]
-    .map((r, i) => ({ ...r, mode, order: i }))
+  return [...ranked, ...rows.filter((r) => r.settled)]
+    .map((r, i) => ({ ...r, mode, order: i, responseScale: scale, meanModelChance: meanChance }))
     .sort((x, y) => group[x.decision] - group[y.decision] || x.order - y.order);
 }
 
 /**
- * Compares the model with the hand rule on a group's own past asks.
+ * Compares the model's ranking with the hand rule's on a group's own past asks.
  * Each outcome: { modelScore, ruleScore, gift } where gift is what the ask brought in (0 if nothing).
- * The model is kept only if its bootstrap interval for the difference sits above zero.
- * minAsks is 5,000 because, in the notebook, a model fitted on fewer asked donors did not reliably beat the rule.
+ *
+ * Takes the top `share` of the asks under each ranking and looks at the difference in money per ask, with a 95%
+ * interval (paired difference, normal approximation). An ask picked by both rankings cancels out, so only the asks
+ * on which the two disagree move the result.
+ *
+ * Verdicts: not_enough_data below `minAsks`; then model_ahead, rule_ahead or no_clear_difference.
+ * The notebook measures how often each verdict comes up at different numbers of asks (section 9); that is where
+ * the default for minAsks comes from.
  */
-export function modelBeatsRule(outcomes, { share = 0.2, draws = 300, minAsks = 5000, random = Math.random } = {}) {
-  if (outcomes.length < minAsks) return { verdict: 'not_enough_data', asks: outcomes.length, needed: minAsks };
-  const perAsk = (rows, key) => {
-    const k = Math.max(1, Math.floor(rows.length * share));
-    return [...rows].sort((a, b) => b[key] - a[key]).slice(0, k).reduce((s, r) => s + r.gift, 0) / k;
-  };
-  const diffs = [];
-  for (let d = 0; d < draws; d++) {
-    const sample = Array.from({ length: outcomes.length }, () => outcomes[Math.floor(random() * outcomes.length)]);
-    diffs.push(perAsk(sample, 'modelScore') - perAsk(sample, 'ruleScore'));
-  }
-  diffs.sort((a, b) => a - b);
-  const lo = diffs[Math.floor(draws * 0.025)], hi = diffs[Math.min(draws - 1, Math.floor(draws * 0.975))];
-  return { verdict: lo > 0 ? 'keep_model' : 'use_rule', asks: outcomes.length, lo, hi, model: perAsk(outcomes, 'modelScore'), rule: perAsk(outcomes, 'ruleScore') };
+export function modelBeatsRule(outcomes, { share = 0.2, minAsks = 2000 } = {}) {
+  const n = outcomes.length;
+  if (n < minAsks) return { verdict: 'not_enough_data', asks: n, needed: minAsks };
+  const k = Math.max(1, Math.floor(n * share));
+  const top = (key) => new Set(outcomes.map((o, i) => i).sort((a, b) => outcomes[b][key] - outcomes[a][key] || a - b).slice(0, k));
+  const byModel = top('modelScore'), byRule = top('ruleScore');
+  let sum = 0, sumSq = 0, model = 0, rule = 0;
+  outcomes.forEach((o, i) => {
+    const m = byModel.has(i) ? 1 : 0, r = byRule.has(i) ? 1 : 0;
+    const d = o.gift * (m - r);
+    sum += d; sumSq += d * d; model += o.gift * m; rule += o.gift * r;
+  });
+  const mean = sum / n;
+  const half = (1.96 * Math.sqrt(Math.max(0, sumSq / n - mean * mean)) * Math.sqrt(n)) / k;
+  const diff = sum / k, lo = diff - half, hi = diff + half;
+  return { verdict: lo > 0 ? 'model_ahead' : hi < 0 ? 'rule_ahead' : 'no_clear_difference', asks: n, diff, lo, hi, model: model / k, rule: rule / k };
+}
+
+/** A group's own response level is offered as a setting once this many asks have an outcome. */
+export const LEVEL_MIN_ASKS = 50;
+/** Strength of the pull towards the test-data level, in gifts. Chosen in the notebook (section 9). */
+export const LEVEL_PRIOR_GIFTS = 2;
+
+/**
+ * How a group's own results compare with what the model expected, as a level.
+ * Each outcome: { modelChance, gave } for one ask. Returns the observed share who gave with a 95% Wilson interval,
+ * `ratio` (gifts received divided by gifts the model expected) and `smoothed`, the same ratio pulled towards 1 while
+ * there are few gifts: (gifts + prior) / (expected + prior). A smoothed ratio of 0.4 means these donors respond at
+ * about four tenths of the level in the test data.
+ */
+export function responseLevel(outcomes) {
+  const n = outcomes.length, gifts = outcomes.filter((o) => o.gave).length;
+  const expected = outcomes.reduce((t, o) => t + (o.modelChance ?? 0), 0);
+  const base = { asks: n, gifts, expected, minAsks: LEVEL_MIN_ASKS, smoothed: (gifts + LEVEL_PRIOR_GIFTS) / (expected + LEVEL_PRIOR_GIFTS) };
+  if (!n) return { ...base, rate: null, lo: null, hi: null, ratio: null };
+  const z = 1.96, p = gifts / n, denom = 1 + (z * z) / n;
+  const centre = (p + (z * z) / (2 * n)) / denom, half = (z * Math.sqrt((p * (1 - p)) / n + (z * z) / (4 * n * n))) / denom;
+  return { ...base, rate: p, lo: Math.max(0, centre - half), hi: Math.min(1, centre + half), ratio: expected > 0 ? gifts / expected : null };
 }

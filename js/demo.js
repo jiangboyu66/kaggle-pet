@@ -29,7 +29,7 @@ export function demoDonors(todayMonth, count = 120) {
       gifts.push({ month: todayMonth - ago, amount });
       ago += 1 + Math.floor(r() * 9);
     }
-    donors.push({ id: 'D-' + String(i + 1).padStart(3, '0'), name: `${pick(FIRST)} ${pick([...LAST])}. (synthetic)`, gifts });
+    donors.push({ id: 'D-' + String(i + 1).padStart(3, '0'), name: `${pick(FIRST)} ${pick([...LAST])}.`, gifts, synthetic: true });
   }
   return donors;
 }
@@ -40,3 +40,5 @@ export const DEMO_BILLS = [
   { id: 'bill-bella', animal: 'Bella', kind: 'dog', emoji: '🐶', need: 'Spay and first vaccinations', totalSen: 32000, clinic: 'Klinik Haiwan Contoh Satu', rescuer: 'Rescuer A' },
   { id: 'bill-kopi', animal: 'Kopi', kind: 'kitten', emoji: '🐱', need: 'Cat flu medicine and a recheck', totalSen: 18000, clinic: 'Klinik Haiwan Contoh Tiga', rescuer: 'Shelter C' },
 ];
+/** Bill amounts by id, in sen. The ledger uses them so a bill is never paid more than it asks for. */
+export const BILL_TOTALS = Object.fromEntries(DEMO_BILLS.map((b) => [b.id, b.totalSen]));

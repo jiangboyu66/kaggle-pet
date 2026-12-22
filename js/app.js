@@ -29,6 +29,10 @@ export const store = {
     try { if (persistent) localStorage.setItem(NS + key, raw); else memory.set(key, raw); return true; }
     catch { memory.set(key, raw); persistent = false; return false; } // storage full or blocked: carry on in memory
   },
+  remove(key) {
+    memory.delete(key);
+    try { localStorage.removeItem(NS + key); } catch { /* nothing to remove */ }
+  },
   clearAll() {
     memory.clear();
     try { Object.keys(localStorage).filter((k) => k.startsWith(NS)).forEach((k) => localStorage.removeItem(k)); } catch { /* nothing to clear */ }
@@ -37,7 +41,7 @@ export const store = {
 
 export const todayMonth = () => monthIndex(new Date());
 export const deviceId = () => { let id = store.get('device'); if (!id) { id = randomId('dev'); store.set('device', id); } return id; };
-export const settings = () => ({ channel: 'email', budget: 25, preset: 'billplz_basic', mode: 'model', typicalGift: null, ...store.get('settings', {}) });
+export const settings = () => ({ channel: 'email', budget: 25, preset: 'billplz_basic', mode: 'model', typicalGift: null, responsePer100: null, ...store.get('settings', {}) });
 export const preset = () => FEE_PRESETS[settings().preset] ?? FEE_PRESETS.billplz_basic;
 
 const ledgerStore = { read: () => store.get('ledger', []), append(entry) { store.set('ledger', [...store.get('ledger', []), entry]); } };
@@ -50,6 +54,9 @@ const paymentStore = {
   values() { return Object.values(this.all()); },
 };
 export const provider = () => new SandboxProvider({ secret: DEMO_SECRET, preset: preset(), store: paymentStore });
+
+/** For people trying the demo: forgets the rate-limit counters kept in this browser. A server would not offer this. */
+export const clearLimits = () => store.set('limiter', {});
 
 export function withLimiter(fn) {
   const limiter = new RateLimiter(store.get('limiter', {}));
@@ -86,6 +93,11 @@ export function h(tag, attrs = {}, ...children) {
     else el.setAttribute(k, v === true ? '' : v);
   }
   for (const c of children.flat(Infinity)) if (c != null && c !== false) el.append(c.nodeType ? c : document.createTextNode(String(c)));
+  return el;
+}
+/** Replaces an element's children. Unlike replaceChildren(), nothing is printed for null, undefined or false. */
+export function fill(el, ...children) {
+  el.replaceChildren(...children.flat(Infinity).filter((c) => c != null && c !== false).map((c) => (c.nodeType ? c : document.createTextNode(String(c)))));
   return el;
 }
 export const $ = (sel) => document.querySelector(sel);
