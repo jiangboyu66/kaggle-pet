@@ -36,7 +36,8 @@ export const isConflict = (err) => /UNIQUE constraint failed|SQLITE_CONSTRAINT/i
 export const dayOf = (ms) => new Date(ms).toISOString().slice(0, 10);
 
 export class Data {
-  constructor(db) { this.db = db; }
+  /** @param originTag the caller's network address as the server's keyed tag, so each address's use is counted apart */
+  constructor(db, originTag = 'none') { this.db = db; this.originTag = originTag; }
 
   // ---------- spaces ----------
   space(id) { return this.db.prepare('SELECT * FROM spaces WHERE id = ?').bind(id).first(); }
@@ -123,9 +124,21 @@ export class Data {
   dropOldHits(before) { return this.db.prepare('DELETE FROM hits WHERE at < ?').bind(before).run(); }
 
   // ---------- how much of the day's free allowance is used ----------
+  // Two rows of one table are kept up to date by one statement: the day's total for everyone ("2026-12-23"), and the
+  // share of the caller's network address ("2026-12-23#" and its tag). The second is what stops one address from
+  // using up the allowance of all. `writes` is the caller's own estimate; the extra 1 is the second row written here.
   usage(now, writes, spaces = 0) {
-    return this.db.prepare('INSERT INTO usage (day, writes, spaces) VALUES (?, ?, ?) ON CONFLICT (day) DO UPDATE SET writes = writes + excluded.writes, spaces = spaces + excluded.spaces')
-      .bind(dayOf(now), writes, spaces);
+    const day = dayOf(now);
+    return this.db.prepare('INSERT INTO usage (day, writes, spaces) VALUES (?, ?, ?), (?, ?, ?) ON CONFLICT (day) DO UPDATE SET writes = writes + excluded.writes, spaces = spaces + excluded.spaces')
+      .bind(day, writes + 1, spaces, `${day}#${this.originTag}`, writes + 1, spaces);
   }
-  async usedToday(now) { return (await this.db.prepare('SELECT writes, spaces FROM usage WHERE day = ?').bind(dayOf(now)).first()) ?? { writes: 0, spaces: 0 }; }
+  /** Rows written and spaces started today by everyone, and rows written today from the caller's network address. */
+  async usedToday(now) {
+    const day = dayOf(now), mine = `${day}#${this.originTag}`;
+    const { results } = await this.db.prepare('SELECT day, writes, spaces FROM usage WHERE day IN (?, ?)').bind(day, mine).all();
+    const all = results.find((r) => r.day === day), own = results.find((r) => r.day === mine);
+    return { writes: all?.writes ?? 0, spaces: all?.spaces ?? 0, thisNetwork: own?.writes ?? 0 };
+  }
+  /** Forgets the counts of days before `beforeDay` ('YYYY-MM-DD'). */
+  dropOldUsage(beforeDay) { return this.db.prepare('DELETE FROM usage WHERE day < ?').bind(beforeDay).run(); }
 }

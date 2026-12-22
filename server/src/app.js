@@ -19,14 +19,15 @@ import { DEMO_BILLS } from '../../site/js/demo.js';
 import { Data, ensureSchema, isConflict } from './db.js';
 import { createBill, getBill, readBill, verifyXSignature, billplzReady } from './billplz.js';
 
-export const VERSION = '1.0.1';
+export const VERSION = '1.0.2';
 const MIN = 60_000, HOUR = 60 * MIN, DAY = 24 * HOUR;
 const MAX_GIFT_SEN = 5_000_000;
 export const SERVER_LIMITS = {
   entriesPerSpace: 600,         // ledger lines one demo space may hold
-  spacesPerOriginPerDay: 12,    // demo spaces one network address may start in a day
+  spacesPerOriginPerDay: 30,    // demo spaces one network address may start in a day (an office or a class shares one)
   spacesPerDay: 400,            // demo spaces everyone together may start in a day
   rowsWrittenPerDay: 70_000,    // stop before the database's free daily allowance (100,000 rows) runs out
+  rowsWrittenPerOriginPerDay: 6_000, // one network address's share of that: about 30 full try-outs of the demo
   appealsPerRequest: 250,
   bodyBytes: 256 * 1024,
   spaceIdleDays: 30,            // a space nobody has used for this long is deleted
@@ -102,15 +103,17 @@ export function createApp({ sha256, now = Date.now, fetch: outbound = (...args) 
     if (!configured(env)) refuse(503, 'The server is not set up yet: its signing secret is missing.', 'not_configured');
     await ensureSchema(env.DB);
     const keys = await keysFor(env.SIGNING_SECRET);
-    const address = request.headers.get('CF-Connecting-IP') ?? 'local';
+    const address = request.headers.get('CF-Connecting-IP') ?? 'local', originTag = sha256(keys.origin + address).slice(0, 20);
     const payees = [SANDBOX_PAYEE, ...(billplzReady(env) ? [env.BILLPLZ_COLLECTION_ID] : [])];
-    return { env, keys, now, sha256, data: new Data(env.DB), payees, originTag: sha256(keys.origin + address).slice(0, 20), self: new URL(request.url).origin,
+    return { env, keys, now, sha256, data: new Data(env.DB, originTag), payees, originTag, self: new URL(request.url).origin,
       site: String(env.SITE_URL ?? '').replace(/\/+$/, '') };
   }
 
   async function roomToWrite(c) {
     const used = await c.data.usedToday(c.now());
     if (used.writes >= SERVER_LIMITS.rowsWrittenPerDay) refuse(503, 'This demo has used up its free database allowance for today. It starts again at 08:00 Malaysia time. Nothing was recorded.', 'capacity');
+    // No single network address may use up what is there for everyone.
+    if (used.thisNetwork >= SERVER_LIMITS.rowsWrittenPerOriginPerDay) refuse(429, 'Your network has used its share of this demo’s free database allowance for today. It starts again at 08:00 Malaysia time. Nothing was recorded.', 'capacity');
     return used;
   }
 
@@ -269,6 +272,7 @@ export function createApp({ sha256, now = Date.now, fetch: outbound = (...args) 
       // Housekeeping rides along with the rare request that starts a space: no timer to set up or look after.
       for (const stale of await c.data.staleSpaces(t - SERVER_LIMITS.spaceIdleDays * DAY)) await c.data.deleteSpace(stale);
       await c.data.dropOldHits(t - 31 * DAY);
+      await c.data.dropOldUsage(new Date(t - 31 * DAY).toISOString().slice(0, 10));
       return [201, { space: id, adminKey, provider: 'simulated', providers: ['simulated', ...(billplzReady(c.env) ? ['billplz-sandbox'] : [])], idleDays: SERVER_LIMITS.spaceIdleDays }];
     },
 
@@ -407,14 +411,18 @@ export function createApp({ sha256, now = Date.now, fetch: outbound = (...args) 
         const entries = await c.data.entries(space.id);
         return [200, { payment: publicPayment(before), held: entries.some((e) => e.type === 'review' && e.donationId === donationId && !e.eventId && !e.resolvesSeq), entries: viewFor(c, space, appeal, entries) }];
       }
-      const keys = [`pledge:device:${c.originTag}`, `pledge:appeal:${appeal.appealId}`, `fail:device:${c.originTag}`], viewKey = `view:${appeal.appealId}`;
+      // A "device" is a network address within one space. In a real deployment there is one space, so this is the
+      // address. In the demo every visitor has a space, and people who share an address (an office, a class, a mobile
+      // carrier) do not use up each other's tries. What one address may write in a day has its own ceiling above.
+      const device = `${space.id}:${c.originTag}`;
+      const keys = [`pledge:device:${device}`, `pledge:appeal:${appeal.appealId}`, `fail:device:${device}`], viewKey = `view:${appeal.appealId}`;
       const state = await c.data.hits([...keys, viewKey], t - DAY);
       // Time on the page is what the server saw, never more than what the page claims.
       const firstSeen = state[viewKey]?.[0], seconds = Math.min(Number(body.secondsOnPage) || 0, firstSeen ? (t - firstSeen) / 1000 : 0);
       delete state[viewKey];
       const limiter = new RateLimiter(state), added = [];
       limiter.hit = (key, at) => { added.push(c.data.addHit(key, at)); RateLimiter.prototype.hit.call(limiter, key, at); };
-      const verdict = assessPledge({ deviceId: c.originTag, appealId: appeal.appealId, amountSen: giftSen, ladder: appeal.ladder, secondsOnPage: seconds, now: t }, limiter);
+      const verdict = assessPledge({ deviceId: device, appealId: appeal.appealId, amountSen: giftSen, ladder: appeal.ladder, secondsOnPage: seconds, now: t }, limiter);
       if (added.length) await c.data.db.batch([...added, c.data.usage(t, 2 * added.length + 1)]);
       if (verdict.action === 'block') return [429, { blocked: verdict.reasons }];
       const charge = splitCharge(giftSen, tipSen, presetOf(appeal.fees));
@@ -450,7 +458,7 @@ export function createApp({ sha256, now = Date.now, fetch: outbound = (...args) 
       const { status, entries } = await settleSimulated(c, payment, body.outcome);
       if (wasPending && body.outcome === 'failed') {
         if (body.cancelled === true) await c.data.dropLatestHit(`pledge:appeal:${appeal.appealId}`); // changing one's mind does not use up the link
-        else await c.data.db.batch([c.data.addHit(`fail:device:${c.originTag}`, c.now()), c.data.usage(c.now(), 3)]);
+        else await c.data.db.batch([c.data.addHit(`fail:device:${space.id}:${c.originTag}`, c.now()), c.data.usage(c.now(), 3)]);
       }
       return [200, { status, entries: viewFor(c, space, appeal, entries) }];
     },

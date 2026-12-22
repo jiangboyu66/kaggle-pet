@@ -92,7 +92,7 @@ function myGifts() {
 
 const blocked = (reasons) => h('div', { class: 'note bad', role: 'alert' }, reasons.join(' '),
   h('p', { class: 'small', style: 'margin:.4rem 0 0' }, 'Trying the demo? This is the abuse protection at work. ', serverMode
-    ? 'The counters are kept on the server, where a page cannot clear them. A new appeal link, or a few minutes’ wait, lets you carry on.'
+    ? 'The counters are kept on the server, where a page cannot clear them. A limit on a link is lifted by a new appeal link. A limit on a device lifts by itself: within ten minutes for attempts, within an hour for failed payments.'
     : [h('button', { class: 'link', onclick: () => { clearLimits(); chooser(h('div', { class: 'note ok', role: 'status' }, 'Limits cleared for this browser. In a real deployment the counters are kept on a server, where a visitor cannot clear them.')); } }, 'Clear the limits in this browser'),
       ' to carry on.']));
 
