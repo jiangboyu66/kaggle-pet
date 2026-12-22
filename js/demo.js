@@ -31,7 +31,7 @@ export function demoDonors(todayMonth, count = 120) {
       ago += 1 + Math.floor(r() * 9);
     }
     // Like a real file with a consent column: most said yes, a few said no, and for a few the cell is empty.
-    const c = agreed(), consent = c < 0.07 ? false : c < 0.11 ? null : true;
+    const c = agreed(), consent = c < 0.03 ? false : c < 0.05 ? null : true;
     donors.push({ id: 'D-' + String(i + 1).padStart(3, '0'), name: `${pick(FIRST)} ${pick([...LAST])}.`, gifts, synthetic: true, consent });
   }
   return donors;

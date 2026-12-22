@@ -49,11 +49,20 @@ table.compare td:first-child, table.compare th:first-child { white-space:nowrap;
 table.compare td.name { white-space:normal; }
 table.compare td.num { white-space:nowrap; }
 table.compare td.num .small { white-space:normal; }
+/* The list in use next to the hand rule's: two columns of names that fit a phone. */
+table.side { table-layout:fixed; max-width:40rem; }
+table.side th, table.side td { white-space:normal; overflow-wrap:anywhere; }
+table.side th { text-transform:none; letter-spacing:0; font-size:.85rem; }
+table.side th.num, table.side td.num { width:2.2rem; }
+table.side td.differs { font-weight:600; }
+#rule-compare { margin:.6rem 0; }
+#rule-compare p { margin:.2rem 0 .4rem; }
+#what-changed p { margin:.15rem 0; }
 @media (max-width:640px) { table.compare td.bar { display:none; } table.compare th, table.compare td { padding:.4rem .3rem; } #bot-test table { font-size:.8rem; } #bot-test th { font-size:.72rem; } }
 .badge { display:inline-block; padding:.1rem .5rem; border-radius:999px; font-size:.8rem; font-weight:600; background:#eee; }
 .badge.ask, .badge.paid, .badge.allocated, .badge.disbursed, .badge.carry-disbursed, .badge.bill-verified { background:var(--ok-bg); color:var(--ok); }
 .badge.over_budget, .badge.pledged, .badge.too_recent, .badge.bill-submitted { background:var(--warn-bg); color:var(--warn); }
-.badge.not_worth_it, .badge.no_history, .badge.long_lapsed, .badge.opted_out, .badge.no_consent, .badge.optout, .badge.optin, .badge.bill-update { background:#eceff3; color:var(--muted); }
+.badge.not_worth_it, .badge.no_history, .badge.long_lapsed, .badge.opted_out, .badge.no_consent, .badge.optout, .badge.optin, .badge.skipped, .badge.bill-update { background:#eceff3; color:var(--muted); }
 .badge.review, .badge.failed, .badge.refunded, .badge.bill-rejected { background:var(--bad-bg); color:var(--bad); }
 .badge.asked, .badge.carried { background:var(--info-bg); color:#1e3a8a; }
 fieldset.choice { border:0; padding:0; margin:.8rem 0 0; display:flex; flex-wrap:wrap; gap:.2rem 1.2rem; align-items:center; }
@@ -63,6 +72,17 @@ fieldset.choice legend { padding:0; font-size:.95rem; font-weight:600; margin-bo
 .rule-tag { font-size:.72rem; border:1px solid var(--muted); color:var(--muted); border-radius:4px; padding:0 .3rem; margin-left:.3rem; vertical-align:middle; white-space:nowrap; }
 dialog { border:1px solid var(--line); border-radius:var(--radius); padding:1.1rem; max-width:min(560px,94vw); width:100%; }
 dialog::backdrop { background:rgba(0,0,0,.45); }
+#detail-dialog { max-width:min(720px,94vw); }   /* it holds a long link and the message around it */
+/* Short windows (a small laptop, a phone on its side): dialogs lose some air, so that their buttons stay in view. */
+@media (max-height:600px) {
+  dialog { padding:.7rem 1.1rem; }
+  dialog h2 { margin-bottom:.25em; }
+  dialog p { margin:.25em 0 .45em; }
+  dialog .note { margin:.4rem 0; padding:.4rem .7rem; }
+  dialog .linkbox { max-height:3.3rem; }
+  dialog .gift-rows > div { margin-bottom:.25rem; }
+  dialog fieldset.choice { margin-top:.45rem; }
+}
 .gift-rows > div { display:flex; gap:.5rem; margin-bottom:.4rem; }
 .hero { font-size:3.2rem; line-height:1; background:#fdecd8; border-radius:var(--radius); padding:1.2rem; text-align:center; }
 .hero-photo { display:block; width:100%; max-height:300px; object-fit:cover; border-radius:var(--radius); }

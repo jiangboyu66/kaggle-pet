@@ -99,13 +99,20 @@ function otherBills() {
 const billButtons = (list) => h('div', { class: 'stack' }, list.map((b) => h('button', { type: 'button', onclick: () => { bill = b; donationId = undefined; chooser(); scrollTo(0, 0); } },
   `${b.emoji} ${b.animal}: ${b.need}. ${rm(leftFor(b))} to go`)));
 
-/** The way out: one tap, recorded on the ledger, and the fundraiser's list stops asking. */
+/**
+ * The two ways out, each one tap and recorded on the ledger. "Not this time" closes this ask without a gift, so nobody
+ * waits for an answer. "Don't ask me again" takes the donor off every future list.
+ */
 function optOut() {
   const box = h('p', { class: 'small muted optout' });
   const gone = () => Ledger.optedOut(ledger.entries()).has(appeal.donorId);
+  const skipped = () => Ledger.skipped(ledger.entries()).has(appeal.appealId);
+  const tap = (label, act) => h('button', { class: 'link', onclick: async () => { try { await act(); draw(); } catch (err) { fail(err, app); } } }, label);
   const draw = () => fill(box, gone() ? ['You asked not to be contacted again, and that is on record. This link keeps working if you ever want to give. Tapped by mistake? ',
-    h('button', { class: 'link', onclick: async () => { try { await ledger.optIn(appeal.donorId, appeal.appealId); draw(); } catch (err) { fail(err, app); } } }, 'You may contact me after all')]
-    : h('button', { class: 'link', onclick: async () => { try { await ledger.optOut(appeal.donorId, appeal.appealId); draw(); } catch (err) { fail(err, app); } } }, 'Don’t ask me again'));
+    tap('You may contact me after all', () => ledger.optIn(appeal.donorId, appeal.appealId))]
+    : [skipped() ? 'You said “not this time”, and that is on record: nobody will remind you about this bill. This link keeps working if you change your mind. '
+      : [tap('Not this time', () => ledger.skip(appeal.donorId, appeal.appealId)), ' · '],
+    tap('Don’t ask me again', () => ledger.optOut(appeal.donorId, appeal.appealId))]);
   draw();
   return box;
 }
