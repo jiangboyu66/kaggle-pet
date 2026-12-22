@@ -225,13 +225,13 @@ function showDetail(r) {
       [...(usingModel ? [['Chance of a gift if asked now', pct(r.chance)], ['Gift size if they give', rm(Math.round(r.sizeSen))], ['Expected gift (chance × size)', rm(Math.round(r.expectedSen))],
         ['After fees and message cost', rm(Math.round(r.netSen))]] : []),
       ['Past gifts', f.n_gifts], ['Total given', rm(Math.round(f.total * 100))], ['Last gift', rm(Math.round(f.last * 100))],
-      ['Largest gift', rm(Math.round(f.max * 100))], ['Months since last gift', r.recency], ['Months since first gift', f.tenure_m]].map(([k, v]) => [h('dt', {}, k), h('dd', {}, v)])) : null,
+      ['Largest gift', rm(Math.round(f.max * 100))], ['Months since last gift', r.recency], ['Months since first gift', f.tenure_m]].map(([k, v]) => h('div', {}, h('dt', {}, k), h('dd', {}, v)))) : null,
     r.ladder ? h('p', {}, 'Suggested amounts: ', r.ladder.map(rm).join(', '), '. ', ruleTag(), h('br'), 'Cheapest way to pay ', rm(r.ladder[0]), ': ', r.rail.name, ' (fee ', rm(r.rail.feeSen), ', ', pct(r.rail.feeShare), '). ',
       r.rail.options.filter((o) => o.id !== r.rail.id).map((o) => `${o.name} would cost ${rm(o.feeSen)}`).join('; '), '.') : null,
     usingModel && r.responseScale !== 1 && f ? h('p', { class: 'small muted' }, `The chance is the model’s ${pct(r.modelChance)} rescaled to your setting of ${settings().responsePer100} gifts per 100 asks.`) : null,
     usingModel && r.outsideTestedRange ? h('div', { class: 'note warn' }, 'This donor’s last gift is outside the 4 to 27 month window the model was tested on.') : null,
     usingModel ? h('p', { class: 'small muted' }, r.mode === 'blend'
-      ? 'The list is ordered by two things together: the model’s expected gift and the donor’s largest past gift. On real donations from two organisations, using both was never worse than either alone.'
+      ? 'The list is ordered by two things together: the model’s expected gift and the donor’s largest past gift. On real donations from two organisations this order was never clearly worse than the hand rule. The model alone was, on one of them.'
       : 'People who give often tend to give little. The model ranks by expected money, not by the chance alone.') : null,
     h('div', { class: 'row', style: 'justify-content:flex-end' }, h('button', { onclick: () => $('#detail-dialog').close() }, 'Close')));
   $('#detail-dialog').showModal();

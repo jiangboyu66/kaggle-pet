@@ -29,6 +29,8 @@ const snap = async (page, name) => {
   // so the click after it can land beside its target. Scrolling to the top and waiting a frame clears that.
   await page.evaluate(() => new Promise((r) => { scrollTo(0, 0); requestAnimationFrame(() => requestAnimationFrame(r)); }));
 };
+/** What is on screen now, without the rest of the page: the right picture when a dialog is open. */
+const view = async (page, name) => { if (shots) await page.screenshot({ path: `${shots}/view-${name}.png` }); };
 const errors = [];
 const watch = (page) => { page.on('pageerror', (e) => errors.push(String(e))); page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); }); return page; };
 
@@ -55,7 +57,7 @@ async function payAs(page, button, { wait = 2100 } = {}) {
 }
 
 try {
-  const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 } });
+  const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 }, deviceScaleFactor: Number(process.env.SHOT_SCALE ?? 1) }); // SHOT_SCALE=2 for pictures people will look at
   const page = watch(await ctx.newPage());
 
   // 1. Empty pages say what to do and show no placeholders.
@@ -92,6 +94,7 @@ try {
   await row.locator('.badge.ask').waitFor();
   assert.match(await row.innerText(), /RM 50/); // amount to ask for = last gift
   assert.match(await row.getAttribute('class'), /highlight/);
+  await snap(page, 'donor-added');
 
   // 4. Changing the inputs changes the plan.
   const badges = (kind) => page.locator('.badge.' + kind).count();
@@ -126,6 +129,15 @@ try {
   await page.getByText('Chance of a gift if asked now').waitFor();
   await page.getByText('The list is ordered by two things together').waitFor();
   await clean(page, 'why dialog');
+  // Every label sits directly above its own value, whatever the number of columns.
+  const pairs = await page.locator('#detail dl.why > div').evaluateAll((cells) => cells.map((c) => {
+    const dt = c.querySelector('dt').getBoundingClientRect(), dd = c.querySelector('dd').getBoundingClientRect();
+    return { label: c.querySelector('dt').textContent, value: c.querySelector('dd').textContent, kids: c.children.length, sameLeft: Math.abs(dt.left - dd.left) < 1, below: dd.top >= dt.bottom - 1 };
+  }));
+  assert.ok(pairs.length >= 10 && pairs.every((x) => x.kids === 2 && x.sameLeft && x.below), 'why dialog: each value is under its own label ' + JSON.stringify(pairs.filter((x) => !(x.kids === 2 && x.sameLeft && x.below))));
+  assert.match(pairs.find((x) => x.label === 'Chance of a gift if asked now').value, /^\d+(\.\d)?%$/);
+  assert.match(pairs.find((x) => x.label === 'Largest gift').value, /^RM 100$/);
+  await view(page, 'why');
   await snap(page, 'why');
   await page.locator('#detail-dialog').getByRole('button', { name: 'Close' }).click();
   await page.locator('tbody tr', { hasText: 'Thank, don’t ask' }).first().getByRole('button').first().click(); // a donor with no ask: the dialog still reads well

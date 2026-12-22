@@ -106,14 +106,20 @@ def tidy(ax, grid="y"):
 # %% [markdown]
 # ## 1. Load the data
 #
-# The cell looks for the files under the data folder and downloads them from the original hosts if they are
-# missing. We do not redistribute either dataset.
+# The cell looks for the files under the data folder and downloads what is missing. The KDD Cup 1998 files come
+# from their original host. Harvard Dataverse asks each person to fill in a short form before a download, so a
+# script cannot fetch the Karlan-List file there; the cell takes a public copy from GitHub and accepts it only if
+# it is byte for byte the file Dataverse publishes (same size, and the MD5 that Dataverse lists for it). To use
+# your own download instead, open the DOI below, download "AER merged" in its original Stata format and put it in
+# the data folder, or attach it as a Kaggle dataset; the file is recognised by its content, whatever its name.
+# We do not redistribute either dataset.
 
 # %%
 KDD_URL = "https://kdd.ics.uci.edu/databases/kddcup98/epsilon_mirror/"
-KARLAN_NAMES = ("karlan_list_2007.dta", "AERtables1-5.dta")
+KARLAN_DOI = "https://doi.org/10.7910/DVN/27853"   # CC0 1.0
 KARLAN_MIRROR = "https://raw.githubusercontent.com/embeddedlayers/replication-karlan-list-2007/HEAD/data/karlan_list_2007.dta"
-KARLAN_SHA256 = "7d13b9c4394c567a663c9eed27e1212204b65fe284f64edc772d7f61bdb330b5"
+KARLAN_SHA256 = "7d13b9c4394c567a663c9eed27e1212204b65fe284f64edc772d7f61bdb330b5"   # of "AER merged.dta", 5,367,918 bytes
+KARLAN_MD5 = "b593034c5509bf14601ea3d8446a4850"   # what Dataverse lists for that file
 
 
 def find(name):
@@ -139,19 +145,24 @@ def kdd_file(name, zipped=None):
     return target
 
 
+def is_published_karlan_file(raw):
+    return hashlib.sha256(raw).hexdigest() == KARLAN_SHA256 and hashlib.md5(raw).hexdigest() == KARLAN_MD5
+
+
 def karlan_frame():
-    for name in KARLAN_NAMES:
-        p = find(name)
-        if p:
-            return pd.read_stata(p)
+    for p in sorted(glob.glob(os.path.join(DATA, "**", "*.dta"), recursive=True)):
+        with open(p, "rb") as f:
+            raw = f.read()
+        if is_published_karlan_file(raw):
+            return pd.read_stata(io.BytesIO(raw))
     try:
-        raw = urllib.request.urlopen(KARLAN_MIRROR, timeout=120).read()  # unchanged copy of the CC0 Dataverse file
-        assert hashlib.sha256(raw).hexdigest() == KARLAN_SHA256, "the downloaded file is not the published one"
-        return pd.read_stata(io.BytesIO(raw))
+        raw = urllib.request.urlopen(KARLAN_MIRROR, timeout=120).read()
     except Exception as err:
         raise FileNotFoundError(
-            "The Karlan-List file could not be loaded (%s). Download karlan_list_2007.dta from "
-            "https://doi.org/10.7910/DVN/27853 and put it in the data folder, or attach it as a Kaggle dataset." % err)
+            "The Karlan-List file is not in the data folder and could not be downloaded (%s). Open %s, download "
+            "'AER merged' in its original Stata format, and put it in the data folder or attach it as a Kaggle dataset." % (err, KARLAN_DOI))
+    assert is_published_karlan_file(raw), "the downloaded file is not the one Harvard Dataverse publishes"
+    return pd.read_stata(io.BytesIO(raw))
 
 
 learn = pd.read_csv(kdd_file("cup98LRN.txt", "cup98lrn.zip"), low_memory=False)
@@ -1030,10 +1041,34 @@ karlan_summary = dict(match_effect_points=round(100 * diff, 2), targeted_minus_r
 # feature. If a sponsor offers a match, this experiment supports the plain version: show a 1:1 match to everyone
 # while the pot lasts.
 #
-# The same paper randomised the suggested amount (the donor's highest past gift, 1.25x or 1.5x) and found no
-# significant effect. The KDD file has no randomised amounts either. We therefore do not claim a validated
-# "how much to ask" model. The app suggests amounts around the donor's last gift, which is what donors in the
-# holdout most often repeated:
+# The same experiment also randomised the amount the letter suggested: the donor's highest past gift, 1.25 times
+# it, or 1.5 times it. That is the only randomised evidence on "how much to ask" in either file, so we look at it
+# directly, among the donors who got a match offer.
+
+# %%
+def suggested_amount_arms(frame):
+    """Response and money by the amount the letter suggested, among donors who got a match offer."""
+    arms = frame[frame.treatment == 1]
+    table = arms.groupby("ask", observed=True).agg(donors=("gave", "size"), response_pct=("gave", lambda v: 100 * v.mean()),
+                                                   dollars_per_1000_asks=("amount", lambda v: 1000 * v.mean()),
+                                                   gift_if_given=("amount", lambda v: v[v > 0].mean()))
+    print(table.round(2).to_string())
+    base = arms[arms.ask == "1x"]
+    for arm in ("1.25x", "1.50x"):
+        other = arms[arms.ask == arm]
+        for column, scale, unit in (("gave", 100, "points of response"), ("amount", 1000, "dollars per 1,000 asks")):
+            gap = other[column].mean() - base[column].mean()
+            half = 1.96 * np.sqrt(other[column].var() / len(other) + base[column].var() / len(base))
+            print("suggesting %s instead of 1x: %+.2f %s (95%% CI %.2f to %.2f)" % (arm, scale * gap, unit, scale * (gap - half), scale * (gap + half)))
+
+
+suggested_amount_arms(kl)
+
+# %% [markdown]
+# Suggesting a quarter or a half more than the donor's highest past gift changed neither the response rate nor
+# the money raised by an amount this experiment could detect: every interval spans zero. The KDD file has no
+# randomised amounts at all. We therefore do **not** claim a validated "how much to ask" model. The app suggests
+# amounts around the donor's last gift, which is what donors in the holdout most often repeated:
 
 # %%
 givers = hb == 1

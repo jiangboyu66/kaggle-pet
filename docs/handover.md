@@ -14,7 +14,7 @@ You need a free GitHub account.
 
 Nothing else is needed. There is no server, no database and no bill. The site does not sleep or expire.
 
-**To use your own gift log:** export three columns from your records, named `donor_id`, `date` (as YYYY-MM-DD) and `amount`, save as CSV, and click **Upload CSV**. The file is read inside your browser and is not sent anywhere.
+**To use your own gift log:** export three columns from your records, named `donor_id`, `date` (YYYY-MM-DD is safest; day-first dates such as 31/12/2025 are also read) and `amount`, save as CSV, and click **Upload CSV**. The file is read inside your browser and is not sent anywhere.
 
 **To change the wording or the demo animals:** edit the files in `site/` (for example `site/js/demo.js`), then ask a developer to run `bash scripts/publish-pages.sh`, which copies `site/` to the `gh-pages` branch.
 
@@ -31,7 +31,7 @@ The demo is safe to show because it moves no money and stores nothing outside th
 5. **Move off GitHub Pages.** GitHub's terms say Pages is not for sites that handle sensitive transactions. Use a host that allows it.
 6. **Send appeals through a channel donors agreed to.** The demo creates links but sends nothing.
 7. **Keep the review queue staffed.** Someone must look at flagged gifts and record payouts to clinics.
-8. **Measure before trusting the model.** Run the first month with the hand rule for half the list and the model for the other half, chosen at random. The self-check on the main page needs 5,000 asks with outcomes before it gives a verdict.
+8. **Measure before trusting the numbers.** The share of donors who answer differs a lot between organisations. As soon as 100 asks have a result, the main page offers to set “Gifts per 100 asks” from your own results; use it. The ranking check on the same page needs 10,000 asks with outcomes before it gives a verdict. One shelter will not reach that; a platform holding many groups' records can. Until then keep the default order (model and hand rule together) or switch “Rank by” to the hand rule. If you can spare them, send a few asks to people chosen at random from outside the top of the list: that is what lets anyone measure whether a ranking works.
 9. **Set up monitoring**: an uptime check on the site and the server, and a spending alert on any paid messaging account.
 
 ## C. Questions for local professionals

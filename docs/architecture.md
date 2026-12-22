@@ -4,7 +4,7 @@ Each decision says what we chose, what we did not, and when to switch. Documenta
 
 ## 1. Static site, model in the browser
 
-**Chose:** plain HTML, CSS and ES modules served as static files, with the model evaluated in the page. The model is a 5 KB JSON file. Scoring and ranking 50,000 donors takes under a second in Node on the build machine.
+**Chose:** plain HTML, CSS and ES modules served as static files, with the model evaluated in the page. The model is a 9 KB JSON file, validation figures included. Ranking 50,000 donors takes 0.67 s in Node on the build machine.
 **Did not choose:** an inference API (a server to pay for, keep awake and secure) or an ONNX runtime (hundreds of kilobytes to run 42 coefficients).
 **Switch when:** the model stops being a pair of linear models, or scoring must happen where the gift log lives because a group will not load it into a browser.
 
@@ -23,7 +23,7 @@ Each decision says what we chose, what we did not, and when to switch. Documenta
 ## 4. Rules where there is no evidence
 
 **Chose:** fixed, labelled rules for the suggested amount, the payment method, the 3-month "do not ask" window and the 30-day ask limit.
-**Did not choose:** models for amount, timing or matching. Neither dataset randomises timing; the one experiment that randomised the suggested amount found no significant effect; our uplift model for matching did not beat chance.
+**Did not choose:** models for amount, timing or matching. Neither dataset randomises timing; in the one experiment that randomised the suggested amount, asking for 25% or 50% more changed neither response nor revenue detectably (notebook, section 9); our uplift model for matching did not beat chance.
 **Switch when:** the ledger has enough randomised asks to test an amount or timing policy.
 
 ## 5. Who holds the money
@@ -70,6 +70,18 @@ Each decision says what we chose, what we did not, and when to switch. Documenta
 
 ## 12. One model file, checked on both sides
 
-**Chose:** the notebook writes `model.json` plus two fixture files. The JavaScript tests score 202 fixed donors and rebuild features for 200 gift logs, and require the same numbers as Python to nine significant digits.
+**Chose:** the notebook writes `model.json` plus three fixture files. The JavaScript tests score 202 fixed donors, rebuild features for 200 gift logs, and recompute the blended ranking and the ranking check on four samples of real outcomes, and require the same numbers as Python to nine significant digits. The settings the notebook chose (blend weight, the prior and minimum asks of the two self-checks) are in `model.json`, and a test fails if the app's constants differ. The notebook's last cell fetches the model file the live demo serves and re-scores the 96,367 holdout donors with it.
 **Did not choose:** re-implementing the model by hand in the app.
 **Switch when:** never; any new model must ship with its fixtures.
+
+## 13. Rank by the model and a hand rule together
+
+**Chose:** the default order is the average of two positions: the donor's position in the file by the model's expected gift and by the hand rule "largest past gift first", with weight 0.5 chosen in the notebook on development data. The model's estimates still set the amounts shown and decide who is not worth a paid message. "Model only" and "hand rule only" are switches.
+**Did not choose:** ranking by the model alone. On unseen donors of the charity it was fitted on it was the best ranking we tried. On a second charity it raised 20% to 40% less than the hand rule at the top of the list. The blend was never clearly worse than the rule on either, and clearly better in six of eight comparisons.
+**Switch when:** a group with 10,000 or more asks sees the app's ranking check say the hand rule is ahead (use the rule), or has enough results to refit the model on its own donors (about 20,000 asks in the notebook's refit test; refitting is not built).
+
+## 14. Two checks on a group's own results, sized by simulation
+
+**Chose:** (a) a response-level estimate, gifts received over gifts the model expected, pulled towards 1 by a prior of half a gift and offered as a setting from 100 asks; (b) a ranking check that compares the top fifth under the ranking in use with the top fifth under the hand rule, paired, with a 95% interval, and stays silent below 10,000 asks. Both thresholds come from simulations in the notebook on real outcomes.
+**Did not choose:** switching rankings automatically, or showing a verdict on a few hundred asks. With 5,000 asks the ranking check confirms a truly better ranking about one time in six; showing its interval earlier would read as "the model does not work" when the honest answer is "cannot tell yet".
+**Switch when:** the app runs on a platform-sized file. Then the ranking check has the asks it needs, and a small random share of asks outside the top of the list would make it sharper (not built).

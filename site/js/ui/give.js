@@ -189,7 +189,7 @@ function receipt(payment, cb, result, held, leftBefore) {
       : h('p', {}, `${bill.rescuer} can see your gift now. You can come back to this link to follow it until the clinic is paid.`),
     tracker(payment.intentId),
     h('dl', { class: 'why' }, [['Gift', rm(payment.amountSen)], ['Provider fee', rm(entry?.feeSen ?? 0)], ['Ledger entry', '#' + (entry?.seq ?? '–') + ' ' + (entry?.hash ?? '').slice(0, 10)],
-      ['Status', result.status === 'duplicate' ? 'already recorded' : held ? 'paid, waiting for review' : 'paid and assigned to the bill'], ['Receipt', 'DEMO, not a tax receipt']].map(([k, v]) => [h('dt', {}, k), h('dd', {}, v)])),
+      ['Status', result.status === 'duplicate' ? 'already recorded' : held ? 'paid, waiting for review' : 'paid and assigned to the bill'], ['Receipt', 'DEMO, not a tax receipt']].map(([k, v]) => h('div', {}, h('dt', {}, k), h('dd', {}, v)))),
     h('div', { class: 'row' }, h('a', { href: 'ledger.html' }, h('button', { class: 'primary', type: 'button' }, 'See it in the ledger')),
       h('button', { onclick: async () => {
         const before = ledger.entries().length;
