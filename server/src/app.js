@@ -19,7 +19,7 @@ import { DEMO_BILLS } from '../../site/js/demo.js';
 import { Data, ensureSchema, isConflict } from './db.js';
 import { createBill, getBill, readBill, verifyXSignature, billplzReady } from './billplz.js';
 
-export const VERSION = '1.0.0';
+export const VERSION = '1.0.1';
 const MIN = 60_000, HOUR = 60 * MIN, DAY = 24 * HOUR;
 const MAX_GIFT_SEN = 5_000_000;
 export const SERVER_LIMITS = {
@@ -381,8 +381,11 @@ export function createApp({ sha256, now = Date.now, fetch: outbound = (...args) 
       if (entries.some((e) => e.type === 'pledged' && e.at < stale && Ledger.stateOf(entries, e.donationId) === 'pledged')) {
         ({ entries } = await withLedger(c, space.id, (ledger) => ledger.expirePledges(LIMITS.pledgeExpiresAfterMin * MIN)));
       }
-      // When this link was first opened from this network: the pledge check uses it to tell a person from a script.
-      const viewKey = `view:${appeal.appealId}:${c.originTag}`;
+      // When this link was first opened: the pledge check uses it to tell a person from a script. It is kept for the
+      // link, not for the network address that opened it, because a donor's address can change between opening the
+      // link and paying (a phone that moves from Wi-Fi to mobile data, a carrier or a relay that shares addresses),
+      // and an honest gift must not be held for that.
+      const viewKey = `view:${appeal.appealId}`;
       if (!(await c.data.hits([viewKey], t - DAY))[viewKey]) await c.data.db.batch([c.data.addHit(viewKey, t), c.data.usage(t, 3)]);
       const open = [...entries].reverse().find((e) => e.type === 'pledged' && e.appealId === appeal.appealId && Ledger.stateOf(entries, e.donationId) === 'pledged');
       const payment = open ? await c.data.paymentFor(space.id, open.donationId) : null;
@@ -404,7 +407,7 @@ export function createApp({ sha256, now = Date.now, fetch: outbound = (...args) 
         const entries = await c.data.entries(space.id);
         return [200, { payment: publicPayment(before), held: entries.some((e) => e.type === 'review' && e.donationId === donationId && !e.eventId && !e.resolvesSeq), entries: viewFor(c, space, appeal, entries) }];
       }
-      const keys = [`pledge:device:${c.originTag}`, `pledge:appeal:${appeal.appealId}`, `fail:device:${c.originTag}`], viewKey = `view:${appeal.appealId}:${c.originTag}`;
+      const keys = [`pledge:device:${c.originTag}`, `pledge:appeal:${appeal.appealId}`, `fail:device:${c.originTag}`], viewKey = `view:${appeal.appealId}`;
       const state = await c.data.hits([...keys, viewKey], t - DAY);
       // Time on the page is what the server saw, never more than what the page claims.
       const firstSeen = state[viewKey]?.[0], seconds = Math.min(Number(body.secondsOnPage) || 0, firstSeen ? (t - firstSeen) / 1000 : 0);

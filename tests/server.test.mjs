@@ -310,6 +310,19 @@ test('limits are counted on the server: per network address, per link, and after
   }
 });
 
+test('a donor whose network address changes between opening the link and paying is not held for it', async () => {
+  // Seen on the first deployment: the test machine's requests left from a different address each time, and every gift
+  // was held as "submitted within a second of opening the page". Phones that change network do the same.
+  const s = setup();
+  const sp = await spaceWithAppeal(s);
+  assert.equal((await openLink(s, sp.token, { ip: '203.0.113.5' })).status, 200);
+  s.clock.skip(5000);
+  const p = await s.call('POST', '/api/donor/pledge', { ip: '198.51.100.77', body: { token: sp.token, donationId: id('don'), giftSen: 2000, secondsOnPage: 5 } });
+  assert.deepEqual([p.status, p.json.held], [200, false], JSON.stringify(p.json));
+  assert.equal((await s.call('POST', '/api/donor/settle', { ip: '192.0.2.9', body: { token: sp.token, paymentId: p.json.payment.paymentId, outcome: 'succeeded' } })).json.status, 'applied');
+  assert.deepEqual(types(await ledgerOf(s, sp)), ['pledged', 'paid', 'allocated']);
+});
+
 test('a gift made faster than a person could is held for a check, whatever the page claims', async () => {
   const s = setup();
   const sp = await spaceWithAppeal(s);
