@@ -10,7 +10,7 @@
 
 1. **你们的记录能不能看出谁同意被联系、每个人以前捐过什么？** / Can you tell from your records who agreed to be contacted, and what each person gave before?
    - 能：产品需要的输入是现成的。
-   - 有捐款记录但没有同意记录：产品会把这些人全部搁置（演示里就是这样处理的），先要补同意。
+   - 有捐款记录但没有同意记录：产品默认一个人都不问，要机构先确认名单上的人都同意过，或者补上一列同意记录（演示里就是这样处理的）。
    - 都没有：这家机构用不了“找谁”这一半，只能用“核验账单、钱直达诊所”这一半。
 2. **为什么不每次都联系所有老捐赠人？** / What stops you from asking every past donor each time?
    - 答案是消息费、人手或怕打扰：选人才有价值，记下是哪一种。
