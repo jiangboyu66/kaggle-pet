@@ -17,7 +17,7 @@ The hosts say most rescuers pay vet bills from their own pocket, some owe their 
 
 ## Who pays, and the money's path
 
-**Past donors pay.** The appeal offers one animal, a checked bill, an amount like their last gift and proof of where the money went.
+**Past donors pay.** The appeal offers one animal, a checked bill and proof of where the money went.
 
 **Path.** Donor → payment provider → the collecting organisation's own merchant account (PetFinder.my or a registered shelter) → the clinic named on the bill. Rescuers receive no cash; their clinic bill is paid. Money above a bill waits on the ledger for that rescuer's next checked bill. The software holds no money; it keeps the record.
 
@@ -31,7 +31,7 @@ Payments (a simulated bank). Sending (messages are written, not sent). Donors (s
 
 ## The model and its validation
 
-The starter data has no donations, so we used two public files of real giving.
+The starter data has no donations; we used two public files of real giving.
 
 **Model and measure.** Logistic regression for the chance of a gift times ridge regression for its size, on 20 numbers computed from a gift log. We judge it by money raised per 1,000 asks when only the top of the list is asked (95% bootstrap intervals); AUC (0.61) is the wrong headline.
 
@@ -44,7 +44,7 @@ The starter data has no donations, so we used two public files of real giving.
 |Best hand rule (largest ever gift first)|1,126 [1,018, 1,247]|
 |**Our model**|**1,236 [1,120, 1,353]**|
 
-The model beats the best hand rule by $109 ($55 to $164). Likelihood alone is no better than random, because frequent givers give little. Gradient boosting on the same inputs (1,248) is within noise, so we removed it.
+The model beats the best hand rule by $109 ($55 to $164). It does not rest on a few large gifts: capped at $25 each, the lead is $151. Likelihood alone is no better than random, because frequent givers give little. Gradient boosting on the same inputs (1,248) is within noise; removed.
 
 **Test 2: a different charity.** Karlan and List (2007): 50,083 donors of a US civil-liberties nonprofit, never used for fitting (its file allows a 7-input version). The model alone raised 37% less than the hand rule at the top 10% and 17% less at the top 20%. So the app ranks by the average of each donor's position under model and rule. On the half not used to set that weight (brackets: difference to the rule):
 
@@ -58,7 +58,7 @@ Across both charities and four list sizes, the blend was ahead of the rule in si
 
 **What was not blind.** The 20 inputs were chosen after a 9-input version had been scored on the holdout, and blending came after the model failed on the second file. A later cut (donors 4 to 27 months after their last gift) put the blend behind the rule at the top 20% (−$155; −$316 to −$7). So: safer than the model alone, not reliably better than the rule, which stays one click away.
 
-**What a pilot must show.** The response level did not transfer (7.3% expected on the second charity, 2.1% gave), so the app shows money as a range and resets it from a group's first 100 finished appeals. Both files asked everyone, so the model predicts who gives when asked, not what asking caused. The notebook sizes a pilot with a random fifth held back, analysed by assignment: 2,200 eligible donors show whether asking adds money at all (7,900 if a quarter would have come unasked); showing that the app's order beats the rule takes 74,000.
+**What a pilot must show.** The response level did not transfer (7.3% expected on the second charity, 2.1% gave), so the app shows money as a range and resets it from a group's first 100 finished appeals. Both files asked everyone, so the model predicts who gives when asked, not what asking caused. The notebook sizes a pilot with a random fifth held back, analysed by assignment: 2,200 eligible donors show whether asking adds money (7,900 if a quarter would have come unasked); showing that the app's order beats the rule takes 74,000.
 
 **Same model, both sides.** Tests hold the JavaScript to the notebook on 606 fixed cases; the app's code path reproduces the inputs for 99.8% of 19,879 held-out donors.
 

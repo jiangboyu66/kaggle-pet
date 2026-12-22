@@ -56,6 +56,8 @@ On the whole of the second charity’s file the model alone raised 37% less than
 
 **Every list size.** The four list sizes were our choice, so the notebook also walks both test sets from the top 2% to the top 98% in steps of 2%. The blend was never clearly behind the hand rule on either. The model alone was, at every size from 6% to 20% of the second charity's file. At the top of that file the blend cannot be told from the hand rule.
 
+**A few large gifts.** Gifts have a long tail, so the notebook also counts every gift in the test data at no more than $100, $50 and $25 and compares again at the top 20%. On the first charity the lead over the hand rule does not shrink: $109 per 1,000 asks as given, $151 with gifts counted at no more than $25. On the second charity the tail is where the model alone loses: $542 behind as given, level once gifts are counted at no more than $50. The blend is level with the hand rule as given and ahead at caps of $50 and $25. We added this look after the main results; it is a check on them, not a new test.
+
 ![Model alone and model with the hand rule, compared with the hand rule, at every list size](docs/media/every_list_size.png)
 
 Two cautions. We chose to blend after seeing both files, so this was not a blind test; the notebook's last section lists, for each result, what had already been seen when the test was chosen. And in one cut of the second file made afterwards, donors 4 to 27 months after their last gift, the blend was behind the hand rule at the top 20%, only just ($155 per 1,000 asks, interval $7 to $316). The hand rule is one click away in the app.

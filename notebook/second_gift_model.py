@@ -1147,6 +1147,60 @@ print(funnel.to_string(index=False))
 # which is the result of section 4 seen from the other side.
 
 # %% [markdown]
+# ### Does the result hang on a few very large gifts?
+#
+# Gifts have a long tail: a few donors give many times the typical amount, and a ranking could look good only
+# because it happened to catch some of them. So we count every gift in the test data at no more than a cap and
+# compare with the hand rule again, at the top 20% of the list. The scores are unchanged; only the money counted
+# changes.
+
+# %%
+N_TAIL = 100 if FAST else 500
+CAPS = (None, 100, 50, 25)
+tail_rows = []
+for j, (name, (ms, rs, g)) in enumerate(tests.items()):
+    scores = {"rule": rs, "model": ms, "blend": blend(ms, rs, BLEND_W)}
+    k = max(int(len(g) * 0.2), 1)
+    counted = {cap: g if cap is None else np.minimum(g, cap) for cap in CAPS}
+    r = np.random.default_rng(71 + j)
+    boot = {(m, cap): [] for m in scores for cap in CAPS}
+    for _ in range(N_TAIL):
+        i = r.integers(0, len(g), len(g))
+        for m, s in scores.items():
+            w = top_weights(s[i], k)
+            for cap in CAPS:
+                boot[m, cap].append(float(counted[cap][i] @ w) / k * 1000)
+    given = np.sort(g[g > 0])
+    print("%s: %d gifts; the largest 1%% of them are %.0f%% of the money, and the largest is $%.0f"
+          % (name, len(given), 100 * given[-max(len(given) // 100, 1):].sum() / given.sum(), given[-1]))
+    for cap in CAPS:
+        value = {m: per_1000(s, counted[cap], 0.2) for m, s in scores.items()}
+        row = dict(test=name, each_gift_counted="as given" if cap is None else "at most $%d" % cap,
+                   money_still_counted="%.0f%%" % (100 * counted[cap].sum() / g.sum()), **{m: round(v) for m, v in value.items()})
+        for m in ("model", "blend"):
+            d = np.array(boot[m, cap]) - np.array(boot["rule", cap])
+            row[m + " minus rule"] = "%+.0f (%+.0f to %+.0f)" % (value[m] - value["rule"], *np.percentile(d, [2.5, 97.5]))
+        tail_rows.append(row)
+tail_table = pd.DataFrame(tail_rows)
+print("\nTop 20%% of the list, dollars per 1,000 asks, 95%% intervals from %d draws" % N_TAIL)
+print(tail_table.to_string(index=False))
+
+# %% [markdown]
+# **Reading it.** On the first organisation nothing hangs on the tail. The largest 1% of gifts are 7% of the
+# money. Counting every gift at no more than $100 lowers all three rankings by the same $51, because the same
+# large givers are at the top of every list, and the lead over the hand rule stays where it was. Counting gifts
+# at no more than $25 makes the model's lead larger, $151 instead of $109: the advantage comes from ordinary
+# gifts, not from a lucky few.
+#
+# On the second organisation the tail is where the model alone loses. As given it is $542 behind the hand rule.
+# With gifts counted at no more than $50 the two are level (-$76, interval -$255 to +$117). The hand rule finds
+# the large givers there and the model alone does not. The two together keep them: level with the hand rule as
+# given and at a cap of $100, ahead of it at caps of $50 and $25.
+#
+# This is a look we added after the main results, so it is a check on them and not a new test. The intervals come
+# from a fresh set of draws and differ by a few dollars from the tables above.
+
+# %% [markdown]
 # ## 8. What a group can check on its own results
 #
 # A model that may not carry over needs a way to be caught. The app has two checks that run on a group's own asks
@@ -1718,7 +1772,8 @@ for where in dict.fromkeys([LIVE_MODEL, PUBLISHED_BRANCH]):
 # | The weight 0.5 | Set by the rule in section 7 on development data, by someone who had seen everything | Not changed since it was first set |
 # | The eight comparisons | List sizes and test halves were fixed when the blend was introduced | The 99% intervals, the words "only just" and the 2,000 draws were added after a first reading |
 # | Whole second file; donors 4 to 27 months after their last gift | Everything above | Added because a review asked. Extra looks |
-# | Every list size; the 10%, 20%, 40% table | Everything above | Added last, at the project owner's request. Extra looks |
+# | Every list size; the 10%, 20%, 40% table | Everything above | Added late, at the project owner's request. Extra looks |
+# | Gifts counted at no more than $100, $50, $25 | Everything above | Added last. A check on the main results, not a new test |
 # | The thresholds of the two checks (100 asks, 10,000 asks) | Chosen from the tables in section 8 | Choices, not test results |
 # | The pilot in section 8 | Nothing has been run | A proposal |
 #

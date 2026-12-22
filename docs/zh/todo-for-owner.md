@@ -104,7 +104,7 @@ Notebook 会自己下载两份公开数据：KDD Cup 1998（约 75 MB，来自 k
 
 ## 7. 提交 Kaggle Writeup（30 分钟）
 
-1. 在比赛页面新建 Writeup，把 `docs/writeup.md` 的正文贴进去。我用最严的口径数是 1,494 词，上限 1,500。**Kaggle 自己的计数可能不一样**，贴完看它显示多少，超了告诉我删哪里。
+1. 在比赛页面新建 Writeup，把 `docs/writeup.md` 的正文贴进去。我用最严的口径数是 1,499 词，上限 1,500。**Kaggle 自己的计数可能不一样**，贴完看它显示多少，超了告诉我删哪里。
 2. 把开头的 Demo 和 Code 链接留着，再加上 Notebook 链接和视频链接。
 3. 封面用 `docs/media/cover.png`。截图用 `docs/media/screenshot-1` 到 `screenshot-8`，图表用 `docs/media/value_per_1000_asks.png`、`every_list_size.png` 和 `second_organisation.png`。
 4. 把第 5 项的公开 Notebook 挂到 Writeup 上。
