@@ -82,14 +82,16 @@ simultaneous "pay" clicks, a payout), checks every answer, and deletes the space
 
 ## Connect the site
 
-1. Put the server's address in `site/config.js`:
-   `export const API_BASE = 'https://second-gift.YOUR-SUBDOMAIN.workers.dev';`
+1. In `site/config.js`, set `SITE` to your site's origin (for example `https://your-name.github.io`) and `SERVER` to
+   the server's address (`https://second-gift.YOUR-SUBDOMAIN.workers.dev`). Pages served from that origin use the
+   server. A copy of the pages served from anywhere else, such as `npm run serve` on your own machine, runs in
+   browser-only mode, because the server would not answer it.
 2. If the site is not at `https://jiangboyu66.github.io/kaggle-pet`, change `SITE_URL` and `ALLOWED_ORIGINS` in
    `wrangler.jsonc` to where it is, and run `npx wrangler deploy` again. Only the origins listed there may call the
    server from a browser.
 3. Publish the site again (`bash scripts/publish-pages.sh`). The footer of every page now says "Server mode".
 
-To go back, set `API_BASE` to `''` and publish again. Nothing else changes.
+To go back, set `SERVER` to `''` and publish again. Nothing else changes.
 
 ## Billplz sandbox (optional)
 

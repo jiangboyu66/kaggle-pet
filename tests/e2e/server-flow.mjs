@@ -85,10 +85,13 @@ async function clean(page, where) {
   const leak = /\bnull\b|\bundefined\b|\bNaN\b|\[object /.exec(text);
   assert.equal(leak, null, `${where}: the page shows “${leak?.[0]}” near “${leak ? text.slice(Math.max(0, leak.index - 40), leak.index + 40) : ''}”`);
 }
-/** A browser of its own, pointed at the server by the one line a deployment changes: config.js. */
+// Once the public site itself names the deployed server, its own config.js is used, untouched: that is what a visitor gets.
+const siteNamesServer = DEPLOYED ? await fetch(`${base}config.js?e2e=${Date.now()}`, { headers: { 'User-Agent': USER_AGENT } }).then((r) => r.text()).then((text) => text.includes(`'${DEPLOYED}'`)).catch(() => false) : false;
+if (DEPLOYED) console.log(siteNamesServer ? `${base} names ${DEPLOYED} in its own config.js: the pages run as a visitor gets them` : `${base} does not name ${DEPLOYED} yet: config.js is answered by this test, in its own browsers only`);
+/** A browser of its own, pointed at the server by the file a deployment changes: config.js. */
 async function device(viewport) {
   const ctx = await browser.newContext({ viewport, locale: 'en-GB', deviceScaleFactor: Number(process.env.SHOT_SCALE ?? 1) });
-  await ctx.route('**/config.js', (route) => route.fulfill({ contentType: 'text/javascript', body: `export const API_BASE = '${api}';` }));
+  if (!siteNamesServer) await ctx.route('**/config.js', (route) => route.fulfill({ contentType: 'text/javascript', body: `export const API_BASE = '${api}';` }));
   return ctx;
 }
 const cut = (ctx) => ctx.route(api + '/**', (route) => route.abort());

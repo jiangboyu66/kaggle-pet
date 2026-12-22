@@ -35,9 +35,11 @@ You need a free Cloudflare account and a computer with Node.js 22 or newer. Crea
 1. In a terminal, in the folder `server/`, run `npm install`, then `npx wrangler login` (a browser window opens for you to sign in), then `npx wrangler deploy`. The last command creates the server and its database and prints the server's address. Keep the whole line: it has the Worker's name, then your account's `workers.dev` subdomain, then `workers.dev`.
 2. Give the server its secret: a random text of 32 characters or more, which you paste when `npx wrangler secret put SIGNING_SECRET` asks for it. Do not write it down in the repository, in a chat or in an email. If it is lost, set a new one: links made before then stop working, and a payment in progress at that moment is not recorded. The ledgers already stored are untouched.
 3. From the repository's main folder run `npm run check-server -- <the server's address>`. Every line should say `ok`.
-4. Put the server's address in `site/config.js`, publish the site again (`bash scripts/publish-pages.sh`), and check that the footer of every page now says "Server mode".
+4. In `site/config.js`, put the site's origin in `SITE` and the server's address in `SERVER`, publish the site again (`bash scripts/publish-pages.sh`), and check that the footer of every page now says "Server mode". Pages served from that origin use the server; a copy of the pages opened from anywhere else runs in browser-only mode.
 
-To go back, empty the address in `site/config.js` and publish again.
+To go back, set `SERVER` to `''` in `site/config.js` and publish again.
+
+**State on 23 December 2026:** these four steps are done for the public demo. The server is at `https://second-gift.second-gift.workers.dev`, in the owner's Cloudflare account, and the public site uses it.
 
 **Optional: Billplz's sandbox.** With a Billplz *sandbox* account (separate from a real Billplz account) and three more secrets, a donor's checkout goes through Billplz's test environment. Steps are in `server/README.md`. This adapter has not yet been run against the real sandbox: make one test gift before showing it to anyone.
 

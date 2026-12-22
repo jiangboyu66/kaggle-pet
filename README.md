@@ -23,12 +23,12 @@ Entry for the Kaggle hackathon [PetFinder.my - AI Fur Good](https://www.kaggle.c
 
 ## Two modes
 
-One line in [`site/config.js`](site/config.js) decides where the ledger lives. The footer of every page says which mode it is in.
+Two lines in [`site/config.js`](site/config.js) decide where the ledger lives: the address of the public site and the address of the server. Pages served from that site use the server; a copy served from anywhere else does not. The footer of every page says which mode it is in.
 
-- **Browser-only mode** (the public demo today). The ledger, the signing key and the simulated bank are in the visitor's browser. Nothing can go down and nothing costs anything, but a page that holds the key could forge anything, so the safeguards are a demonstration.
-- **Server mode.** The server in [`server/`](server/README.md), one Cloudflare Worker with a D1 database, signs the links, records a gift only from a payment event it has verified, records each payment once, and counts the limits where a page cannot clear them. A gift made on a phone shows on the fundraiser's computer within seconds. Optionally a checkout goes through Billplz's sandbox.
+- **Browser-only mode** (any copy that is not the public site: your own machine, a fork). The ledger, the signing key and the simulated bank are in the visitor's browser. Nothing can go down and nothing costs anything, but a page that holds the key could forge anything, so the safeguards are a demonstration.
+- **Server mode** (the public demo, since 23 December 2026). The server in [`server/`](server/README.md), one Cloudflare Worker with a D1 database, signs the links, records a gift only from a payment event it has verified, records each payment once, and counts the limits where a page cannot clear them. A gift made on a phone shows on the fundraiser's computer within seconds. Optionally a checkout goes through Billplz's sandbox.
 
-The server is written and tested (unit tests against an in-memory database, and a real browser on two devices against Cloudflare's local runtime). It is **not deployed yet**, and its Billplz adapter has **not been run against Billplz's real sandbox**.
+The server is deployed on Cloudflare's free plan, at `https://second-gift.second-gift.workers.dev`, and answers the public site only. It is tested three ways: unit tests against an in-memory database; a real browser on two devices against Cloudflare's local runtime; and, on 23 December 2026, the same two-device browser test through the public pages against the deployed server (all 13 steps pass). Its Billplz adapter has **not been run against Billplz's real sandbox**.
 
 ## Does the model work?
 
@@ -97,7 +97,7 @@ To rebuild the model, run the notebook; it downloads the two public datasets it 
 | `site/` | The static site. `index.html` (who to ask), `give.html` (donor), `ledger.html` (bills, checking and ledger), `about.html` |
 | `site/js/core/` | Logic with no page code: features, scoring, rules, signed links, payment interface, ledger, abuse checks, CSV reader |
 | `site/model/model.json` | The model, exactly as exported by the notebook |
-| `site/config.js` | One setting: browser-only mode, or the address of the server |
+| `site/config.js` | Where the ledger lives: the public site's address and the server's. Any other copy of the pages runs in browser-only mode |
 | `server/` | The optional server: a Cloudflare Worker and D1 database that sign links, verify payment events and keep the ledger. It imports `site/js/core/` |
 | `notebook/` | The analysis. `.py` is the source (jupytext); `.ipynb` is the executed copy |
 | `tests/` | Unit tests, parity fixtures and the two browser tests |

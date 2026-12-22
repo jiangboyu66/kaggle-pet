@@ -2,7 +2,7 @@
 
 Each decision says what we chose, what we did not, and when to switch. Documentation in this folder is CC BY 4.0.
 
-The site runs in one of two modes, set by one line in `site/config.js`. In **browser-only mode** everything happens in the visitor's browser. In **server mode** the server in `server/` signs the links, checks payment events and keeps the ledger. Decisions 1 to 18 hold in both modes unless they say otherwise; 19 to 23 are about the server. On 22 December 2026 the public demo is in browser-only mode, because the server has been tested but not yet deployed.
+The site runs in one of two modes, set in `site/config.js`. In **browser-only mode** everything happens in the visitor's browser. In **server mode** the server in `server/` signs the links, checks payment events and keeps the ledger. Decisions 1 to 18 hold in both modes unless they say otherwise; 19 to 23 are about the server. Since 23 December 2026 the public demo is in server mode. A copy of the pages served from anywhere else runs in browser-only mode, because the server answers the public site only.
 
 ## 1. Static site, model in the browser
 
@@ -49,10 +49,10 @@ The site runs in one of two modes, set by one line in `site/config.js`. In **bro
 
 ## 8. Where the ledger lives
 
-**Chose:** two places, chosen by `API_BASE` in `site/config.js`.
+**Chose:** two places. `site/config.js` names the public site and the server: pages served from that site keep their ledger on the server, and any other copy of the pages keeps it in the browser.
 
-- *Browser-only mode* (the setting is empty): the browser's localStorage. It cannot go down during judging, costs nothing and needs no account. The price is that each visitor has a ledger of their own and the signing key is in the page. The footer of every page says so. Writes from two tabs of one browser are serialised with the Web Locks API; without it two tabs could write the same sequence number and break the chain, which a test demonstrates.
-- *Server mode* (the setting is the server's address): a D1 database behind the server in `server/`. The server runs the same `core/` modules, the key never reaches a page, and a gift made on a phone shows on the fundraiser's computer within seconds.
+- *Browser-only mode* (no server is named, or the pages are not served from the site that the server answers): the browser's localStorage. It cannot go down during judging, costs nothing and needs no account. The price is that each visitor has a ledger of their own and the signing key is in the page. The footer of every page says so. Writes from two tabs of one browser are serialised with the Web Locks API; without it two tabs could write the same sequence number and break the chain, which a test demonstrates.
+- *Server mode* (the public demo): a D1 database behind the server in `server/`. The server runs the same `core/` modules, the key never reaches a page, and a gift made on a phone shows on the fundraiser's computer within seconds.
 
 **Did not choose:** making the server the only mode. If the server were unreachable, or its free allowance used up for the day, a judge would find a dead demo. We also did not let server mode fall back to the browser when the server fails: the pages say "Not connected" and show nothing as recorded, because a fallback that looks like success is worse than an error.
 **Switch when:** real money is involved. Then server mode with sign-in is the minimum (see 20), and browser-only mode should be removed.
