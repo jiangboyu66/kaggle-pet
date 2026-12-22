@@ -9,6 +9,10 @@
 //       BASE=https://jiangboyu66.github.io/kaggle-pet/ node scripts/make-walkthrough.mjs <out-dir>
 // With BASE the pages are the public demo's own, fetched over the network, after a check that every file there
 // is the same as in site/. Without it they are served from site/ on this machine, and the film says so.
+// The film follows the mode the pages are in (site/config.js): browser-only, or with the server in server/.
+// To film this checkout in server mode against a server on this machine, give the server's address and the port
+// this script should serve the pages on (the server must allow that origin):
+//       API=http://127.0.0.1:8787 PORT=8080 node scripts/make-walkthrough.mjs <out-dir>
 // Makes <out-dir>/walkthrough.mp4, walkthrough.srt and narration.md (each caption with its time).
 // STILLS=1 keeps the pictures and skips the film; UNTIL=<scene number> stops early. Both are for checking.
 import { chromium } from 'playwright-core';
@@ -27,6 +31,7 @@ const LIMIT_SECONDS = 178;           // the competition allows three minutes
 const END_CARD_SECONDS = 6;
 const W = 1152, H = 648, VIEW_H = 560, ADDRESS_H = 26;
 const PUBLIC = process.env.BASE ? new URL(process.env.BASE.replace(/\/?$/, '/')) : null;
+const LOCAL_API = PUBLIC ? '' : (process.env.API ?? '').replace(/\/+$/, '');
 
 // ---- a small local server: the product, the stage, and the notebook's pictures -------------------------
 const ROOTS = [['/_stage/', join(HERE, 'walkthrough/')], ['/_media/', join(HERE, '../docs/media/')], ['/', join(HERE, '../site/')]];
@@ -35,12 +40,13 @@ const server = createServer(async (req, res) => {
   const path = normalize(decodeURIComponent(new URL(req.url, 'http://x').pathname)).replace(/^(\.\.[/\\])+/, '');
   const [prefix, root] = ROOTS.find(([p]) => path.startsWith(p));
   const rest = path.slice(prefix.length) || 'index.html';
+  if (LOCAL_API && path === '/config.js') return res.writeHead(200, { 'content-type': 'text/javascript' }).end(`export const API_BASE = ${JSON.stringify(LOCAL_API)};\n`);
   try {
     const body = await readFile(join(root, rest));
     res.writeHead(200, { 'content-type': TYPES[extname(rest)] ?? 'text/html' }).end(body);
   } catch { res.writeHead(404).end('not found'); }
 });
-await new Promise((r) => server.listen(0, '127.0.0.1', r));
+await new Promise((r) => server.listen(Number(process.env.PORT ?? 0), '127.0.0.1', r));
 const local = `http://127.0.0.1:${server.address().port}/`;
 // The product's pages: the public demo, or this machine. The stage and the notebook's pictures are always local files.
 const base = PUBLIC ? PUBLIC.href : local;
@@ -223,6 +229,24 @@ try {
   // Before the film starts, and not shown: a rescuer puts one vet bill on file, through the same form a visitor uses.
   // The film then shows the part that protects donors, a second person checking it.
   await desk.frame().goto(base + 'ledger.html');
+  // Which mode are the pages in? Read from the file that decides it. A few captions and one text differ.
+  const withServer = await desk.frame().evaluate(async () => (await import('./config.js')).API_BASE !== '');
+  console.log(withServer ? 'the pages are in server mode' : 'the pages are in browser-only mode');
+  const inMode = withServer ? {
+    appeal: 'The server signs her personal link; the app writes a short message. The group sends it itself.',
+    checkout: 'The bank is on the server: it signs the outcome with a key this page never sees',
+    twice: 'The server counts a repeated confirmation once and refuses a made-up one.',
+    ledger: 'Every step is a new line in the server’s ledger. Nothing is edited.',
+    hosting: 'Hosting and inference cost nothing: static files, a free-plan server, a model in the browser.',
+    foot: 'Static files and one small server, both on free plans. The model is an 18 KB file that runs in the visitor’s browser. No paid API.',
+  } : {
+    appeal: 'The app writes her appeal: a signed personal link and a short message. The group sends it itself.',
+    checkout: 'Sandbox: there is no bank',
+    twice: 'The same confirmation delivered twice counts once. A made-up one is refused.',
+    ledger: 'Every step is a new line in a ledger that is never edited.',
+    hosting: 'Hosting and inference cost nothing: static files, and the model runs in the browser.',
+    foot: 'Static files on free hosting. The model is an 18 KB file that runs in the visitor’s browser. No paid API.',
+  };
   await desk.loc.getByRole('button', { name: 'Add a vet bill' }).click();
   await desk.loc.getByLabel('Animal’s name').fill('Comel');
   await desk.loc.getByLabel('Kind').selectOption('cat');
@@ -306,7 +330,7 @@ try {
   await point(desk, rows.locator('.badge.no_consent').first(), { rest: 1.4 });
 
   scene(3, 'A simulated payment, recorded once');
-  await say('The app writes her appeal: a signed personal link and a short message. The group sends it itself.');
+  await say(inMode.appeal);
   await click(desk, mine.getByRole('button', { name: 'Create appeal' }), { rest: 0.4 });
   const comel = await desk.loc.locator('#bill-pick option', { hasText: 'Comel' }).getAttribute('value');
   await point(desk, desk.loc.locator('#bill-pick'), { rest: 0.3 });
@@ -329,7 +353,7 @@ try {
   await point(phone, phone.loc.getByText(/to go\./).first(), { rest: 0.8, dx: 0.2, margin: 60 });
   await say('She gives fifty ringgit. Payments are simulated: no money moves.');
   await click(phone, phone.loc.locator('.amounts button').first(), { rest: 0.4, margin: 70 });
-  await clickTwice(phone, phone.loc.getByRole('button', { name: 'Give RM 50' }), { after: () => phone.loc.getByText('Sandbox: there is no bank').waitFor(), rest: 1.0, margin: 60 });
+  await clickTwice(phone, phone.loc.getByRole('button', { name: 'Give RM 50' }), { after: () => phone.loc.getByText(inMode.checkout).waitFor(), rest: 1.0, margin: 60 });
   await say('Two clicks on pay still make one payment.');
   await clickTwice(phone, phone.loc.getByRole('button', { name: 'Simulate: payment succeeded' }), { after: () => phone.loc.getByText(/Thank you\. Comel is RM [\d.]+ closer\./).waitFor(), rest: 0.9, margin: 60 });
   await say('The receipt shows the provider’s fee and what reaches the bill.');
@@ -339,7 +363,7 @@ try {
   assert.match((await forBill.innerText()).replace(/\s+/g, ' '), /For the bill RM 49\.25/, 'and RM 49.25 reaches the bill');
   await point(phone, fee, { rest: 1.0, dx: 0.7, margin: 70 });
   await point(phone, forBill, { rest: 1.4, dx: 0.7, margin: 70 });
-  await say('The same confirmation delivered twice counts once. A made-up one is refused.');
+  await say(inMode.twice);
   await click(phone, phone.loc.getByText('For reviewers: test the safeguards'), { rest: 0.3, margin: 70 });
   await click(phone, phone.loc.locator('#test-again'), { after: () => phone.loc.getByText(/Delivered the same payment callback again: duplicate\. Ledger entries before (\d+), after \1\./).waitFor(), rest: 1.3, margin: 70 });
   await click(phone, phone.loc.getByRole('button', { name: 'Test: send a made-up confirmation' }), { after: () => phone.loc.getByText(/Refused: .+ Nothing was recorded\./).waitFor(), rest: 1.5, margin: 70 });
@@ -348,7 +372,7 @@ try {
   await comelCard.waitFor();
   await mode('desk');
   await place(at.x = 900, at.y = 300);
-  await say('Every step is a new line in a ledger that is never edited.');
+  await say(inMode.ledger);
   await reveal(desk, desk.loc.locator('#entries tbody tr').first(), { to: 0.55 });
   const steps = await desk.loc.locator('#entries tbody .badge').allInnerTexts();
   assert.equal(steps.filter((t) => t === 'pledged').length, 1, 'four clicks made one pledge: ' + steps.join(', '));
@@ -391,11 +415,11 @@ try {
     table.append(head, body);
     document.querySelector('#card-src').textContent = 'From the write-up. Where each number comes from: docs/unit-economics.md.';
     document.querySelector('#card-title').textContent = c.title;
-    document.querySelector('#card-foot').textContent = 'Static files on free hosting. The model is an 18 KB file that runs in the visitor’s browser. No paid API.';
-  }, cost);
+    document.querySelector('#card-foot').textContent = c.foot;
+  }, { ...cost, foot: inMode.foot });
   await mode('card');
   await place(at.x = 1040, at.y = 420);
-  await say('Hosting and inference cost nothing: static files, and the model runs in the browser.');
+  await say(inMode.hosting);
   const zero = await stage.locator('#card-table tr.zero td').first().boundingBox();
   await moveTo(zero.x + 120, zero.y + zero.height / 2); hold(0.8);
   await say('The real costs are payment fees and paid messages. In the floor case the project fails.');
