@@ -1404,7 +1404,8 @@ for amount in (10, 30, 100, 300, 1000, 10000, 100000):
 # * The app's feature builder reproduces the file's own fields for 99.8% of these 19,879 donors, on all 20
 #   features. The rest are donors whose "last gift" fields in the file do not match their listed gifts.
 # * Scored through the app's code path, these donors raise the same money as when scored the way the model was
-#   fitted: the two differ by $1 to $9 per 1,000 asks at every list size.
+#   fitted: the two differ by $1 to $9 per 1,000 asks at every list size. The 60 donors whose score moves by more
+#   than 1% are the 43 whose fields do not match and 17 with a gift above $100, which the app counts as $100.
 # * On this fifth of the file alone, the model is not clearly ahead of the hand rule: every interval includes
 #   zero. These are newer donors with short histories, and the group is a fifth the size of the holdout. Read
 #   this as a check of the code path, not as a second estimate of what the model is worth.
