@@ -1,0 +1,15 @@
+{
+  "name": "second-gift-server",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "license": "MIT",
+  "description": "The server side of Second Gift: signs appeal links, records payments once, keeps the ledger in Cloudflare D1.",
+  "scripts": {
+    "dev": "wrangler dev",
+    "deploy": "wrangler deploy"
+  },
+  "devDependencies": {
+    "wrangler": "^4.45.0"
+  }
+}

@@ -1,7 +1,8 @@
-import { frame, h, $, fill, rm, pct, store, preset, provider, ledger, withLimiter, clearLimits, deviceId, fail, ruleTag, allBills, closeStalePledges, DEMO_SECRET } from '../app.js';
-import { readAppeal, greetingName } from '../core/appeal.js';
-import { splitCharge, giftToCover, RAIL_NAMES, MIN_ASK_SEN, TIP_SEN } from '../core/rules.js';
-import { assessPledge, recordFailedPayment, releasePledge } from '../core/guard.js';
+import { frame, h, $, fill, rm, pct, store, preset, ledger, clearLimits, fail, ruleTag, allBills, serverMode, onLedgerChange } from '../app.js';
+import { openAppeal, refreshDonor, startGift, settle as settlePayment, redeliver, forgeConfirmation, answer, watch, madeHere } from '../gateway.js';
+import { isDown } from '../remote.js';
+import { greetingName } from '../core/appeal.js';
+import { splitCharge, giftToCover, FEE_PRESETS, RAIL_NAMES, MIN_ASK_SEN, TIP_SEN } from '../core/rules.js';
 import { Ledger } from '../core/ledger.js';
 import { sha256Hex, randomId } from '../core/crypto.js';
 
@@ -10,7 +11,9 @@ const app = $('#app');
 const opened = Date.now();
 const MAX_GIFT_SEN = 5_000_000;
 const MONTH_NAMES = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
-let appeal, bill, chosen, tipOn = false, donationId, busy = false;
+let token, appeal, bill, chosen, tipOn = false, donationId, busy = false;
+/** The fee table this link was made with. In server mode it is part of the signed link. */
+const fees = () => (Object.hasOwn(FEE_PRESETS, appeal?.fees ?? '') ? FEE_PRESETS[appeal.fees] : preset());
 
 const findBill = (id) => allBills().find((b) => b.id === id);
 const totalsFor = (b) => ledger.bills()[b.id] ?? { countedSen: 0, waitingReviewSen: 0, givers: 0, shares: {} };
@@ -21,12 +24,12 @@ const day = (e) => new Date(e.at).toLocaleDateString('en-MY', { day: 'numeric', 
 const tip = () => (tipOn ? TIP_SEN : 0);
 const people = (n) => (n === 1 ? '1 person' : `${n} people`);
 
-/** A line for the donor about their own last gift. Only this browser knows it in the demo; a server would look it up. */
+/** A line for the donor about their own last gift. The name and the gift travel with the link; the server keeps neither. */
 function greeting() {
-  const mine = store.get('appeals', []).find((a) => a.appealId === appeal.appealId);
+  const mine = appeal.greet;
   if (!mine?.lastGiftSen || !mine.lastMonth) return h('p', { class: 'greeting' }, 'Thank you for giving before.');
   const y = Math.floor((mine.lastMonth - 1) / 12);
-  const hello = greetingName(mine.donorName) ? `Hello ${greetingName(mine.donorName)}. ` : '';
+  const hello = greetingName(mine.name) ? `Hello ${greetingName(mine.name)}. ` : '';
   return h('p', { class: 'greeting' }, `${hello}Thank you for your gift of ${rm(mine.lastGiftSen)} in ${MONTH_NAMES[mine.lastMonth - y * 12 - 1]} ${y}.`);
 }
 
@@ -84,13 +87,14 @@ function myGifts() {
   const trackers = ids.map(tracker).filter(Boolean);
   if (!trackers.length) return null;
   return h('div', { class: 'card' }, h('h2', {}, trackers.length === 1 ? 'Where your gift is now' : 'Where your gifts are now'), trackers.slice(0, 3),
-    h('p', { class: 'small muted' }, trackers.length > 3 ? `Showing your latest 3 of ${trackers.length} gifts. ` : null, 'Read from the ledger. In this demo the ledger lives in this browser.'));
+    h('p', { class: 'small muted' }, trackers.length > 3 ? `Showing your latest 3 of ${trackers.length} gifts. ` : null, serverMode ? 'Read from the ledger on the server.' : 'Read from the ledger. In this demo the ledger lives in this browser.'));
 }
 
 const blocked = (reasons) => h('div', { class: 'note bad', role: 'alert' }, reasons.join(' '),
-  h('p', { class: 'small', style: 'margin:.4rem 0 0' }, 'Trying the demo? This is the abuse protection at work. ',
-    h('button', { class: 'link', onclick: () => { clearLimits(); chooser(h('div', { class: 'note ok', role: 'status' }, 'Limits cleared for this browser. In a real deployment the counters are kept on a server, where a visitor cannot clear them.')); } }, 'Clear the limits in this browser'),
-    ' to carry on.'));
+  h('p', { class: 'small', style: 'margin:.4rem 0 0' }, 'Trying the demo? This is the abuse protection at work. ', serverMode
+    ? 'The counters are kept on the server, where a page cannot clear them. A new appeal link, or a few minutes’ wait, lets you carry on.'
+    : [h('button', { class: 'link', onclick: () => { clearLimits(); chooser(h('div', { class: 'note ok', role: 'status' }, 'Limits cleared for this browser. In a real deployment the counters are kept on a server, where a visitor cannot clear them.')); } }, 'Clear the limits in this browser'),
+      ' to carry on.']));
 
 function otherBills() {
   // Bills of the same rescuer come first.
@@ -107,12 +111,12 @@ function optOut() {
   const box = h('p', { class: 'small muted optout' });
   const gone = () => Ledger.optedOut(ledger.entries()).has(appeal.donorId);
   const skipped = () => Ledger.skipped(ledger.entries()).has(appeal.appealId);
-  const tap = (label, act) => h('button', { class: 'link', onclick: async () => { try { await act(); draw(); } catch (err) { fail(err, app); } } }, label);
+  const tap = (label, kind) => h('button', { class: 'link', onclick: async () => { try { await answer({ token, appeal, kind }); draw(); } catch (err) { fail(err, app); } } }, label);
   const draw = () => fill(box, gone() ? ['You asked not to be contacted again, and that is on record. This link keeps working if you ever want to give. Tapped by mistake? ',
-    tap('You may contact me after all', () => ledger.optIn(appeal.donorId, appeal.appealId))]
+    tap('You may contact me after all', 'optin')]
     : [skipped() ? 'You said “not this time”, and that is on record: nobody will remind you about this bill. This link keeps working if you change your mind. '
-      : [tap('Not this time', () => ledger.skip(appeal.donorId, appeal.appealId)), ' · '],
-    tap('Don’t ask me again', () => ledger.optOut(appeal.donorId, appeal.appealId))]);
+      : [tap('Not this time', 'skip'), ' · '],
+    tap('Don’t ask me again', 'optout')]);
   draw();
   return box;
 }
@@ -129,7 +133,7 @@ function chooser(message) {
   const left = leftFor(bill);
   if (left <= 0) return void covered(message);
   const top = appeal.ladder[appeal.ladder.length - 1];
-  const cover = giftToCover(left, preset(), tip());
+  const cover = giftToCover(left, fees(), tip());
   // Offer "cover the rest" when it is within reach of what this donor is being asked for.
   const offerCover = cover <= 3 * top && !appeal.ladder.includes(cover);
   const custom = h('input', { type: 'number', id: 'custom', min: MIN_ASK_SEN / 100, max: MAX_GIFT_SEN / 100, step: 1, inputmode: 'decimal', placeholder: 'Other amount (RM)', 'aria-label': 'Other amount in RM', style: 'width:100%' });
@@ -148,7 +152,7 @@ function chooser(message) {
     const valid = Number.isInteger(sen) && sen >= MIN_ASK_SEN && sen <= MAX_GIFT_SEN;
     pay.disabled = !valid;
     if (!valid) { pay.textContent = 'Give'; return void fill(info, `Enter an amount between ${rm(MIN_ASK_SEN)} and ${rm(MAX_GIFT_SEN)}.`); }
-    const c = splitCharge(sen, tip(), preset()), net = c.giftNetSen;
+    const c = splitCharge(sen, tip(), fees()), net = c.giftNetSen;
     pay.textContent = `Give ${rm(c.chargedSen)}`;
     fill(info, `Pay by ${c.rail.name}.`, ruleTag(), ` The provider keeps ${rm(c.feeSen)} (${pct(c.rail.feeShare)}). `,
       net > left ? `${rm(left)} covers the rest of ${bill.animal}’s bill. The other ${rm(net - left)} is held for ${bill.rescuer}’s next bill.`
@@ -171,14 +175,15 @@ async function startPayment() {
   try {
     if (leftFor(bill) <= 0) return void chooser(); // the bill was covered while this page was open
     donationId ??= randomId('don');
-    const verdict = withLimiter((lim) => assessPledge({ deviceId: deviceId(), appealId: appeal.appealId, amountSen: chosen, ladder: appeal.ladder, secondsOnPage: (Date.now() - opened) / 1000, now: Date.now() }, lim));
-    if (verdict.action === 'block') { donationId = undefined; return void chooser(blocked(verdict.reasons)); }
-    const c = splitCharge(chosen, tip(), preset());
-    await ledger.pledge({ donationId, amountSen: c.chargedSen, tipSen: tip(), donorId: appeal.donorId, appealId: appeal.appealId, billId: bill.id, rail: c.rail.id });
-    if (verdict.action === 'review') await ledger.flag(verdict.reasons.join(' '), { donationId, amountSen: c.chargedSen });
-    const payment = await provider().createPayment({ intentId: donationId, amountSen: c.chargedSen, rail: c.rail.id, reference: bill.id });
-    await checkout(payment);
-  } catch (err) { fail(err, app); } finally { busy = false; }
+    const started = await startGift({ token, appeal, bill, giftSen: chosen, tip: tipOn, donationId, secondsOnPage: (Date.now() - opened) / 1000, feePreset: fees() });
+    if (started.blocked) { donationId = undefined; return void chooser(blocked(started.blocked)); }
+    await checkout(started.payment);
+  } catch (err) {
+    donationId = undefined; // whatever happened to this try, the next one is a new pledge
+    if (err.code === 'covered' || err.code === 'closed') { bill = findBill(bill.id) ?? bill; return void chooser(h('div', { class: 'note info', role: 'status' }, err.message + ' Nothing was taken.')); }
+    if (isDown(err)) return void chooser(h('div', { class: 'note bad', role: 'alert' }, 'The server did not answer, so your gift was not started and nothing was taken. Try again in a moment.'));
+    fail(err, app);
+  } finally { busy = false; }
 }
 
 async function qr(text) {
@@ -195,13 +200,6 @@ async function qr(text) {
   return box;
 }
 
-/** A pledge on this link that was started and neither paid nor closed, with its payment. */
-function unfinished() {
-  const entries = ledger.entries();
-  const pledged = [...entries].reverse().find((e) => e.type === 'pledged' && e.appealId === appeal.appealId && Ledger.stateOf(entries, e.donationId) === 'pledged');
-  return pledged ?? null;
-}
-
 async function checkout(payment, resumed) {
   // A gift that was flagged when it was pledged is not assigned to the bill until a person has looked at it.
   const held = ledger.entries().some((e) => e.type === 'review' && e.donationId === payment.intentId && !e.eventId && !e.resolvesSeq);
@@ -210,28 +208,38 @@ async function checkout(payment, resumed) {
     busy = true;
     try {
       const leftBefore = leftFor(bill);
-      const cb = await provider().simulate(payment.paymentId, outcome);
-      const result = await ledger.applyCallback(cb.rawBody, cb.signature);
+      const result = await settlePayment({ token, appeal, bill, payment, outcome, cancelled, held });
       if (outcome === 'failed') {
         donationId = undefined;
-        if (cancelled) {
-          withLimiter((lim) => releasePledge(appeal.appealId, lim)); // changing one's mind does not use up the link
-          return void chooser(h('div', { class: 'note info', role: 'status' }, 'That payment was cancelled. Nothing was taken.'));
-        }
-        withLimiter((lim) => recordFailedPayment(deviceId(), lim, Date.now()));
+        if (cancelled) return void chooser(h('div', { class: 'note info', role: 'status' }, 'That payment was cancelled. Nothing was taken.'));
         return void chooser(h('div', { class: 'note bad', role: 'alert' }, 'The payment did not go through. Nothing was taken. You can try again.'));
       }
-      if (result.status === 'applied' && !held) await ledger.allocate(payment.intentId, bill.id);
       donationId = undefined; // the next gift from this page is a new donation
-      receipt(payment, cb, result, held, leftBefore);
-    } catch (err) { fail(err, app); } finally { busy = false; }
+      receipt(payment, result, held, leftBefore);
+    } catch (err) {
+      // No answer is not a "no": the server may or may not have recorded the payment, and this page must not guess.
+      if (isDown(err)) return void fill(app, header(), h('div', { class: 'note bad', role: 'alert' }, h('strong', {}, 'The server did not answer. '),
+        'This page does not know whether your payment was recorded, so it shows it as neither. A payment is recorded once at most: checking again cannot charge you twice.',
+        h('div', { class: 'row', style: 'margin-top:.6rem' }, h('button', { onclick: () => location.reload() }, 'Check again'))));
+      fail(err, app);
+    } finally { busy = false; }
   };
   const railName = RAIL_NAMES[payment.rail] ?? payment.rail;
+  const started = resumed ? h('div', { class: 'note warn', role: 'status' }, `You started this payment at ${new Date(payment.createdAt).toLocaleTimeString('en-MY', { hour: 'numeric', minute: '2-digit' })} and did not finish it. Finish it here, or go back and change it.`) : null;
+  if (payment.checkout?.kind === 'billplz') {
+    // The checkout is Billplz's own sandbox page. The link is remembered here so the donor finds their page again afterwards.
+    store.set('return:' + payment.intentId, token);
+    return void fill(app, header(), h('div', { class: 'card' },
+      h('h2', {}, `Pay ${rm(payment.amountSen)} through Billplz’s sandbox`), started,
+      h('div', { class: 'note info' }, 'This leaves the demo for a test page run by Billplz, a Malaysian payment provider. It is their sandbox: no real money moves there either, and you need no bank account. Choose any test bank and approve.'),
+      h('div', { class: 'row' }, h('a', { href: payment.checkout.url, rel: 'noopener' }, h('button', { class: 'primary', type: 'button' }, 'Continue to Billplz’s sandbox'))),
+      h('p', { class: 'small muted', style: 'margin:.8rem 0 0' }, 'When Billplz sends you back, this page shows your gift once Billplz has confirmed it to the server. A checkout left open is closed after 30 minutes.')));
+  }
   fill(app, header(), h('div', { class: 'card' },
-    h('h2', {}, `Pay ${rm(payment.amountSen)} by ${railName}`),
-    resumed ? h('div', { class: 'note warn', role: 'status' }, `You started this payment at ${new Date(payment.createdAt).toLocaleTimeString('en-MY', { hour: 'numeric', minute: '2-digit' })} and did not finish it. Finish it here, or go back and change it.`) : null,
+    h('h2', {}, `Pay ${rm(payment.amountSen)} by ${railName}`), started,
     payment.rail === 'duitnow_qr' ? await qr(payment.checkout.payload) : h('p', { class: 'muted' }, 'A real checkout would send you to your bank here.'),
-    h('div', { class: 'note info' }, 'Sandbox: there is no bank on the other side. Use the buttons to play the bank’s part.'),
+    h('div', { class: 'note info' }, serverMode ? 'Sandbox: there is no bank on the other side. Use the buttons to tell the simulated bank what to do. The bank is on the server: it signs the outcome with a key this page never sees, and only that signed outcome is recorded.'
+      : 'Sandbox: there is no bank on the other side. Use the buttons to play the bank’s part.'),
     h('div', { class: 'row' },
       h('button', { class: 'primary grow', onclick: () => settle('succeeded') }, 'Simulate: payment succeeded'),
       h('button', { class: 'grow', onclick: () => settle('failed') }, 'Simulate: payment failed')),
@@ -262,7 +270,7 @@ function thankYouCard(b, isCovered) {
       h('span', { class: 'small muted' }, 'Drawn in your browser from the illustration and the bill’s own figures.')));
 }
 
-function receipt(payment, cb, result, held, leftBefore) {
+function receipt(payment, result, held, leftBefore) {
   const entries = ledger.entries();
   const entry = entries.find((e) => e.donationId === payment.intentId && e.type === 'paid');
   const part = Ledger.split(entries, payment.intentId), net = part.gift;
@@ -281,15 +289,26 @@ function receipt(payment, cb, result, held, leftBefore) {
       ...(part.tip ? [['For the platform', rm(part.tip)]] : []),
       ['Ledger entry', '#' + (entry?.seq ?? '–') + ' ' + (entry?.hash ?? '').slice(0, 10)],
       ['Status', result.status === 'duplicate' ? 'already recorded' : held ? 'paid, waiting for review' : 'paid and assigned to the bill'], ['Receipt', 'DEMO, not a tax receipt']].map(([k, v]) => h('div', {}, h('dt', {}, k), h('dd', {}, v)))),
-    h('p', { class: 'small muted' }, 'In this demo the ledger is kept in this browser, so the fundraiser’s pages show this gift only when opened in the same browser. A real deployment keeps it on a server.'),
-    h('div', { class: 'row' }, h('a', { href: 'ledger.html' }, h('button', { class: 'primary', type: 'button' }, 'See it in the ledger'))),
-    h('details', { class: 'tests' }, h('summary', {}, 'For reviewers: test the safeguards'),
-      h('p', { class: 'small muted' }, 'Payment providers sometimes deliver the same confirmation twice. This sends it again.'),
-      h('button', { onclick: async () => {
-        const before = ledger.entries().length;
-        const r = await ledger.applyCallback(cb.rawBody, cb.signature);
-        fill(again, h('div', { class: 'note ok', role: 'status' }, `Delivered the same payment callback again: ${r.status}. Ledger entries before ${before}, after ${ledger.entries().length}. Nothing was counted twice.`));
-      } }, 'Test: deliver the callback again'), again)),
+    h('p', { class: 'small muted' }, !serverMode ? 'In this demo the ledger is kept in this browser, so the fundraiser’s pages show this gift only when opened in the same browser. A real deployment keeps it on a server.'
+      : madeHere(token) ? 'The ledger is kept on the server. The fundraiser’s pages show this gift within a few seconds.'
+      : 'The ledger is kept on the server. The fundraiser’s pages, on the device where this link was made, show this gift within a few seconds.'),
+    madeHere(token) ? h('div', { class: 'row' }, h('a', { href: 'ledger.html' }, h('button', { class: 'primary', type: 'button' }, 'See it in the ledger'))) : null,
+    payment.checkout?.kind === 'billplz' ? null : h('details', { class: 'tests' }, h('summary', {}, 'For reviewers: test the safeguards'),
+      h('p', { class: 'small muted' }, 'Payment providers sometimes deliver the same confirmation twice. This has the simulated bank send it again.'),
+      h('button', { id: 'test-again', onclick: async () => {
+        try {
+          const r = await redeliver({ token, payment });
+          fill(again, h('div', { class: 'note ok', role: 'status' }, `Delivered the same payment callback again: ${r.status}. Ledger entries before ${r.before}, after ${r.after}. Nothing was counted twice.`));
+        } catch (err) { fill(again, h('div', { class: 'note bad', role: 'alert' }, err.message)); }
+      } }, 'Test: deliver the callback again'),
+      h('p', { class: 'small muted', style: 'margin-top:.8rem' }, serverMode ? 'A page must not be able to say “I was paid” by itself. This sends the server a confirmation this page made up, for a hundred times the amount, signed with a key of its own.'
+        : 'A page must not be able to say “I was paid” by itself. This hands the ledger a confirmation made up here, for a hundred times the amount, signed with the wrong key. (In browser-only mode the right key is in the page too, so this shows the check and not real protection. On a server the key never leaves it.)'),
+      h('button', { id: 'test-forge', onclick: async () => {
+        try {
+          const r = await forgeConfirmation({ token, payment });
+          fill(again, h('div', { class: 'note ' + (r.refused && r.before === r.after ? 'ok' : 'bad'), role: 'status' }, r.refused ? `Refused: “${r.refused}” Ledger entries before ${r.before}, after ${r.after}. Nothing was recorded.` : 'The made-up confirmation was accepted. That should never happen.'));
+        } catch (err) { fill(again, h('div', { class: 'note bad', role: 'alert' }, err.message)); }
+      } }, 'Test: send a made-up confirmation'), again)),
     held ? null : thankYouCard(bill, closed),
     closed && others.length ? h('div', { class: 'card' }, h('h2', {}, 'Other bills still need help'), billButtons(others)) : null);
 }
@@ -301,30 +320,60 @@ function noToken(message) {
     list.length ? h('ul', {}, list.slice(0, 20).map((a) => h('li', {}, h('a', { href: '#t=' + a.token, onclick: () => setTimeout(() => location.reload(), 0) }, `${a.donorName ?? a.donorId}: ${bills.find((b) => b.id === a.billId)?.animal ?? a.billId}`)))) : h('p', { class: 'muted' }, 'No appeals yet in this browser.'));
 }
 
+/** The donor comes back from Billplz's sandbox. The address names the gift; the link itself was kept in this browser. */
+function comingBack() {
+  const back = new URLSearchParams(location.search).get('return');
+  if (!back) return null;
+  const kept = /^don_[a-z0-9]{6,24}$/.test(back) ? store.get('return:' + back, null) : null;
+  history.replaceState(null, '', location.pathname + (kept ? '#t=' + kept : ''));
+  return { donationId: back, token: kept };
+}
+
 async function init() {
-  const token = new URLSearchParams(location.hash.slice(1)).get('t');
-  if (!token) return noToken();
-  try { appeal = await readAppeal(token, DEMO_SECRET); } catch (err) { return noToken(err.message); }
-  // A link the fundraiser took back before sending it. The list lives in this browser; a server would keep it.
-  if (store.get('withdrawn', []).includes(appeal.appealId)) return noToken('This link was taken back by the fundraiser and is no longer in use.');
+  const back = comingBack();
+  token = back?.token ?? new URLSearchParams(location.hash.slice(1)).get('t');
+  if (!token) return noToken(back ? 'Thank you. To see your gift, open your personal link again: this browser no longer has it.' : undefined);
+  let opened;
+  try { opened = await openAppeal(token); } catch (err) {
+    if (isDown(err)) return void fill(app, h('h1', {}, 'This page cannot reach the server right now'), h('div', { class: 'note bad', role: 'alert' },
+      'The server that keeps the ledger did not answer, so this page cannot show the bill or take a gift. Nothing has been taken from you.',
+      h('div', { class: 'row', style: 'margin-top:.6rem' }, h('button', { onclick: () => location.reload() }, 'Try again'))));
+    return noToken(err.message);
+  }
+  appeal = opened.appeal;
   bill = findBill(appeal.billId);
   const okLadder = Array.isArray(appeal.ladder) && appeal.ladder.length && appeal.ladder.every((v) => Number.isInteger(v) && v >= MIN_ASK_SEN);
-  if (!bill || !okLadder) return noToken('This link points to a bill that is not on file in this browser.');
+  if (!bill || !okLadder) return noToken(serverMode ? 'This link points to a bill that is not on file.' : 'This link points to a bill that is not on file in this browser.');
   if (bill.status !== 'verified') return noToken('This link points to a bill that is not open for gifts.');
-  await closeStalePledges();
+  watch(() => refreshDonor(token));
+  if (back) {
+    const state = Ledger.stateOf(ledger.entries(), back.donationId);
+    if (state && state !== 'pledged') {
+      bill = findBill(Ledger.billOf(ledger.entries(), back.donationId)) ?? bill;
+      return void chooser(h('div', { class: 'note ' + (state === 'failed' ? 'info' : 'ok'), role: 'status' }, state === 'failed' ? 'That checkout was closed without a payment. Nothing was taken.'
+        : 'Thank you. Billplz’s sandbox confirmed your payment to the server, and it is on the ledger below.'));
+    }
+  }
   // A checkout that was opened and left: pick it up again and do not start a second pledge.
-  const open = unfinished();
-  if (open) {
-    bill = findBill(open.billId) ?? bill;
-    donationId = open.donationId;
-    return checkout(await provider().createPayment({ intentId: open.donationId, amountSen: open.amountSen, rail: open.rail, reference: open.billId }), true);
+  if (opened.payment) {
+    bill = findBill(Ledger.billOf(ledger.entries(), opened.payment.intentId)) ?? bill;
+    donationId = opened.payment.intentId;
+    if (back && opened.payment.checkout?.kind === 'billplz') {
+      waitingFor = back.donationId;
+      return void fill(app, header(), h('div', { class: 'card' }, h('h2', {}, 'Waiting for Billplz’s sandbox'),
+        h('p', {}, 'Billplz has not confirmed a payment for this gift to the server yet. If you approved it, this page will show it within a minute. If you did not, nothing was taken.'),
+        h('div', { class: 'row' }, h('a', { href: opened.payment.checkout.url, rel: 'noopener' }, h('button', { type: 'button' }, 'Back to Billplz’s sandbox')), h('button', { onclick: () => location.reload() }, 'Check again'))));
+    }
+    return checkout(opened.payment, true);
   }
   chooser();
 }
+let waitingFor = null; // a gift this page is waiting to hear about from Billplz
 window.addEventListener('hashchange', () => location.reload());
-// Another tab (the ledger page) may record a payout or an update while this page is open: refresh what shows it.
-window.addEventListener('storage', () => {
+// A payout, an update or a gift may be recorded elsewhere while this page is open: refresh what shows it.
+onLedgerChange(() => {
   if (!appeal || !bill) return;
+  if (waitingFor && Ledger.stateOf(ledger.entries(), waitingFor) !== 'pledged') return void location.reload();
   bill = findBill(bill.id) ?? bill;
   $('#bill-head')?.replaceWith(header());
   app.querySelectorAll('ol.tracker').forEach((el) => { const fresh = tracker(el.dataset.donation); if (fresh) el.replaceWith(fresh); });

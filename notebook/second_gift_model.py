@@ -58,6 +58,9 @@
 # 6. The app never sees the summary fields the model was fitted on. It builds them from a gift log. On 19,879 real
 #    donors whose every gift is listed, the app's own code path gives the same features and raises the same money
 #    as the path used in training (section 10).
+# 7. Not every look at the data was planned. Section 11 lists, for each result, what had already been seen when
+#    the test was chosen. Section 8 ends with the pilot that would settle what these files cannot, and how many
+#    donors it would take.
 #
 # The notebook runs top to bottom in a few minutes on a CPU. It needs internet access to download the two files,
 # or the files attached as a Kaggle dataset.
@@ -946,7 +949,9 @@ plt.show()
 #
 # **Donors like the ones the model was fitted on.** Almost every KDD donor last gave 4 to 27 months before the
 # mailing, and the app marks donors outside that window as untested. So we cut the Karlan-List file the same way.
-# We made this cut after an outside review of our results asked for it, and it is one of many cuts one could make.
+# We made this cut after a review of our results asked for it, and it is one of many cuts one could make. (The
+# review was a second session of the AI assistant we work with, set up by us and given only the write-up, the
+# video, the demo and this notebook. It was not an independent reviewer.)
 
 # %%
 months_since = k2.mrm2.values.astype(float)
@@ -980,6 +985,220 @@ print("\nWhole file, the model alone against the hand rule: %s" % ", ".join("top
 # both whole files the blend was never behind the best hand rule, and it avoided the model's large loss. It is
 # not a promise for every cut of every file. The hand rule stays one click away in the app, and section 8 is
 # about how a group could tell which of the two serves it better.
+
+# %% [markdown]
+# ### Every list size, not only the four we chose
+#
+# The eight comparisons above use four list sizes that were fixed in the first version of this notebook. A reader
+# may fairly ask what happens between and beyond them. This cell draws the whole curve: every list size from 2% to
+# 100% of the file in steps of 2%, on the same two test sets, with the weight unchanged.
+#
+# Two cautions. We added this last, at the project owner's request, after everything above had been seen, so it
+# is one more look and not a new test. And the bands are 95% intervals for each list size taken alone. With 49 sizes on one
+# chart, a band that only just clears zero somewhere is weak evidence.
+
+# %%
+def value_at_sizes(score, gift, ks):
+    """Dollars per 1,000 asks for every list size in `ks` at once. The same sum as per_1000(): people tied at the
+    cut-off share the places that are left."""
+    neg = -np.asarray(score, float)
+    order = np.argsort(neg, kind="stable")
+    neg, total = neg[order], np.concatenate([[0.0], np.cumsum(np.asarray(gift, float)[order])])
+    cut = neg[ks - 1]
+    a, b = np.searchsorted(neg, cut, "left"), np.searchsorted(neg, cut, "right")
+    return (total[a] + (ks - a) * (total[b] - total[a]) / (b - a)) / ks * 1000
+
+
+ALL_SIZES = np.round(np.arange(0.02, 1.001, 0.02), 2)
+N_CURVE = 100 if FAST else 1000
+
+
+def whole_curve(name, model_score, rule_score, gift, weight, seed):
+    """The hand rule, the model alone and the two together at every list size, with a 95% bootstrap band for the
+    difference to the hand rule."""
+    scores = {"rule": rule_score, "model": model_score, "blend": blend(model_score, rule_score, weight)}
+    ks = np.maximum((len(gift) * ALL_SIZES).astype(int), 1)
+    for share in SHARES:  # the fast sum has to agree with the one used everywhere else
+        k = np.array([max(int(len(gift) * share), 1)])
+        assert all(abs(value_at_sizes(v, gift, k)[0] - per_1000(v, gift, share)) < 1e-6 for v in scores.values())
+    value = {k: value_at_sizes(v, gift, ks) for k, v in scores.items()}
+    r = np.random.default_rng(seed)
+    boot = {k: np.empty((N_CURVE, len(ks))) for k in scores}
+    for j in range(N_CURVE):
+        i = r.integers(0, len(gift), len(gift))
+        for k, v in scores.items():
+            boot[k][j] = value_at_sizes(v[i], gift[i], ks)
+    out = pd.DataFrame(dict(test=name, share=ALL_SIZES, random=1000 * float(np.mean(gift)), **value))
+    for k in ("model", "blend"):
+        d = boot[k] - boot["rule"]
+        out[k + "_minus_rule"] = value[k] - value["rule"]
+        out[k + "_lo"], out[k + "_hi"] = np.percentile(d, 2.5, axis=0), np.percentile(d, 97.5, axis=0)
+    return out
+
+
+def stretches(shares, flag):
+    """The list sizes at which `flag` holds, as text: "6% to 14%, 30%"."""
+    out, start, last = [], None, None
+    for share, f in zip(shares, flag):
+        if f and start is None:
+            start = share
+        if not f and start is not None:
+            out.append((start, last))
+            start = None
+        last = share
+    if start is not None:
+        out.append((start, last))
+    return ", ".join("%.0f%%" % (100 * a) if a == b else "%.0f%% to %.0f%%" % (100 * a, 100 * b) for a, b in out) or "nowhere"
+
+
+curves = pd.concat([whole_curve(name, ms, rs, g, BLEND_W, 70 + j) for j, (name, (ms, rs, g)) in enumerate(tests.items())], ignore_index=True)
+print("Dollars per 1,000 asks at three list sizes, and the difference to the hand rule (95%% interval, %d draws)" % N_CURVE)
+three = curves[curves.share.isin([0.1, 0.2, 0.4])]
+t = three[["test", "random", "rule", "model", "blend"]].round(0).copy()
+t.insert(1, "asked", ["top %.0f%%" % (100 * v) for v in three.share])
+for k in ("model", "blend"):
+    t[k + " minus rule"] = ["%+.0f (%+.0f to %+.0f)" % v for v in zip(three[k + "_minus_rule"], three[k + "_lo"], three[k + "_hi"])]
+print(t.to_string(index=False))
+print("\nList sizes, in steps of 2%, at which the 95% interval for the difference to the hand rule excludes zero:")
+where = {}
+for name, c in curves.groupby("test", sort=False):
+    inside = c[c.share < 1]  # at 100% every order asks everyone, so the difference is zero by construction
+    print(" ", name)
+    for k, label in (("blend", "model and hand rule together"), ("model", "model alone")):
+        where[(name, k)] = dict(ahead=stretches(inside.share, inside[k + "_lo"] > 0), behind=stretches(inside.share, inside[k + "_hi"] < 0),
+                                ahead_n=int((inside[k + "_lo"] > 0).sum()), behind_n=int((inside[k + "_hi"] < 0).sum()), sizes=len(inside))
+        print("    %s: ahead at %s (%d of %d sizes); behind at %s (%d of %d)" % (label, where[(name, k)]["ahead"], where[(name, k)]["ahead_n"], len(inside),
+                                                                             where[(name, k)]["behind"], where[(name, k)]["behind_n"], len(inside)))
+    low = inside.loc[inside.blend_minus_rule.idxmin()]
+    print("    lowest point of the two together: %+.0f at the top %.0f%% (interval %+.0f to %+.0f)" % (low.blend_minus_rule, 100 * low.share, low.blend_lo, low.blend_hi))
+
+# %%
+fig, axes = plt.subplots(1, 2, figsize=(10, 4.4))
+for ax, (name, c) in zip(axes, curves.groupby("test", sort=False)):
+    x = 100 * c.share.values
+    ax.axhline(0, color=MUTED, linewidth=1.5, linestyle=(0, (6, 4)))
+    for key, label, colour in (("model", "Model alone", ORANGE), ("blend", "Model and hand rule together (what the app uses)", BLUE)):
+        ax.fill_between(x, c[key + "_lo"].values, c[key + "_hi"].values, color=colour, alpha=0.16, linewidth=0)
+        ax.plot(x, c[key + "_minus_rule"].values, color=colour, linewidth=2, label=label)
+    four = c[c.share.isin(SHARES)]
+    ax.plot(100 * four.share.values, four.blend_minus_rule.values, "o", color=BLUE, markersize=8, markeredgecolor="white", markeredgewidth=1.5,
+            label="the four list sizes of the test above")
+    ax.set_xlim(0, 100)
+    ax.set_xticks(range(0, 101, 20))
+    ax.xaxis.set_major_formatter(matplotlib.ticker.PercentFormatter(decimals=0))
+    ax.set_title(name + (": the organisation the model was fitted on" if name.startswith("KDD") else ": a second organisation"), loc="left", fontsize=10)
+    ax.set_xlabel("share of the file that is asked")
+    tidy(ax)
+    ax.yaxis.set_major_formatter(matplotlib.ticker.FuncFormatter(lambda v, _: "hand rule = 0" if v == 0 else f"{v:+,.0f}"))
+axes[0].set_ylabel("dollars per 1,000 asks, compared with the hand rule")
+handles, labels = axes[0].get_legend_handles_labels()
+fig.legend(handles, labels, loc="upper center", ncol=3, frameon=False, fontsize=9, labelcolor=INK)
+plt.tight_layout(rect=(0, 0, 1, 0.93))
+plt.savefig(os.path.join(OUT, "every_list_size.png"), dpi=150)
+plt.show()
+
+# %% [markdown]
+# **Reading the curve.**
+#
+# * *The organisation the model was fitted on.* The two together are ahead of the hand rule at every list size
+#   from 8% to 96% of the file and behind at none. The model alone is ahead from 10% to 80%. Below 8% the lists
+#   are short and the intervals wide: the lowest point of the two together is $22 less than the hand rule at the
+#   top 2%, with an interval from $323 less to $233 more.
+# * *The second organisation.* The model alone is behind the hand rule at every size from 6% to 20%. Its failure
+#   in the test above was not an accident of the four sizes we had picked. The two together are behind at no
+#   size. They are ahead at most sizes from 26% up; below that the interval spans zero almost everywhere. Their
+#   lowest point is $92 less than the hand rule at the top 16%, with an interval from $312 less to $118 more.
+# * *At 10%, 20% and 40%.* On the first organisation the two together raise $82, $74 and $28 more per 1,000 asks
+#   than the hand rule, and each interval excludes zero, at 10% by one dollar. On the second they raise $282 and
+#   $85 more at 10% and 20%, with intervals that span zero, and $126 more at 40%, with one that does not.
+# * These intervals come from their own 1,000 draws, so they differ a little from those of the test above, which
+#   used 2,000. Where an interval ends within a few dollars of zero, read it as not clear.
+#
+# The curve does not change the claim. It is still that the two together were never clearly behind the best hand
+# rule on either test set, and that we found this ranking after the fact. The curve adds where the gain is
+# missing: at the top of the second organisation's list, which is where a fundraiser with few asks works, the two
+# together cannot be told apart from the hand rule.
+#
+# ### The top fifth, stage by stage
+#
+# The same test sets once more, as the steps a fundraiser would count: out of 1,000 donors on file, 200 are asked.
+# How many of them give, how large is the gift, and what does that add up to? Both mailings were letters, so
+# there is no step for "opened the message".
+
+# %%
+funnel_rows = []
+for name, (ms, rs, g) in tests.items():
+    k = max(int(len(g) * 0.2), 1)
+    for label, score in (("at random", None), ("hand rule: largest ever gift first", rs), ("model alone", ms), ("model and hand rule together (the app)", blend(ms, rs, BLEND_W))):
+        w = np.full(len(g), k / len(g)) if score is None else top_weights(score, k)
+        gifts, dollars = float((g > 0) @ w), float(g @ w)
+        funnel_rows.append(dict(test=name, chosen=label, on_file=1000, asked=200, gave=round(200 * gifts / k, 1), share_of_asked_who_gave="%.1f%%" % (100 * gifts / k),
+                                average_gift=round(dollars / gifts, 2), dollars_raised=round(200 * dollars / k)))
+funnel = pd.DataFrame(funnel_rows)
+print("Per 1,000 donors on file, asking 200 of them (US dollars, test data)")
+print(funnel.to_string(index=False))
+
+# %% [markdown]
+# **Reading the steps.** Choosing whom to ask does not mainly find more people who give. On the first organisation
+# the app's 200 include fewer givers than 200 picked at random, 8.6 against 10.1. What it finds is larger gifts:
+# $27.84 on average against $15.61, so $240 against $158. On the second organisation it finds more givers and
+# larger gifts, $562 against $179. The hand rule leans furthest towards large gifts and the model alone furthest
+# towards people likely to give. A product that predicted only *whether* someone gives would pick the wrong 200,
+# which is the result of section 4 seen from the other side.
+
+# %% [markdown]
+# ### Does the result hang on a few very large gifts?
+#
+# Gifts have a long tail: a few donors give many times the typical amount, and a ranking could look good only
+# because it happened to catch some of them. So we count every gift in the test data at no more than a cap and
+# compare with the hand rule again, at the top 20% of the list. The scores are unchanged; only the money counted
+# changes.
+
+# %%
+N_TAIL = 100 if FAST else 500
+CAPS = (None, 100, 50, 25)
+tail_rows = []
+for j, (name, (ms, rs, g)) in enumerate(tests.items()):
+    scores = {"rule": rs, "model": ms, "blend": blend(ms, rs, BLEND_W)}
+    k = max(int(len(g) * 0.2), 1)
+    counted = {cap: g if cap is None else np.minimum(g, cap) for cap in CAPS}
+    r = np.random.default_rng(71 + j)
+    boot = {(m, cap): [] for m in scores for cap in CAPS}
+    for _ in range(N_TAIL):
+        i = r.integers(0, len(g), len(g))
+        for m, s in scores.items():
+            w = top_weights(s[i], k)
+            for cap in CAPS:
+                boot[m, cap].append(float(counted[cap][i] @ w) / k * 1000)
+    given = np.sort(g[g > 0])
+    print("%s: %d gifts; the largest 1%% of them are %.0f%% of the money, and the largest is $%.0f"
+          % (name, len(given), 100 * given[-max(len(given) // 100, 1):].sum() / given.sum(), given[-1]))
+    for cap in CAPS:
+        value = {m: per_1000(s, counted[cap], 0.2) for m, s in scores.items()}
+        row = dict(test=name, each_gift_counted="as given" if cap is None else "at most $%d" % cap,
+                   money_still_counted="%.0f%%" % (100 * counted[cap].sum() / g.sum()), **{m: round(v) for m, v in value.items()})
+        for m in ("model", "blend"):
+            d = np.array(boot[m, cap]) - np.array(boot["rule", cap])
+            row[m + " minus rule"] = "%+.0f (%+.0f to %+.0f)" % (value[m] - value["rule"], *np.percentile(d, [2.5, 97.5]))
+        tail_rows.append(row)
+tail_table = pd.DataFrame(tail_rows)
+print("\nTop 20%% of the list, dollars per 1,000 asks, 95%% intervals from %d draws" % N_TAIL)
+print(tail_table.to_string(index=False))
+
+# %% [markdown]
+# **Reading it.** On the first organisation nothing hangs on the tail. The largest 1% of gifts are 7% of the
+# money. Counting every gift at no more than $100 lowers all three rankings by the same $51, because the same
+# large givers are at the top of every list, and the lead over the hand rule stays where it was. Counting gifts
+# at no more than $25 makes the model's lead larger, $151 instead of $109: the advantage comes from ordinary
+# gifts, not from a lucky few.
+#
+# On the second organisation the tail is where the model alone loses. As given it is $542 behind the hand rule.
+# With gifts counted at no more than $50 the two are level (-$76, interval -$255 to +$117). The hand rule finds
+# the large givers there and the model alone does not. The two together keep them: level with the hand rule as
+# given and at a cap of $100, ahead of it at caps of $50 and $25.
+#
+# This is a look we added after the main results, so it is a check on them and not a new test. The intervals come
+# from a fresh set of draws and differ by a few dollars from the tables above.
 
 # %% [markdown]
 # ## 8. What a group can check on its own results
@@ -1113,6 +1332,101 @@ RANKING_MIN_ASKS = 10000   # our choice from the table above; the app uses the s
 #   cannot yet confirm one that does good.
 # * A platform that holds donation records across many groups can, if part of the file is asked at random.
 # * Until then the protection is the blend itself, and the hand rule one click away.
+#
+# ### The pilot that would answer what these files cannot
+#
+# Two questions stay open after everything above. Only messages sent to real donors can answer them.
+#
+# 1. **Does asking bring in money that would not have come anyway?** In both files everyone was asked.
+# 2. **With these donors, does the app's order raise more than the hand rule for the same number of asks?**
+#
+# The design below is a proposal. Nothing in it has been run. Its parts would be written down before the first
+# message goes out, so that nothing is chosen after the results are in.
+#
+# * **Who takes part.** Past donors who are on record as having agreed to be contacted, whose last gift was 4 to
+#   27 months ago, and who have not been asked in the last 90 days.
+# * **Two lists of the same size.** Before anything is sent, the app's order and the hand rule each name their
+#   top fifth of these donors. Most names are on both lists.
+# * **A group that is not asked.** A random draw, saved before anything is sent, holds back one donor in five.
+#   Nobody in that group is asked during the pilot, whichever list they are on.
+# * **Everyone else on either list is asked.** One appeal: the same message, for the same vet bill, on the same
+#   day. With lists of a fifth each, about a quarter of the donors who are not held back get a message.
+# * **Outcome.** Money received from each donor in the 30 days after that day, by any route, net of payment
+#   fees and refunds, taken from the organisation's own records. Not clicks, and not only gifts made through the
+#   link. The share of each group that answers "don't ask me again" in the same 30 days is reported beside it.
+# * **Analysis by assignment.** Every donor counts in the group the draw put them in, whether or not the message
+#   arrived or was opened. Question 1 compares donors on the app's list who were held back with donors on the
+#   app's list who were asked. Question 2 compares, among the people asked, the money from those only on the
+#   app's list with the money from those only on the hand rule's list; people on both lists count for both and
+#   cancel. Both are reported once, with 95% intervals, at the end of the 30 days.
+# * **When to stop early.** If more than one in fifty of the people asked answers "don't ask me again", the
+#   organisation stops sending and looks at the message before anything else.
+#
+# How many donors would that take? The cell below sizes both questions from the gifts in the two test sets, for
+# 80% power at the 5% level. For question 1 it has to assume something the files cannot show: the share of the
+# money that would have arrived without the ask. We show three assumptions. For question 2 it also shows what
+# the more obvious design would need, in which each list gets a random group of its own.
+
+# %%
+Z_POWER = 1.959964 + 0.841621   # 5% two-sided, 80% power
+HELD_BACK = 0.2                 # one donor in five is not asked
+
+
+def donors_needed(var_small, var_other, delta, ratio=1.0):
+    """Donors in the smaller group needed to see a difference `delta` in mean dollars per donor. The other group
+    is `ratio` times as large."""
+    return Z_POWER ** 2 * (var_small + var_other / ratio) / delta ** 2
+
+
+q1_rows, q2_rows = [], []
+for name, (ms, rs, g) in tests.items():
+    k = max(int(len(g) * 0.2), 1)
+    w_a, w_b = top_weights(blend(ms, rs, BLEND_W), k), top_weights(rs, k)
+    # Question 1: donors on the app's list, asked, against donors on the app's list who were held back.
+    mean_asked, square_asked = float(g @ w_a) / k, float((g ** 2) @ w_a) / k
+    for anyway in (0.0, 0.25, 0.5):
+        held_var = anyway * square_asked - (anyway * mean_asked) ** 2   # each gift arrives unasked with probability `anyway`
+        held = donors_needed(held_var, square_asked - mean_asked ** 2, (1 - anyway) * mean_asked, ratio=(1 - HELD_BACK) / HELD_BACK)
+        q1_rows.append(dict(test=name, would_have_come_anyway=f"{anyway:.0%}", dollars_per_donor_asked=round(mean_asked, 2),
+                            held_back_and_on_the_list=int(np.ceil(held)), donors_in_the_pilot=int(np.ceil(held / HELD_BACK / 0.2))))
+    # Question 2: the money from people only on the app's list against people only on the hand rule's list.
+    paired = g * (w_a - w_b)
+    lead = float(paired.mean())                    # dollars per donor in the file; times 5 it is dollars per ask
+    row = dict(test=name, lead_dollars_per_1000_asks=round(1000 * lead * len(g) / k))
+    if lead > 0:
+        asked_file = Z_POWER ** 2 * float(paired.var()) / lead ** 2   # donors who are not held back
+        y_a, y_b = g * w_a, g * w_b
+        own_groups = donors_needed(float((g ** 2 * w_a).mean() - y_a.mean() ** 2), float((g ** 2 * w_b).mean() - y_b.mean() ** 2), lead)
+        row.update(donors_in_the_pilot=int(np.ceil(asked_file / (1 - HELD_BACK))), messages_sent=int(np.ceil(asked_file * float(np.maximum(w_a, w_b).mean()))),
+                   donors_if_the_lead_is_half_that=int(np.ceil(4 * asked_file / (1 - HELD_BACK))),
+                   donors_if_each_list_had_its_own_group=int(np.ceil(2 * own_groups / (1 - HELD_BACK))))
+    q2_rows.append(row)
+pilot_q1, pilot_q2 = pd.DataFrame(q1_rows), pd.DataFrame(q2_rows)
+print("Question 1: does asking bring in money that would not have come anyway? One donor in five is held back.")
+print(pilot_q1.to_string(index=False))
+print("\nQuestion 2: does the app's order raise more than the hand rule? Lead as measured in section 7, top 20%.")
+print(pilot_q2.to_string(index=False, na_rep="no lead to confirm"))
+
+# %% [markdown]
+# **Reading the sizes.**
+#
+# * *Question 1 is within reach of an organisation with a few thousand such donors.* If none of the money would
+#   have come without the ask, about 2,200 donors are enough, 89 of them held back and on the app's list. If a
+#   quarter of it would have come anyway, about 7,900; if half, about 26,700. The second organisation's gifts
+#   give nearly the same sizes: about 2,000, 7,000 and 23,700. We do not know how many such donors PetFinder.my
+#   has. We have asked nobody there.
+# * *Question 2 is not within reach of one campaign.* With the lead measured on the first organisation, $74 per
+#   1,000 asks, the pilot needs about 74,000 donors and about 15,000 messages. If the true lead is half of that
+#   it needs about 297,000 donors. On the second organisation the lead at this list size was not clear of zero,
+#   so the 163,000 shown is only what such a lead would take if it were real.
+# * *Why everyone on either list is asked.* Giving each list a random group of its own looks simpler. For the
+#   same question it would need about 2.4 million donors, because most people are on both lists or on neither,
+#   and their gifts only add noise to the difference.
+#
+# So a first pilot should be planned around question 1 and around the level, which takes about 100 asks (above).
+# The two lists are recorded at every campaign, so the evidence on question 2 adds up over time. This is the
+# same conclusion as the ranking check, reached from the other side: a platform can learn which order is better
+# for its donors, and a single shelter cannot.
 #
 # ### Refitting on a group's own results
 #
@@ -1440,6 +1754,31 @@ for where in dict.fromkeys([LIVE_MODEL, PUBLISHED_BRANCH]):
 
 # %% [markdown]
 # ## 11. Limits
+#
+# ### What was fixed before we looked, and what was not
+#
+# A result means less if the test was chosen after seeing how it came out. This table says, for each part of the
+# analysis, what had already been seen when it was decided. The order of events is the order of the saved
+# versions of this notebook in the repository.
+#
+# | Part of the analysis | What had been seen when it was decided | How to read the result |
+# |---|---|---|
+# | Learning and validation split of the KDD file | Nothing. The 1998 organisers made the split | Fixed in advance |
+# | The measure (dollars per 1,000 asks) and the list sizes 10%, 20%, 30%, 50% | Set in the first saved version, before any ranking was scored on the second organisation | Fixed before section 7, not changed since |
+# | 20 features instead of 9 | An earlier 9-feature version had already been scored on the KDD holdout, where it led the best hand rule by 5% to 7% | **Not a blind look.** Cross-validation inside the learning set picks the same variant (section 3), but the holdout in section 4 is a set we had seen before |
+# | Two-part model, not a classifier or boosting | All three scored side by side on the holdout (section 4); two-part and boosting also in cross-validation (section 3) | All are reported, including the ones we dropped |
+# | Scoring by the 1998 competition's rule | The rule and the $0.68 a letter are the competition's own | An outside yardstick |
+# | Second organisation, 7-feature model fitted on KDD only | The KDD results. The Karlan-List file had been opened once before, for the matching-grant question in section 9 | A first look for this model, and the one that showed it failing |
+# | Ranking by model and hand rule together, by position | Both files in full | **Thought of after the failure.** Not a blind test |
+# | The weight 0.5 | Set by the rule in section 7 on development data, by someone who had seen everything | Not changed since it was first set |
+# | The eight comparisons | List sizes and test halves were fixed when the blend was introduced | The 99% intervals, the words "only just" and the 2,000 draws were added after a first reading |
+# | Whole second file; donors 4 to 27 months after their last gift | Everything above | Added because a review asked. Extra looks |
+# | Every list size; the 10%, 20%, 40% table | Everything above | Added late, at the project owner's request. Extra looks |
+# | Gifts counted at no more than $100, $50, $25 | Everything above | Added last. A check on the main results, not a new test |
+# | The thresholds of the two checks (100 asks, 10,000 asks) | Chosen from the tables in section 8 | Choices, not test results |
+# | The pilot in section 8 | Nothing has been run | A proposal |
+#
+# ### What the results do not show
 #
 # * **Place and time.** Both organisations are American; the letters were paper, in 1997 and 2005. Malaysian
 #   donors giving by DuitNow QR in 2027 may behave differently from both. Section 7 shows how much two donor bases

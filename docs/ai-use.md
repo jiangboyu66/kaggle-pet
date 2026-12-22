@@ -1,39 +1,61 @@
 # Where AI tools were used
 
-This entry was built by one person working with an AI coding assistant. The record below says which parts the assistant did and which parts a person did or still has to do. It was last updated on 22 December 2026.
+This entry was built by one person working with an AI coding assistant. The record below says which parts the assistant did, which parts a person did or still has to do, and what a person has and has not reviewed. Last updated on 22 December 2026.
 
 ## The tool
 
-Claude (Anthropic), model Claude Fable 5.2, used through Claude Code in a cloud session with access to this repository. Two further sessions of the same tool, which had not taken part in the build, were used as mock judges.
+Claude (Anthropic), model Claude Fable 5.2, used through Claude Code in a cloud session with access to this repository.
 
 ## What the assistant did
 
 | Part | What it did |
 |---|---|
-| Rules and field | Read the competition pages and the hosts' forum post, read public entries on GitHub, and drew up and screened fourteen candidate ideas. |
-| Data | Downloaded the two public data sets (KDD Cup 1998; Karlan and List 2007), read their terms, and wrote the loading code. |
-| Analysis and model | Wrote and ran every experiment in `analysis/gate1/` and `notebook/`: baselines, the two-part model, bootstrap intervals, the test on a second organisation, the negative results, and all charts. |
-| Product | Wrote all code in `site/`: the ranking, the rules, the appeal links, the sandbox payment provider, the ledger, the safeguards and the three pages. |
-| Tests | Wrote the unit tests, the fixed cases that hold the JavaScript to the notebook, the browser test in `tests/e2e/`, and the abuse simulation. |
-| Words | Drafted the write-up, README, architecture notes, unit economics, handover notes, the video script and the owner's checklist. |
+| Rules and field | Read the competition's overview, rules, data and discussion pages in a rendering browser, read public entries on GitHub, and drew up and screened fourteen candidate ideas. |
+| Data | Downloaded the two public data sets (KDD Cup 1998; Karlan and List 2007), read their terms, checked the files' fingerprints and wrote the loading code. |
+| Analysis and model | Wrote and ran every experiment in `analysis/gate1/` and `notebook/`: baselines, the two-part model, bootstrap intervals, the test on a second organisation, every list size, the pilot design, the negative results, and all charts. |
+| Product | Wrote all code in `site/`: the ranking, the rules, the appeal links, the simulated payment provider, the ledger, the safeguards and the pages. |
+| Server | Wrote all code in `server/`: the Cloudflare Worker, the database layer and the adapter for Billplz's sandbox. Ran it in Cloudflare's local runtime. It did not deploy it and holds no account or key. |
+| Tests | Wrote the unit tests, the fixed cases that hold the JavaScript to the notebook, the two browser tests in `tests/e2e/`, the abuse simulation and the server measurement. |
+| Words | Drafted the write-up, README, architecture notes, unit economics, third-party record, handover notes, the video script and the owner's checklist. |
 | Pictures and film | Wrote the scripts that make the cover, the screenshots and the walkthrough film from the running product. No image was produced by an image-generation model. |
-| Review | Two mock-judge sessions scored the entry against the published rubric from the demo, write-up and notebook alone. Their findings were then fixed by the assistant. |
+| Review | Three review sessions (see below). Their findings were then fixed by the assistant. |
 
-## What a person did, or has to do
+## The three reviews were not independent
 
-- Chose the direction (lapsed-donor reactivation) from the options the assistant put forward, created the repository and made it public.
-- Still to do, and only a person can: run the notebook on Kaggle, record or narrate the video, submit the write-up, send the data-use notice for KDD Cup 1998, find five people to try the product, and talk to rescuers, shelters or donors. None of the last two has happened yet, and no document here claims otherwise.
-- Still to do: read the assistant's text and code before submission. So far they have been checked by automated tests and by the mock judges, not line by line by a person.
+Three times during the build, the assistant started a separate session of the same tool, gave it only the demo, the write-up, the notebook and the video material, and asked it to score the entry against the published rubric. Those sessions had not seen the code being written, and the second one recomputed the main results from the raw data and got the same numbers. But the build session chose what they were given and wrote their instructions, and they are the same model as the builder. We therefore call them **development-session reviews**. They are not blind reviews, and their scores (62.5, 63.75 and 71.25 out of 100) are self-assessments, not official scores.
+
+An independent review has **not** been done. The prompt for one, to be run by the project owner in a fresh session that has nothing to do with this build, is in `docs/zh/independent-review-prompt.md`.
+
+## What a person did
+
+- Wrote the task brief and, later, a 48-hour execution brief that the work was checked against.
+- Chose the direction (asking lapsed donors for a second gift) from the options the assistant put forward.
+- Created the repository, made it public, and approved the merge into `main`.
+- Decided to add a server and a payment provider's sandbox.
+- Allowed the cloud session to reach the data sources and the public demo.
+
+## What only a person can do, and has not been done yet
+
+- Deploy the server (it needs the owner's Cloudflare account) and, optionally, open a Billplz sandbox account.
+- Run the notebook on Kaggle and make it public.
+- Record a voice for the film, or upload it as it is, and submit the write-up.
+- Send the data-use notice for KDD Cup 1998.
+- Find five people to try the product, and talk to rescuers, shelters or donors. **Neither has happened.** No document here claims otherwise.
+
+## What a person has reviewed
+
+- **Decided by the owner:** the direction, adding the server and the sandbox, and the merge into `main`, each after a summary from the assistant.
+- **No record of review by a person:** the code, the notebook and the text of the write-up, line by line. They have been checked by the automated tests and the development-session reviews listed here. The owner should read the write-up and walk through the demo before submitting; the checklist in `docs/zh/todo-for-owner.md` starts with that. This section is to be updated with what the owner read and changed.
 
 ## What does not use AI
 
-- **The product at run time.** There is no language model, no image model and no paid API in the product. The model is a logistic regression and a ridge regression with 42 coefficients, fitted with scikit-learn and run in the visitor's browser.
+- **The product at run time.** There is no language model, no image model and no paid API in the product or the server. The model is a logistic regression and a ridge regression with 42 coefficients, fitted with scikit-learn and run in the visitor's browser.
 - **The demo's people and animals.** Donors come from a seeded random generator in `site/js/demo.js`. Animals, rescuers and clinics are fixed fictional entries in the demo data. Animal pictures are emoji drawn by the browser.
-- **The numbers.** Every figure in the write-up comes from the notebook run committed in this repository, not from the assistant's memory. Where a figure comes from a web page, `docs/unit-economics.md` names the page.
+- **The numbers.** Every figure in the write-up comes from the notebook run committed in this repository or from a script named next to it, not from the assistant's memory. Where a figure comes from a web page, `docs/unit-economics.md` names the page and the date it was read.
 
 ## How the assistant's work was checked
 
-- 83 unit tests and a 20-step browser test pass on the committed code.
-- The notebook was run from start to finish twice; both runs gave the same output and the same model file, byte for byte.
-- The second mock judge recomputed the main results from the raw data and got the same numbers.
+- 128 unit tests pass on the committed code, and two browser tests drive the whole flow: one in browser-only mode, one against the server in Cloudflare's local runtime with the fundraiser and the donor on separate devices.
+- The notebook was run from start to finish; the model file and the four fixture files it wrote are byte for byte the ones the site and the tests use.
 - A film script that asserts what it shows: `scripts/make-walkthrough.mjs` stops if the product does not show what the captions say.
+- Not checked anywhere but on the build machine: the notebook on Kaggle, the server on Cloudflare, the Billplz adapter against Billplz's sandbox.

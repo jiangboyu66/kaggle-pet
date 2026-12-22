@@ -7,18 +7,28 @@ Entry for the Kaggle hackathon [PetFinder.my - AI Fur Good](https://www.kaggle.c
 - **Live demo:** https://jiangboyu66.github.io/kaggle-pet/
 - **Notebook (analysis and model):** [`notebook/second_gift_model.ipynb`](notebook/second_gift_model.ipynb)
 - **Write-up:** [`docs/writeup.md`](docs/writeup.md)
+- **Server (optional):** [`server/`](server/README.md)
 
-Every payment in the demo is simulated. No real money moves. The donors are synthetic, and the animals, rescuers and clinics are fictional. This project is not affiliated with or operated by PetFinder.my.
+**Independent demo · Simulated payments · No money moves.** The donors are synthetic, and the animals, rescuers and clinics are fictional. This project is not affiliated with or operated by PetFinder.my. It is an evaluation prototype: no rescue group has used it and no Malaysian donor has been asked.
 
 ## What it does
 
 1. **A rescuer adds a vet bill:** the animal, the clinic, the invoice number and the amount. It takes no gifts until a second person has checked it.
-2. **A fundraiser loads the gift log** the organisation already has: donor, date, amount. Column names in English or Malay are recognised.
+2. **A fundraiser loads the gift log** the organisation already has: donor, date, amount. Column names in English or Malay are recognised. The page opens on a made-up campaign, so there is something to try at once; every change of a setting says who is now asked, who no longer is and why, next to what the hand rule alone would do.
 3. **A small model, running in the browser,** estimates the money one ask would bring in from each past donor (chance of a gift × size of the gift). The list is ordered by that estimate and by the hand rule “largest past gift first” together.
 4. **Fixed rules set people aside:** anyone who gave in the last 90 days, has been silent for over three years, opted out, did not agree to be contacted, or would not repay a paid message. Other fixed rules suggest an amount around the donor’s last gift and the payment method with the lowest fee.
 5. **The app writes the appeals:** a signed personal link and a short message per donor, one at a time or the whole month as a CSV for the organisation’s own sending tool.
-6. **The donor pays** through a sandbox checkout, can add RM 2 for the platform, can say “don’t ask me again”, and can follow the gift afterwards.
+6. **The donor pays** through a simulated checkout, can add RM 2 for the platform, can say “not this time” or “don’t ask me again”, and can follow the gift afterwards.
 7. **An append-only ledger records each step:** promised, paid, assigned to the bill, paid out to the clinic, refunded. A clinic is never paid more than its bill.
+
+## Two modes
+
+One line in [`site/config.js`](site/config.js) decides where the ledger lives. The footer of every page says which mode it is in.
+
+- **Browser-only mode** (the public demo today). The ledger, the signing key and the simulated bank are in the visitor's browser. Nothing can go down and nothing costs anything, but a page that holds the key could forge anything, so the safeguards are a demonstration.
+- **Server mode.** The server in [`server/`](server/README.md), one Cloudflare Worker with a D1 database, signs the links, records a gift only from a payment event it has verified, records each payment once, and counts the limits where a page cannot clear them. A gift made on a phone shows on the fundraiser's computer within seconds. Optionally a checkout goes through Billplz's sandbox.
+
+The server is written and tested (unit tests against an in-memory database, and a real browser on two devices against Cloudflare's local runtime). It is **not deployed yet**, and its Billplz adapter has **not been run against Billplz's real sandbox**.
 
 ## Does the model work?
 
@@ -44,7 +54,15 @@ A check from outside: the 1998 competition this file comes from scored its 21 en
 
 On the whole of the second charity’s file the model alone raised 37% less than the one-line hand rule when the top 10% were asked, and 17% less at the top 20%. So the app does not rank by the model alone. Its default order averages each donor’s position under the model and under the hand rule. Across both charities and four list sizes that blend was ahead of the hand rule in six of eight comparisons (two of them only just), level in two and behind in none.
 
-Two cautions. We chose to blend after seeing both files, so this was not a blind test. And in one cut of the second file made afterwards, donors 4 to 27 months after their last gift, the blend was behind the hand rule at the top 20%, only just ($155 per 1,000 asks, interval $7 to $316). The hand rule is one click away in the app.
+**Every list size.** The four list sizes were our choice, so the notebook also walks both test sets from the top 2% to the top 98% in steps of 2%. The blend was never clearly behind the hand rule on either. The model alone was, at every size from 6% to 20% of the second charity's file. At the top of that file the blend cannot be told from the hand rule.
+
+**A few large gifts.** Gifts have a long tail, so the notebook also counts every gift in the test data at no more than $100, $50 and $25 and compares again at the top 20%. On the first charity the lead over the hand rule does not shrink: $109 per 1,000 asks as given, $151 with gifts counted at no more than $25. On the second charity the tail is where the model alone loses: $542 behind as given, level once gifts are counted at no more than $50. The blend is level with the hand rule as given and ahead at caps of $50 and $25. We added this look after the main results; it is a check on them, not a new test.
+
+![Model alone and model with the hand rule, compared with the hand rule, at every list size](docs/media/every_list_size.png)
+
+Two cautions. We chose to blend after seeing both files, so this was not a blind test; the notebook's last section lists, for each result, what had already been seen when the test was chosen. And in one cut of the second file made afterwards, donors 4 to 27 months after their last gift, the blend was behind the hand rule at the top 20%, only just ($155 per 1,000 asks, interval $7 to $316). The hand rule is one click away in the app.
+
+**What these files cannot show.** Everyone in both files was asked, so nothing here says how much money the ask itself brought in. The notebook sizes the pilot that would: one eligible donor in five held back at random, everyone else on either list asked, analysed by assignment. About 2,200 eligible donors are enough to see whether asking adds money if none of it would have come anyway, and about 7,900 if a quarter would have. Showing that the app's order beats the hand rule takes about 74,000 donors, which no single shelter has.
 
 **The app’s own code path.** The app never sees the summary fields the model was fitted on. It builds them from a gift log. For the 19,879 held-out donors whose every gift is listed in the file, the app’s code path reproduces all 20 inputs for 99.8% of them and raises the same money as the training path.
 
@@ -54,17 +72,21 @@ Limits: both test charities are American and the appeals were letters, in 1997 a
 
 ## Run it
 
-Needs Node 20 or newer. The site has no build step.
+Needs Node 22.13 or newer. The site has no build step.
 
 ```sh
-npm install        # only needed for the browser test
-npm test           # 83 unit tests, including notebook-to-JavaScript parity
-npm run serve      # http://localhost:8080
-npm run e2e        # drives the whole flow in Chrome, 20 steps
-node scripts/abuse-sim.mjs   # bots and simulated donors against the abuse checks
-node scripts/make-media.mjs  # rebuilds the cover from the model file (and screenshots from a test run)
-npm run film -- out         # films the product as it runs: out/walkthrough.mp4 with captions (needs ffmpeg)
+npm install        # only needed for the browser tests and the film
+npm test           # 128 unit tests: notebook-to-JavaScript parity, the ledger, the rules, the server against an in-memory database
+npm run serve      # http://localhost:8080, browser-only mode
+npm run e2e        # a real browser drives the whole flow in browser-only mode
+npm run e2e:server # the same against the server in Cloudflare's local runtime, fundraiser and donor on separate devices (needs `npm install` in server/)
+node scripts/abuse-sim.mjs      # bots and simulated donors against the abuse checks
+node scripts/measure-server.mjs # requests and database rows one donor visit costs the server (needs `npm install` in server/)
+node scripts/make-media.mjs     # rebuilds the cover from the model file (and screenshots from a test run)
+npm run film -- out             # films the product as it runs: out/walkthrough.mp4 with captions (needs ffmpeg)
 ```
+
+To deploy the server and switch the site to server mode, follow [`server/README.md`](server/README.md).
 
 To rebuild the model, run the notebook; it downloads the two public datasets it names and takes about five minutes. It writes `model.json` and four fixture files. Copy `model.json` to `site/model/` and the fixtures to `tests/fixtures/`, then run `npm test`. Two full runs give byte-identical files.
 
@@ -75,15 +97,17 @@ To rebuild the model, run the notebook; it downloads the two public datasets it 
 | `site/` | The static site. `index.html` (who to ask), `give.html` (donor), `ledger.html` (bills, checking and ledger), `about.html` |
 | `site/js/core/` | Logic with no page code: features, scoring, rules, signed links, payment interface, ledger, abuse checks, CSV reader |
 | `site/model/model.json` | The model, exactly as exported by the notebook |
+| `site/config.js` | One setting: browser-only mode, or the address of the server |
+| `server/` | The optional server: a Cloudflare Worker and D1 database that sign links, verify payment events and keep the ledger. It imports `site/js/core/` |
 | `notebook/` | The analysis. `.py` is the source (jupytext); `.ipynb` is the executed copy |
-| `tests/` | Unit tests, parity fixtures and the browser test |
-| `scripts/` | Publishing, the abuse simulation, and the scripts that make the cover, the screenshots and the walkthrough film from the running product |
-| `docs/` | Architecture decisions, unit economics, handover notes, write-up, video script and a note on where AI tools were used |
+| `tests/` | Unit tests, parity fixtures and the two browser tests |
+| `scripts/` | Publishing, the abuse simulation, the server check and measurement, and the scripts that make the cover, the screenshots and the walkthrough film from the running product |
+| `docs/` | Write-up, architecture decisions, unit economics, third-party data and licences, handover notes, video script and a note on where AI tools were used |
 | `PROJECT.md` | Working log of decisions and open questions (in Chinese) |
 
 ## Data and licences
 
-- Code: MIT. Documentation: CC BY 4.0.
+- Code: MIT. Documentation: CC BY 4.0. Sources, licences, file fingerprints and package versions: [`docs/third-party.md`](docs/third-party.md).
 - No dataset is stored in this repository.
 - KDD Cup 1998 data: https://kdd.ics.uci.edu/databases/kddcup98/kddcup98.html. Its usage notes ask users to notify the listed contacts about results and not to name the sponsoring charity in teaching material.
 - Karlan and List (2007) replication data: Harvard Dataverse, doi:10.7910/DVN/27853, CC0 1.0.

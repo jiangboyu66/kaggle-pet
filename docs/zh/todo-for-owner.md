@@ -1,85 +1,127 @@
 # 需要你亲手做的事（照做清单）
 
-更新于 2026-12-22 晚。这里只列必须由你本人做的事：注册、接受条款、联系别人、处理视频、提交。每一项都写了做到什么算完成。按钮名称是我根据通用流程写的，Kaggle 和 YouTube 的界面我没有逐个核对，以页面实际显示为准。
+更新于 2026-12-22 晚（吉隆坡时间）。这里只列必须由你本人做的事：注册、登录、接受条款、联系别人、处理视频、提交。每一项都写了做到什么算完成。
 
-顺序按“越早做越值”排。前三项加起来不到一小时。
+演示页面上的按钮名称我今天对照代码核对过。Kaggle、YouTube 和 Cloudflare 的界面我没有逐个核对，以页面实际显示为准。
 
-## 1. 自己把演示走一遍（10 分钟）
+## 时间表（48 小时从 12 月 22 日 11:33 算起）
 
-1. 用无痕窗口打开 https://jiangboyu66.github.io/kaggle-pet/ 。
-2. 点上方的 **Bills and ledger**，点 **Add a vet bill**，随便填一张账单，点 **Put the bill on file**。它会出现在 **Bills waiting to be checked** 里。勾上三个核对项，在 **Your name** 里填一个和救助人不同的名字，点 **Verify: open for gifts**。
-3. 点上方的 **Who to ask**，点 **Load demo donor file**，再点 **Add a donor by hand**，填一个名字，保留默认的三笔捐款，点 **Save donor**。
-4. 在高亮的那一行点 **Create appeal**，选你刚才那张账单，点 **Create link**，再点 **Open as the donor**。
-5. 选金额，点 **Give**，再点 **Simulate: payment succeeded**。
-6. 回到 **Bills and ledger**，点 **Verify the chain**，再点你那张账单上的 **Record payout**。
-7. 用手机再走一遍第 3 到第 5 步。
+| 时间点（吉隆坡时间） | 事情 | 谁做 |
+|---|---|---|
+| 12 月 23 日 21:33 | 功能冻结，之后只修错 | 我 |
+| 12 月 24 日 05:33 前，建议 23 日晚上 | 提交一版完整的保底作品（第 5、6、7 项） | 你 |
+| 12 月 24 日 11:33 前 | 独立评审（第 8 项），按结果修一轮 | 你发起，我修 |
 
-**完成标准：** 两边都走通。哪里看不懂、哪里卡住，原话告诉我，我来改。
+官方截止时间不变：2027-03-01 07:59（吉隆坡时间）。保底版提交后可以反复修改。
 
-## 2. 去论坛看官方有没有新答复（5 分钟）
+## 现在的状态
 
-打开 https://www.kaggle.com/competitions/petfinder-ai-fur-good/discussion ，按时间排序，看主办方（Mongrel Jedi、Martyna Plomecka）的帖子和回复。重点留意：
+- 在线演示：https://jiangboyu66.github.io/kaggle-pet/ 。目前是“纯浏览器模式”，页脚写明了。
+- `main` 分支是你 12 月 22 日批准合并的版本。之后的新内容（服务端、Writeup 重写、新录屏脚本、文档）在 `build/second-gift` 分支上，等你同意后再合并。
+- 累计支出：0 美元。
+
+## 1. 部署服务端（约 15 分钟，你已选择要加）
+
+步骤在 [`deploy-server.md`](deploy-server.md)。需要一个 Cloudflare 账号，免费档，不用绑卡。做完把两样东西发给我：部署后打印出的网址，和 `database_id`。**密钥不要发给我**，按步骤直接填进 Cloudflare。
+
+Billplz 沙箱是那份文档里可选的第二节。时间紧就先不做，Writeup 里已经如实写明它还没有连过真正的沙箱。
+
+**完成标准：** 把网址和 `database_id` 发给我。我会把演示切到服务器模式，重新测试、重新录屏，并改掉 Writeup 里“尚未部署”的几句话。
+
+**如果来不及：** 不影响提交。演示继续用纯浏览器模式，所有材料都按这个状态如实写好了。
+
+## 2. 自己把演示走一遍（10 分钟）
+
+1. 用无痕窗口打开 https://jiangboyu66.github.io/kaggle-pet/ 。第一屏已经有 120 位虚构捐赠人，其中 25 人被选中。
+2. 点 **Add a donor by hand**，填一个名字，保留默认的三笔捐款，“Has this person agreed to hear from you?” 选 **Yes**，点 **Save donor**。页面会写出谁新入选、谁退出和原因，旁边是“最大单笔优先”这条规则会选谁。
+3. 把 **How many people can you ask?** 从 25 改成 15，看它写出谁不再被联系。
+4. 在高亮的那一行点 **Create appeal**，选一张账单，点 **Create link**，再点 **Open as the donor**。
+5. 选金额，点 **Give RM …**，再点 **Simulate: payment succeeded**。两个按钮都可以试着连点两次。
+6. 在收据页展开 **For reviewers: test the safeguards**，把两个测试按钮各点一次：重复送达的付款通知只算一次，伪造的通知被拒绝。
+7. 回到 **Bills and ledger**，点 **Verify the chain**，再点那张账单上的 **Record payout of RM … to the clinic**。
+8. 想看账单核验：点 **Add a vet bill**，随便填一张，点 **Put the bill on file**。它出现在 **Bills waiting to be checked** 里。勾上三个核对项，在 **Your name** 里填一个和救助人不同的名字，点 **Verify: open for gifts**。
+9. 用手机把第 4 到第 6 步再走一遍。纯浏览器模式下，手机上的捐款只留在手机上，电脑看不到，页面上写明了这一点。部署服务端之后两边才看到同一本账。
+10. 页脚的 **Reset the demo** 可以随时回到初始状态。
+
+**完成标准：** 走通。哪里看不懂、哪里卡住，原话告诉我，我来改。
+
+## 3. 去论坛看官方有没有新答复（5 分钟，每进入一个新阶段都看一次）
+
+打开 https://www.kaggle.com/competitions/petfinder-ai-fur-good/discussion ，按时间排序，看主办方（Mongrel Jedi、Martyna Plomecka）的帖子和回复。我在 12 月 22 日用浏览器看过一次，当时没有影响我们的变化；Kaggle 工作人员答复过“模拟支付可以，标清楚即可”。重点留意：
 
 - 提交格式或字数规则有没有变化；
 - 对“外部数据”和“模拟支付”有没有新的限制；
 - 视频是否必须设为公开，是否必须有人声；
 - 有没有官方 FAQ 发布。
 
-另外建议你在欢迎帖下面问主办方一个问题（由你发，我不代发）。它直接决定我们的收入测算站不站得住：
+建议你在欢迎帖下面问主办方两个问题（由你发，我不代发）。它们直接决定这个方案站不站得住：
 
-> When PetFinder.my re-contacts past donors today, roughly what share respond with a gift, and what is a typical gift size? Even a rough range would help entrants size their estimates.
+> 1. When PetFinder.my or a shelter re-contacts past donors today, can it tell from its records who agreed to be contacted, and what each person gave before?
+> 2. What stops an organisation from simply asking every past donor each time: message cost, staff time, or worry about tiring donors? And roughly what share of the people asked give again?
 
-**完成标准：** 把和我们有关的答复贴给我，或者告诉我“没有新的”。
+**完成标准：** 把和我们有关的答复贴给我，或者告诉我“没有新的”。没有人回复时，Writeup 里继续只称“机构评估原型”。
 
-## 3. 把 Notebook 放到 Kaggle 上跑一遍（20 到 30 分钟）
+## 4. 回复是否合并新内容进 main
 
-Notebook 我在本机完整跑过两遍，输出逐字一致，但**还没有在 Kaggle 上跑过**。这一步必须你登录后做。
+评委打开仓库首页看到的是 `main`。服务端代码、重写后的 Writeup 和文档现在只在 `build/second-gift` 分支。你回复“合并”，我就合进去。
+
+## 5. 把 Notebook 放到 Kaggle 上跑一遍（20 到 30 分钟）
+
+Notebook 我在本机从头执行过，没有报错，用时约 4 分钟，但**还没有在 Kaggle 上跑过**。这一步必须你登录后做。
 
 1. 在 Kaggle 新建 Notebook，用导入功能（File，Import Notebook）导入仓库里的 `notebook/second_gift_model.ipynb`。
 2. 在右侧设置里把 **Internet** 打开。需要账号做过手机验证。
-3. 点 **Save Version**，选 **Save & Run All**。本机跑一遍约 5 分钟，Kaggle 上可能慢一些。
-4. 跑完后打开这个版本，确认最后一格的输出里有 `same model: True`，并且全篇没有红色报错。
+3. 点 **Save Version**，选 **Save & Run All**。Kaggle 上可能比本机慢。
+4. 跑完后打开这个版本，确认输出里有 `same model: True`，并且全篇没有红色报错。
 5. 把 Notebook 设为公开（Share，Public）。
 
 Notebook 会自己下载两份公开数据：KDD Cup 1998（约 75 MB，来自 kdd.ics.uci.edu）和 Karlan 与 List 2007（约 5 MB）。如果下载失败：
 
 - **KDD Cup 1998 下不动：** 在 Kaggle Datasets 里搜 “KDD Cup 1998”，找一份公开的、里面有 `cup98LRN.txt`、`cup98VAL.txt`、`valtargt.txt` 三个文件的数据集，用 Add Input 挂到 Notebook 上，再跑一次。Notebook 按文件名找，放在哪个目录都行。
-- **Karlan 与 List 下不动：** 打开 https://doi.org/10.7910/DVN/27853 ，下载 “AER merged”，格式选原始的 Stata 格式（网站会先让你填一张简短的登记表）。把它上传成你自己的 Kaggle 数据集（许可选 CC0），挂到 Notebook 上。Notebook 按文件内容识别，文件叫什么名字都行。
+- **Karlan 与 List 下不动：** 打开 https://doi.org/10.7910/DVN/27853 ，下载 “AER merged”，格式选原始的 Stata 格式（网站会先让你填一张简短的登记表）。把它上传成你自己的 Kaggle 数据集（许可选 CC0），挂到 Notebook 上。Notebook 按文件内容识别，文件叫什么名字都行。文件的校验值在 `docs/third-party.md`。
 
 **完成标准：** 一个公开的 Kaggle Notebook 链接，最新版本从头跑到尾没有报错。把链接和任何报错原文发给我。
 
-## 4. 处理视频并上传 YouTube（20 分钟到 1 小时）
+## 6. 处理视频并上传 YouTube（20 分钟到 1 小时）
 
 评审第一步只看视频，按“是否清楚展示了一个能用的系统”选出前 100 份，其余的不再打分。2026-12-22 已经有 162 份提交，所以这一步不能省。
 
-我已经做好一段录屏 `walkthrough.mp4`（对话里发给你了）：2 分 54 秒，1080p，没有声音，画面下方带英文字幕。画面里产品的每一步都是真实浏览器在点真实页面，不是做出来的动画。你有三种用法，按我的推荐排序：
+新的录屏 `walkthrough.mp4` 已经做好：2 分 50 秒，1080p，没有声音，画面下方带英文字幕。结构按你指令里的五段：问题和付款人，新输入改变决策，模拟支付（连点两次只记一次、到账净额），强基线和模型输掉的范围，成本和局限。画面里产品的每一步都是真实浏览器在点公开网址上的真实页面，地址栏和募捐链接都是公开地址。你有三种用法，按我的推荐排序：
 
-- **配上你自己的声音（推荐，约 40 分钟）。** 用任何能给视频录旁白的软件打开 `walkthrough.mp4`（例如 Windows 11 自带的 Clipchamp，我没有在你的电脑上验证过），字幕出现时把那一句念出来。逐句的时间在 `docs/video-script.md`。导出 1080p，确认时长仍在 3 分钟以内。
+- **配上你自己的声音（推荐，约 40 分钟）。** 用任何能给视频录旁白的软件打开 `walkthrough.mp4`（例如 Windows 11 自带的 Clipchamp，我没有在你的电脑上验证过），字幕出现时把那一句念出来。逐句的时间和出处在 `docs/video-script.md`。导出 1080p，确认时长仍在 3 分钟以内。
 - **原样上传（5 分钟）。** 字幕本身已经把问题、付款人、资金去向、验证结果、成本和局限讲完。
 - **自己重新录。** 按 `docs/video-script.md` 最后一节做。
 
-需要你知道的一点：录屏用的是和线上演示相同的文件，但在我这边本地打开，所以画面里那条募捐链接以 `127.0.0.1` 开头。片尾写明了这一点。
+需要你知道的三点：
 
-另一点：从对话里下载的 `walkthrough.mp4` 带有一段内容凭证（C2PA 标签），写明文件由 Claude 提供。画面和声音没有被改动。这和 `docs/ai-use.md` 里的说明一致，不需要处理。
+- 影片第一句是 “The hosts say most rescuers pay vet bills from their own pocket.”。这是对主办方欢迎帖里一句话的转述，不是引用原话。你如果认为这也需要先取得对方同意，告诉我，我改成不提主办方的说法。
+- 影片拍的是纯浏览器模式。服务端部署后我会重拍一版。
+- 从对话里下载的 `walkthrough.mp4` 带有一段内容凭证（C2PA 标签），写明文件由 Claude 提供。画面和声音没有被改动。这和 `docs/ai-use.md` 里的说明一致，不需要处理。
 
 上传 YouTube 后，在无痕窗口和手机上各确认一次能播放。公开还是不公开列出，按论坛的官方要求；没有说明就设为公开。
 
 **完成标准：** 一个不登录也能看的 YouTube 链接，时长不超过 3 分钟。
 
-## 5. 提交 Kaggle Writeup（30 分钟）
+## 7. 提交 Kaggle Writeup（30 分钟）
 
-1. 在比赛页面新建 Writeup，把 `docs/writeup.md` 的正文贴进去。我的计数是 1,475 词（只数含字母或数字的词），上限 1,500。**Kaggle 自己的计数可能不一样**，贴完看它显示多少，超了告诉我删哪里。
+1. 在比赛页面新建 Writeup，把 `docs/writeup.md` 的正文贴进去。我用最严的口径数是 1,499 词，上限 1,500。**Kaggle 自己的计数可能不一样**，贴完看它显示多少，超了告诉我删哪里。
 2. 把开头的 Demo 和 Code 链接留着，再加上 Notebook 链接和视频链接。
-3. 封面用 `docs/media/cover.png`。截图用 `docs/media/screenshot-1` 到 `screenshot-8`，图表用 `docs/media/value_per_1000_asks.png` 和 `second_organisation.png`。
-4. 把第 3 项的公开 Notebook 挂到 Writeup 上。
-5. 不要上传任何含密钥的附件。我们的演示不需要评委账号，所以没有要单独共享的私有 Notebook。
+3. 封面用 `docs/media/cover.png`。截图用 `docs/media/screenshot-1` 到 `screenshot-8`，图表用 `docs/media/value_per_1000_asks.png`、`every_list_size.png` 和 `second_organisation.png`。
+4. 把第 5 项的公开 Notebook 挂到 Writeup 上。
+5. 不要上传任何含密钥的附件，附件会自动公开。我们的演示不需要评委账号，所以没有要单独共享的私有 Notebook。
 6. 提交后刷新页面，确认状态是“已提交”而不是草稿。之后每改一次都再确认一遍。
 
-提交前先回复我“合并”，我把代码合进 `main`。评委打开仓库首页看到的是 `main`，现在那里只有许可证。
+**完成标准：** Writeup 状态为已提交。
 
-**完成标准：** Writeup 状态为已提交。任务说明里定的节奏是 2027-02-15 前先交保底版，2027-02-25 定稿。
+## 8. 发起一次独立评审（15 分钟，保底版提交之后）
 
-## 6. 发 KDD Cup 1998 的使用通知邮件（10 分钟，提交之后发）
+提示词在 [`independent-review-prompt.md`](independent-review-prompt.md)。新开一个和本项目无关的会话，把提示词和四个链接贴进去，把它的回答全文发回给我。
+
+之前三次评审是开发这个项目的会话自己发起的，只能算开发方的模拟评审，不能算独立盲评，分数（62.5、63.75、71.25）也只是自评。
+
+**完成标准：** 把评审全文发给我。我按“每小时能提多少分”排序处理。
+
+## 9. 发 KDD Cup 1998 的使用通知邮件（10 分钟，提交之后发）
 
 这份数据的使用条款写在 https://kdd.ics.uci.edu/databases/kddcup98/kddcup98.html 的 Usage Notes 里：用数据做出结果的人要通知页面上列的两位联系人，并附上结果摘要；文章要抄送一份；用于教学时不能说出赞助机构的名字。我们的公开材料里一律写的是“a US national veterans' organisation”。
 
@@ -124,9 +166,9 @@ Thank you for making the data available.
 
 **完成标准：** 邮件已发出。
 
-## 7. 找 5 个没见过产品的人试用（每人 15 分钟）
+## 10. 找 5 个没见过产品的人试用（每人 15 分钟）
 
-任务说明要求至少 5 人。没做之前，Writeup 里只能写“未做用户测试”。
+没做之前，Writeup 里只能写“未做用户测试”。请只让他们用演示里的虚构数据，不要输入任何真实捐赠人的资料。
 
 给每个人同一段话，不要解释产品：
 
@@ -144,28 +186,18 @@ Thank you for making the data available.
 
 **完成标准：** 5 份记录发给我。我修完后请其中 2 个人再试一次。
 
-## 8. 找真实的救助人、收容所或捐赠人聊一聊（最能提分的一项）
+## 11. 找真实的救助人、收容所或捐赠人聊一聊（最能提分的一项）
 
-提纲在 `docs/gate1/interview-guide.md`。影响力这一项占 30 分，三位评委是公益机构负责人。两次模拟评委都把这一项打在 2 档（满档 4），理由相同：没有任何来自马来西亚用户的证据。只要有两三次真实访谈，“付钱的理由真实”这一条就有了依据。引用任何机构或个人的话之前，要先拿到对方的书面同意。
+提纲在 `docs/gate1/interview-guide.md`，开头就是第 3 项里那两个问题。影响力这一项占 30 分，三位评委是公益机构负责人。三次开发方模拟评审都指出这一项的同一个短板：没有任何来自马来西亚用户的证据。只要有两三次真实访谈，“付钱的理由真实”这一条就有了依据。引用任何机构或个人的话之前，要先由你拿到对方的书面同意。
 
-## 9. 两个要你拍板的决定
-
-**是否合并到 main。** 见第 5 项。回复“合并”即可。
-
-**是否加一个真正的服务器和支付商的测试环境。** 决策卡已经发给你。现在的演示全部在浏览器里运行，签名密钥也在浏览器里，所以防刷和账本只是演示，Writeup 里如实写了。要让“资金路径”和“防滥用”更可信，需要：
-
-- 一个 Cloudflare 账号（免费档够用），把账本和签名放到服务器上；
-- 一个支付商的沙箱账号（例如 Billplz 或 HitPay 的测试环境），把模拟支付换成支付商自己的测试支付。
-
-两样都要你注册并接受条款，都不花钱。我估计各需要一到两天开发。我的建议是做，因为影响力和功能两项合计 50 分，而这是目前最能提分的工程项。
-
-## 10. 还没核实、需要你帮忙看一眼的事
+## 12. 还没核实、需要你帮忙看一眼的事
 
 - **WhatsApp 消息单价。** 我用的是 RM 0.35 一条（第三方转述 Meta 2026-10-01 起的马来西亚价目）。Meta 自己的价目表我读不到分国家的数字。请在 Meta 的 WhatsApp Business 定价页下载价目表核对一下马来西亚的 Marketing 单价。
 - **WhatsApp 能不能给老捐赠人发募捐消息。** Meta 对营销类消息有“对方事先同意”的要求，具体怎么算我没有核实。演示默认用电子邮件，所以不影响现在的结论。
-- **Kaggle 能不能连上 kdd.ics.uci.edu 和 GitHub。** 第 3 项跑一次就知道。
-- **仓库里的内部笔记是公开的。** `PROJECT.md`、这份清单和 `docs/gate1/` 评委都能看到，里面有模拟评委的分数和我们自己认的短板。内容都是实话，我建议保留；你不想公开就告诉我。
+- **Kaggle 能不能连上 kdd.ics.uci.edu 和 GitHub。** 第 5 项跑一次就知道。
+- **在线监控还没有配置。** `docs/handover.md` 的 D 部分列了该看什么，状态都标着“待配置”。服务端部署后需要你在 Cloudflare 后台打开用量提醒。
+- **仓库里的内部笔记是公开的。** `PROJECT.md`、这份清单和 `docs/gate1/` 评委都能看到，里面有模拟评审的分数和我们自己认的短板。内容都是实话，我建议保留；你不想公开就告诉我。
 
 ## 上线真实募捐之前（不是比赛要求）
 
-`docs/handover.md` 的 C 部分列了要请马来西亚当地专业人士确认的问题：公开募捐许可、个人数据保护法（PDPA）、消息营销规则、免税收据、支付商的身份核验、直接付款给诊所的记账要求、多出的捐款怎么处理、平台小费怎么入账。这些我不下结论。
+`docs/handover.md` 的 C 和 E 部分列了要请马来西亚当地专业人士确认的问题：公开募捐许可、个人数据保护法（PDPA）、消息营销规则、免税收据、支付商的身份核验、直接付款给诊所的记账要求、多出的捐款怎么处理、平台小费怎么入账、数据存放在哪里。这些我不下结论。
