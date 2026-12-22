@@ -1351,8 +1351,9 @@ RANKING_MIN_ASKS = 10000   # our choice from the table above; the app uses the s
 #   Nobody in that group is asked during the pilot, whichever list they are on.
 # * **Everyone else on either list is asked.** One appeal: the same message, for the same vet bill, on the same
 #   day. With lists of a fifth each, about a quarter of the donors who are not held back get a message.
-# * **Outcome.** Money received from each donor in the 30 days after that day, by any route, taken from the
-#   organisation's own records. Not clicks, and not only gifts made through the link.
+# * **Outcome.** Money received from each donor in the 30 days after that day, by any route, net of payment
+#   fees and refunds, taken from the organisation's own records. Not clicks, and not only gifts made through the
+#   link. The share of each group that answers "don't ask me again" in the same 30 days is reported beside it.
 # * **Analysis by assignment.** Every donor counts in the group the draw put them in, whether or not the message
 #   arrived or was opened. Question 1 compares donors on the app's list who were held back with donors on the
 #   app's list who were asked. Question 2 compares, among the people asked, the money from those only on the
