@@ -86,7 +86,7 @@ try {
       ['-bill-waiting.png', 'screenshot-3-bill-being-checked.png', 1280, 1250],
       ['-donor-page.png', 'screenshot-4-donor-page.png', 390],
       ['-receipt.png', 'screenshot-5-receipt.png', 390],
-      ['-ledger-paid-out.png', 'screenshot-6-ledger.png', 1280, 1650],
+      ['-ledger-paid-out.png', 'screenshot-6-ledger.png', 1280],
       ['-month-prepared.png', 'screenshot-7-month-of-appeals.png', 1280, 900],
       ['about-1280.png', 'screenshot-8-validation.png', 1280, 1760, 1030],
     ];

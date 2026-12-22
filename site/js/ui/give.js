@@ -29,7 +29,8 @@ function greeting() {
   const mine = appeal.greet;
   if (!mine?.lastGiftSen || !mine.lastMonth) return h('p', { class: 'greeting' }, 'Thank you for giving before.');
   const y = Math.floor((mine.lastMonth - 1) / 12);
-  const hello = greetingName(mine.name) ? `Hello ${greetingName(mine.name)}. ` : '';
+  const name = greetingName(mine.name);
+  const hello = name ? `Hello ${name}${name.endsWith('.') ? '' : '.'} ` : ''; // "Hello Aina B. Thank you", not "Aina B.. Thank you"
   return h('p', { class: 'greeting' }, `${hello}Thank you for your gift of ${rm(mine.lastGiftSen)} in ${MONTH_NAMES[mine.lastMonth - y * 12 - 1]} ${y}.`);
 }
 

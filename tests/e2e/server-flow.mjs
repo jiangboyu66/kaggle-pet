@@ -136,7 +136,8 @@ try {
   // 3. The donor opens the link on another device. Everything on this page came through the link and the server.
   await phone.goto(link);
   await phone.getByRole('heading', { name: `${animal} needs help with one vet bill` }).waitFor();
-  await phone.getByText(new RegExp(`^Hello ${donorName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\. Thank you for your gift of RM `)).waitFor();
+  const greeted = `Hello ${donorName}${donorName.endsWith('.') ? '' : '.'} Thank you for your gift of RM `;          // "Hello Aina B. Thank you", one full stop
+  await phone.getByText(new RegExp('^' + greeted.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'))).waitFor();
   assert.ok(await phone.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), 'the donor page fits a phone');
   await clean(phone, 'donor page in server mode');
   await snap(phone, 'donor-page');
@@ -186,6 +187,9 @@ try {
   await snap(page, 'ledger');
   await page.getByRole('button', { name: /Record payout of RM [\d.,]+ to the clinic/ }).click();
   await page.locator('#entries .badge.disbursed').waitFor();
+  assert.equal(await page.getByText('All 3 entries check out.').count(), 0, 'a check of three lines is not left standing beside four');
+  await page.getByRole('button', { name: 'Verify the chain' }).click();
+  await page.getByText('All 4 entries check out.').waitFor();
   await snap(page, 'ledger-paid-out');
   // The donor's page, still open on the other device, follows the payout without a reload.
   await phone.getByText(/^Paid to Klinik Haiwan Contoh/).waitFor({ timeout: POLL });

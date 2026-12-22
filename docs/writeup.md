@@ -66,7 +66,7 @@ Across both charities and four list sizes, the blend was ahead of the rule in si
 
 ## Safeguards
 
-A bill needs a second person's check; one invoice, once. Payouts go only to the bill's clinic, never above the bill, never while the ledger's hash chain fails. Limits apply per device, link and donor; large or instant gifts wait for a person. The server counts those limits itself, refuses a made-up payment confirmation, and its database refuses a second line for one payment (128 automated tests).
+A bill needs a second person's check; one invoice, once. Payouts go only to the bill's clinic, never above the bill, never while the ledger's hash chain fails. Limits apply per device, link and donor; large or instant gifts wait for a person. The server counts those limits itself, refuses a made-up payment confirmation, and its database refuses a second line for one payment (130 automated tests).
 
 The "How it works" page runs scripted attacks in the visitor's browser. Blocked: link replay 297 of 300, many devices 197 of 200, card testing 146 of 150; slow large-amount bots, 100 of 100 held for review; ordinary simulated pledges stopped, 0 of 2,276. A patient bot paying ordinary amounts gets through, and no human has tried to break it.
 
