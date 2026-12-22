@@ -127,6 +127,8 @@ try {
   await page.getByText(/Could not read “cat.jpg”/).waitFor();
   assert.equal(await page.locator('tbody tr').count(), 2, 'a bad file leaves the current list untouched');
 
+  await page.getByText(/Self-check: 1 ask and 1 gift recorded here/).waitFor();
+
   // 9. About page shows the validation table from the model file.
   await page.goto(base + 'about.html');
   await page.getByText(/ours, the one in this app/).waitFor();

@@ -1,5 +1,5 @@
-import { frame, h, $, rm, pct, store, settings, preset, todayMonth, loadModel, withLimiter, fail, ruleTag, DEMO_SECRET } from '../app.js';
-import { planAsks, CHANNELS, FEE_PRESETS, RAIL_NAMES } from '../core/rules.js';
+import { frame, h, $, rm, pct, store, settings, preset, todayMonth, loadModel, withLimiter, fail, ruleTag, ledger, DEMO_SECRET } from '../app.js';
+import { planAsks, modelBeatsRule, CHANNELS, FEE_PRESETS } from '../core/rules.js';
 import { median } from '../core/model.js';
 import { parseGiftLog } from '../core/csv.js';
 import { monthIndex } from '../core/features.js';
@@ -151,10 +151,29 @@ function render() {
         h('td', { class: 'hide-sm' }, r.rail ? r.rail.name : '–'),
         h('td', {}, r.decision === 'ask' ? h('button', { onclick: () => createAppeal(r) }, asksOf.has(r.id) ? 'Appeal created' : 'Create appeal') : '')))))),
       plan.length > rows.length ? h('p', {}, h('button', { onclick: () => { showAll = true; render(); } }, `Show all ${plan.length.toLocaleString('en')} donors`)) : null,
+      selfCheck(),
       h('p', { class: 'small muted' }, 'Chance and expected gift come from the model. Suggested amount, payment method and the “gave in the last 3 months” exclusion are fixed rules. ', h('a', { href: 'about.html' }, 'How this was tested')));
   } catch (err) { fail(err); }
 }
 const stat = (value, label) => h('div', { class: 'stat' }, h('b', {}, value), h('span', { class: 'small muted' }, label));
+
+/** Compares the model with the hand rule on the asks and gifts recorded in this ledger. */
+function selfCheck() {
+  const paid = {};
+  const entries = ledger.entries();
+  for (const e of entries.filter((x) => x.type === 'pledged')) {
+    const steps = entries.filter((x) => x.donationId === e.donationId && x.type !== 'review').map((x) => x.type);
+    if (steps.includes('paid') && !steps.includes('refunded')) paid[e.appealId] = (paid[e.appealId] ?? 0) + e.amountSen;
+  }
+  const outcomes = appeals().filter((a) => a.modelScore != null).map((a) => ({ modelScore: a.modelScore, ruleScore: a.ruleScore, gift: paid[a.appealId] ?? 0 }));
+  const v = modelBeatsRule(outcomes);
+  const gifts = outcomes.filter((o) => o.gift > 0).length;
+  const text = v.verdict === 'not_enough_data'
+    ? `Self-check: ${v.asks} ask${v.asks === 1 ? '' : 's'} and ${gifts} gift${gifts === 1 ? '' : 's'} recorded here. Once ${v.needed.toLocaleString('en')} asks have outcomes, the app compares the model with the hand rule on your own results and tells you to switch if the model is not clearly ahead.`
+    : v.verdict === 'keep_model' ? `Self-check on ${v.asks.toLocaleString('en')} of your own asks: the model is ahead of the hand rule. Keep it.`
+    : `Self-check on ${v.asks.toLocaleString('en')} of your own asks: the model is not clearly ahead of the hand rule. Switch “Rank by” to the hand rule.`;
+  return h('p', { class: 'small ' + (v.verdict === 'use_rule' ? 'note warn' : 'muted'), id: 'self-check' }, text);
+}
 
 function showDetail(r) {
   const f = r.features;
@@ -189,7 +208,7 @@ async function createAppeal(r) {
       make.disabled = true;
       const verdict = withLimiter((lim) => assessAppeal({ donorId: r.id, fundraiserId: 'demo-fundraiser', now: Date.now() }, lim));
       if (verdict.action !== 'allow') return void out.replaceChildren(h('div', { class: 'note bad', role: 'alert' }, verdict.reasons.join(' ')));
-      const a = { appealId: randomId('ap'), donorId: r.id, donorName: r.name, billId: pick.value, ladder: r.ladder, createdAt: Date.now() };
+      const a = { appealId: randomId('ap'), donorId: r.id, donorName: r.name, billId: pick.value, ladder: r.ladder, createdAt: Date.now(), modelScore: r.expectedSen ?? null, ruleScore: r.ruleScore };
       a.token = await signAppeal({ appealId: a.appealId, donorId: a.donorId, billId: a.billId, ladder: a.ladder, expires: Date.now() + 30 * 86_400_000 }, DEMO_SECRET);
       store.set('appeals', [a, ...appeals()]);
       show(a); render();
