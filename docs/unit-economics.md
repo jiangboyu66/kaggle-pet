@@ -1,87 +1,124 @@
 # Unit economics
 
-Per 1,000 active users per month. Here an **active user is a past donor who receives one ask in the month**. They are the people the system serves in numbers; the fundraisers, rescuers and bill checkers who use the other pages are a handful per organisation. Amounts are in Malaysian ringgit (RM) unless marked. Every number is tagged:
+Per 1,000 monthly active users. We count as an **active user every past donor the system works for in the month: the 1,000 eligible donors at the top of the funnel**, each counted once, whether or not they end up being asked. Eligible means on record as having agreed to be contacted, last gift 4 to 27 months ago, not asked in the last 90 days, and not opted out. The fundraisers, rescuers and bill checkers who use the other pages are a handful per organisation.
 
-- **[measured]** we ran it;
+Every number carries a tag:
+
+- **[measured]** we ran it, and the script or notebook section is named;
 - **[sourced]** read from the page named, on the date given;
 - **[assumed]** no evidence yet. These are the numbers to replace first.
 
-US dollar prices are converted at RM 4.18 to the dollar [sourced: Bank Negara Malaysia rates at 17:00 on 18 December 2026, as published by Business Today on 19 December 2026].
+The document has two parts that must not be mixed. **Part A is a replay**: what happened when real past donors of two US charities were asked, in US dollars. **Part B is a set of scenarios in ringgit**, built on assumptions, because nobody has run this with Malaysian donors. US dollar prices are converted at RM 4.18 to the dollar [sourced: Bank Negara Malaysia rates at 17:00 on 18 December 2026, as published by Business Today on 19 December 2026].
 
-## Costs
+## The funnel
 
-| Item | Cost per 1,000 asked donors | Basis |
+| Stage | Who | What decides it |
 |---|---|---|
-| Hosting | RM 0 | [measured] The donor page with everything it loads is 105 KB (38 KB compressed); the fundraiser page with the model is 150 KB (52 KB compressed). 1,000 donor visits are about 38 MB. [sourced] GitHub Pages allows a soft 100 GB a month (docs.github.com, Pages limits). |
-| Inference | RM 0 | [measured] The model runs in the browser. Ranking 5,000 donors took 0.12 s and 50,000 took 1.1 s in Node 22 on a small cloud machine; a phone will be slower. No server, no API. |
-| Paid APIs | RM 0 | None are used. There is no LLM or hosted model, so there is no API-versus-self-hosting break-even to compute. |
-| Sending by email | RM 0.42 | [sourced] Amazon SES, USD 0.10 per 1,000 emails (aws.amazon.com/ses/pricing, 2026-12-21). |
-| Sending by WhatsApp | RM 350 | [sourced, second-hand] Meta marketing template to Malaysia: RM 0.3467 per delivered message from 2026-10-01, as reproduced from Meta's MYR rate card by a reseller (chatmaxima.com, read 2026-12-22). Meta's own pricing page (developers.facebook.com/docs/whatsapp/pricing) confirms per-message pricing and billing in MYR, but we could not read its per-country figures. The app and this document round up to RM 0.35. |
-| Payment fees | 1.2% to 1.5% of gifts by DuitNow QR | [sourced] Billplz free plan: DuitNow QR and e-wallets 1.5%, FPX RM 1.25 per payment, cards 1.8% (main.billplz.com/pricing, read 2026-12-22). HitPay: DuitNow QR 1.2%, FPX RM 2.50, domestic cards 1.2% + RM 1, no monthly fee (hitpayapp.com/my/pricing, "rates checked 1 Dec 2026"). A flat FPX fee is 6% to 12.5% of a RM 20 gift. The app picks the cheaper method for each amount. |
-| A production back end | US$0 to US$5 a month (RM 0 to RM 21), whatever the number of donors up to the plan's limits | [sourced] Cloudflare Workers free plan: 100,000 requests a day; D1 database free plan: 5 GB, 100,000 rows written a day. Paid plan: US$5 a month with 10 million requests (developers.cloudflare.com/workers/platform/pricing, updated 2026-12-21). [assumed] About 5 requests per donor visit. **Not deployed and not measured**: this is a published price, not our bill. |
-| People | not counted | The host said labour need not be costed. People are still needed: one to check each bill against its invoice, and one to look at gifts held for review. |
+| 1. Eligible | 1,000 past donors who may be contacted this month | The organisation's own records and the rules above |
+| 2. Selected and asked | The top of the list, as many as the organisation can send | The app's order (model and hand rule together) and the "how many can you ask" setting |
+| 3. Saw the appeal | Those who open their personal link | The message and the channel. The server counts openings; the app does not predict them |
+| 4. Paid | Those who complete a gift | The donor |
 
-## Funds raised: three cases
+## Part A. Replay on real donations (US dollars)
 
-The response rates are file averages, as if donors were asked at random. What ranking adds is in the next section.
+[measured: notebook, section 7, "The top fifth, stage by stage". Test donors only.] Both mailings were letters, so stage 3 cannot be seen: everyone asked received a letter.
+
+| Per 1,000 donors on file, 200 asked | Gave | Share of asked who gave | Average gift | Raised |
+|---|---|---|---|---|
+| **First charity (1997), 96,367 donors the model had not seen** | | | | |
+| 200 chosen at random | 10.1 | 5.1% | $15.61 | $158 |
+| 200 by the hand rule (largest past gift first) | 7.6 | 3.8% | $29.66 | $225 |
+| 200 by the app's order | 8.6 | 4.3% | $27.84 | **$240** |
+| **Second charity (2005), 25,175 donors, a smaller model fitted on the first charity only** | | | | |
+| 200 chosen at random | 4.0 | 2.0% | $45.09 | $179 |
+| 200 by the hand rule | 6.2 | 3.1% | $88.05 | $545 |
+| 200 by the app's order | 7.1 | 3.6% | $78.66 | **$562** |
+
+What this says and does not say:
+
+- Choosing whom to ask raised 1.5 times (first charity) and 3.1 times (second) what the same number of asks raised at random. Most of that comes from the hand rule, which any spreadsheet can apply.
+- The app's order raised $15 more than the hand rule per 1,000 donors on file on the first charity (7%; per 1,000 asks $74, 95% interval 35 to 118) and $17 more on the second (3%; per 1,000 asks $85, interval −57 to +205, not clear of zero). Over every list size from 2% to 98% of either file it was never clearly behind the hand rule. The model alone was clearly behind at 6% to 20% of the second charity's file, which is why the app does not use it alone.
+- At the first charity's cost of $0.68 a letter [sourced: KDD Cup 1998 documentation], 200 letters cost $136. Net: $22 at random, $89 by the hand rule, $104 by the app's order.
+- These are letters to American donors in 1997 and 2005. They show that ranking past donors by expected money works on real gifts. They do not show what a Malaysian donor does with a link in 2027.
+
+## Part B. Scenarios in ringgit
+
+One appeal in the month. 200 of the 1,000 eligible donors are asked [assumed: the organisation can send personal messages to one in five. The app takes any number].
 
 | | Floor | Low | Mid | High |
 |---|---|---|---|---|
-| Share of asked donors who give | 0.05% [sourced: M+R Benchmarks 2026, fundraising email to a whole list, US] | 0.3% [assumed] | 1.8% [sourced: control group, Karlan and List 2007, US mail to past donors] | 5.1% [sourced: KDD Cup 1998, US mail to lapsed donors] |
-| Average gift | RM 30 [assumed] | RM 20 [assumed] | RM 30 [assumed] | RM 50 [assumed] |
-| Gifts | 0.5 | 3 | 18 | 51 |
-| Gross raised | RM 15 | RM 60 | RM 540 | RM 2,550 |
-| Payment fees (DuitNow QR at 1.5%) | RM 0.23 | RM 0.90 | RM 8.10 | RM 38.25 |
-| Refunds (0.5%) [assumed] | RM 0.08 | RM 0.30 | RM 2.70 | RM 12.75 |
-| **Net raised** | **RM 15** | **RM 59** | **RM 529** | **RM 2,499** |
+| 1. Eligible | 1,000 | 1,000 | 1,000 | 1,000 |
+| 2. Selected and asked | 200 | 200 | 200 | 200 |
+| 3. Open the link, share of asked | 0.48% [sourced: whole-list fundraising email click-through, M+R Benchmarks 2025, US, 2024 data] | 2.5% [assumed] | 15% [assumed] | 42.5% [assumed] |
+| 3. Open the link | 0.96 | 5 | 30 | 85 |
+| 4. Give, share of those who open | 12% [sourced: donation page completion rate, same study] | 12% | 12% | 12% |
+| 4. Gifts | 0.12 | 0.6 | 3.6 | 10.2 |
+| Gifts as a share of asked | 0.06% | 0.3% | 1.8% | 5.1% |
+| Average gift [assumed] | RM 30 | RM 20 | RM 30 | RM 50 |
+| Gross raised | RM 3.46 | RM 12 | RM 108 | RM 510 |
+| Payment fees, DuitNow QR at 1.5% [sourced: Billplz] | RM 0.05 | RM 0.18 | RM 1.62 | RM 7.65 |
+| Refunds, 0.5% of gross [assumed] | RM 0.02 | RM 0.06 | RM 0.54 | RM 2.55 |
+| **Net raised** | **RM 3.39** | **RM 11.76** | **RM 105.84** | **RM 499.80** |
 | Hosting and inference | RM 0 | RM 0 | RM 0 | RM 0 |
-| Net after sending by email (RM 0.42) | RM 14 | RM 58 | RM 528 | RM 2,498 |
-| Net after sending by WhatsApp (RM 350) | **loss of RM 335** | **loss of RM 291** | RM 179 | RM 2,149 |
+| Sending 200 emails [sourced: Amazon SES] | RM 0.08 | RM 0.08 | RM 0.08 | RM 0.08 |
+| **Net after sending by email** | **RM 3.31** | **RM 11.68** | **RM 105.76** | **RM 499.72** |
+| Sending 200 WhatsApp messages at RM 0.35 [sourced, second-hand] | RM 70 | RM 70 | RM 70 | RM 70 |
+| Net after sending by WhatsApp | **loss of RM 67** | **loss of RM 58** | RM 36 | RM 430 |
 
-The floor is not a forecast for past donors. It is what a general mailing list does, and it marks the point where this project stops being worth running.
+How the cases were built. The opening rates for Low, Mid and High are assumptions, chosen so that gifts per ask come out at 0.3% [assumed], 1.8% [sourced: control group of the second charity's mailing] and 5.1% [sourced: the first charity's mailing]. The Floor is a general fundraising email to a whole list, which is not what this product sends; it marks where the project stops being worth running. None of these sources is Malaysian.
 
-**What the platform itself receives.** A donor can add RM 2 to a gift for the platform. We have no evidence on how many would. The arithmetic: for every 10 donors in 100 who add it, the platform receives RM 0.20 per gift before fees, which in the mid case is RM 3.60 per 1,000 donors asked. It is a small sum and we do not present it as a business model.
+The same table per 1,000 donors **asked** is five times every money line: Mid nets RM 529 and High RM 2,499 before sending costs.
 
-For scale, US nonprofits raised USD 54 per 1,000 fundraising emails in 2025, with a 0.05% response rate, across whole mailing lists (M+R Benchmarks 2026, email section). In the two past-donor mailings we have data for, past donors answered 36 to 100 times as often as that, which is why the mid and high cases use them. None of these sources is Malaysian.
+Part A's finding is not built into Part B. If the top fifth of a Malaysian file answered as the US files did, the app's 200 would raise 1.5 to 3 times what 200 random donors raise. We do not add that to the table, because it is the thing a pilot has to show.
 
-## What the app's choices add
+**What the platform itself receives.** A donor can add RM 2 to a gift for the platform. We have no evidence on how many would. If one donor in ten adds it, the Mid case brings the platform RM 0.72 per 1,000 eligible donors before fees. We do not present it as a business model.
 
-All [measured] on real US donations in the notebook; none of it is Malaysian.
+## Costs
 
-**Choosing whom to ask when asks are limited.** Asking the top 20% of a file by the app's ranking (model and hand rule together) raised per ask:
+| Item | Cost per 1,000 eligible donors a month | Basis |
+|---|---|---|
+| Hosting, static site | RM 0 | [measured] The donor page with everything it loads is 151 KB (53 KB compressed); the fundraiser page with the model is 202 KB (69 KB compressed). In the High case 85 donors open the page: about 5 MB. [sourced] GitHub Pages: a published site of up to 1 GB and a soft limit of 100 GB of traffic a month (docs.github.com, GitHub Pages limits, read 2026-12-22). |
+| Hosting, server | RM 0 on the free plan | [measured: `scripts/measure-server.mjs`, the server's own code against a local D1 database] A donor who opens the link, reads for a minute and leaves makes 13 requests, reads 62 database rows and writes 3. A donor who gives makes 15 requests, reads 138 rows and writes 25. In the High case that is about 1,100 requests and 500 rows written in the month. [sourced] Cloudflare's free plan allows 100,000 requests, 5 million rows read and 100,000 rows written **per day** (developers.cloudflare.com, Workers and D1 pricing, read 2026-12-22). |
+| Inference | RM 0 | [measured] The model runs in the fundraiser's browser. Ranking 5,000 donors took 0.12 s and 50,000 took 1.1 s in Node 22 on a small cloud machine; a phone will be slower. There is no inference server and no API. |
+| Paid APIs | RM 0 | None are used. There is no LLM or hosted model, so there is no API-versus-self-hosting break-even to compute. |
+| Sending by email | RM 0.08 for 200 messages | [sourced] Amazon SES, USD 0.10 per 1,000 emails (aws.amazon.com/ses/pricing, read 2026-12-21). |
+| Sending by WhatsApp | RM 70 for 200 messages | [sourced, second-hand] Meta marketing template to Malaysia: RM 0.3467 per delivered message from 2026-10-01, as reproduced from Meta's MYR rate card by a reseller (chatmaxima.com, read 2026-12-22). Meta's own pricing page confirms per-message pricing and billing in MYR, but we could not read its per-country figures. The app and this document round up to RM 0.35. |
+| Payment fees | 1.5% of gifts by DuitNow QR | [sourced] Billplz free plan: FPX RM 1.25 a payment, DuitNow QR and e-wallets 1.5%, cards 1.8% (main.billplz.com/pricing, read 2026-12-22). The page says e-wallets and cards need a separate application. HitPay: DuitNow QR 1.2%, FPX RM 2.50, domestic cards 1.2% + RM 1, no monthly fee (hitpayapp.com/my/pricing, "rates checked 1 Dec 2026"). The app picks the cheaper method for each amount. |
+| People | not counted | The host said labour need not be costed. People are still needed: one to check each bill against its invoice, and one to look at gifts held for review. |
 
-- on unseen donors of the first charity, 1.5 times the file average (USD 1,200 against 790 per 1,000 asks) and 7% more than the best hand rule (USD 74 more, 95% interval 35 to 118);
-- on the second charity, about 3 times the file average (USD 2,812 against 916) and 3% more than the best hand rule, a difference that is not clear at that list size (USD 85, interval −57 to +205) and becomes clear when 30% or more are asked. In one cut of that file made afterwards (donors 4 to 27 months after their last gift) the app's ranking raised 5% less than the hand rule at the top 20%, only just outside noise.
+**What happens at the limits.**
 
-The model alone did better on the first charity (10% over the rule) and much worse on the second (37% below the rule when the top 10% of the whole file were asked, 17% below at the top 20%), which is why the app does not use it alone.
+- *Server.* On Cloudflare's free plan nothing is charged when a day's allowance is used up. Requests fail until 00:00 UTC, which is 08:00 in Malaysia [sourced: same pages]. The site then shows "Not connected" and shows nothing as recorded. The server also stops itself at 70,000 rows written in a day, before Cloudflare would. At the measured usage the free plan carries about 7,700 donor visits a day when one visitor in 50 gives (requests run out first) and about 2,800 a day if every visitor gave (rows written run out first). The paid plan is US$5 a month, RM 21 [sourced, same page]. A campaign would need it only if several thousand donors opened their links on the same day.
+- *Static site.* GitHub says it may stop serving a site that goes over its limits, or write to the owner first, and that a rate-limited request gets an HTTP 429 answer [sourced: same page]. At 53 KB a visit, 100 GB is about 1.9 million donor visits a month.
+- *Processor time.* The free plan allows 10 ms of processor time per request [sourced]. Checking every fingerprint of a full demo ledger (600 lines) took about 3 ms in Node on our machine [measured locally; **not measured on Cloudflare**], and a demo space cannot grow past 600 lines.
 
-**Not sending a paid message that will not pay for itself.** At the 1998 mailing's cost of USD 0.68 a letter, 5.8% of a typical gift, asking only donors whose expected gift exceeded the cost netted 39% more than asking everyone, and 15% more than the hand rule with its best cut-off (95% interval 8% to 24%). A cheap message is different: at 1% to 2% of a typical gift (RM 0.35 against a typical gift of RM 25 to RM 35 is 1.0% to 1.4%), everyone is worth a message as long as about 5 in 100 answer, and the cut-off starts to matter below about 2 in 100.
+**Not yet measured.** The server has been run in Cloudflare's local runtime and tested there end to end. It has not been deployed, so there is no bill, no real request count and no real latency to report. This section will be updated with the dashboard's own numbers once it is deployed.
 
-**If asks are free and unlimited, ask everyone.** No ranking adds money then.
+**One plan choice with a break-even.** Billplz's Standard plan costs RM 999 a year and lowers FPX from RM 1.25 to RM 0.75 a payment; DuitNow QR is 1.5% on both [sourced]. It pays for itself above 1,998 FPX payments a year. On the free plan FPX is the cheaper method for gifts above RM 83; below that the app routes to DuitNow QR.
 
 ## At three sizes
 
-Same mid-case assumptions (1.8% give, RM 30 average), one ask per donor in the month.
+Mid case, one appeal in the month, one donor in five asked.
 
-| Donors asked in the month | 500 | 5,000 | 50,000 |
+| Eligible donors | 5,000 | 50,000 | 500,000 |
 |---|---|---|---|
-| Net raised, mid case | RM 265 | RM 2,646 | RM 26,460 |
-| WhatsApp cost if used | RM 175 | RM 1,750 | RM 17,500 |
-| Data served if every donor opens the page [measured page size] | 19 MB | 190 MB | 1.9 GB |
-| Ranking time in the browser [measured, Node] | 0.02 s | 0.12 s | 1.1 s |
-| Production back end [sourced plan limits, assumed 5 requests per visit] | free plan | free plan | free plan if spread over the month; US$5 plan if all sent in one day |
+| Asked | 1,000 | 10,000 | 100,000 |
+| Net raised, Mid case | RM 529 | RM 5,292 | RM 52,920 |
+| WhatsApp cost if used | RM 350 | RM 3,500 | RM 35,000 |
+| Donor visits (15% open) | 150 | 1,500 | 15,000 |
+| Server requests in the month [measured usage] | about 2,000 | about 20,000 | about 200,000 |
+| Fits the free server plan | yes | yes | yes, if the visits are spread over more than two days |
+| Ranking the file in the browser [measured, Node] | 0.12 s | 1.1 s | not measured |
 | Response-level check (needs 100 asks) | yes | yes | yes |
-| Ranking check (needs 10,000 finished appeals) | no | no | can catch a ranking that does harm about half the time; confirming one that helps takes about 50,000 asks made regardless of list position |
-
-The demo keeps its ledger in the browser, which holds a few megabytes. That is enough to try the flow and not enough to run a campaign; a real deployment keeps the ledger in a database.
+| Ranking check (needs 10,000 finished appeals) | no | can catch a ranking that does harm about half the time | yes. Confirming a ranking that helps takes about 15,000 asks sent to everyone on either list (notebook, section 8) |
 
 ## The two assumptions that decide everything
 
-1. **Response rate.** With paid WhatsApp messages at RM 0.35, an average gift of RM 30 needs more than 1.2% of asked donors to give just to cover the messages; a RM 20 average needs more than 1.8%. Below that, use email or do not ask. The app's "Gifts per 100 asks" setting applies exactly this test donor by donor, and after 100 asks it offers to set that number from the group's own results.
-2. **Average gift.** At RM 10 by FPX the fee alone is 12.5% to 25%. The app routes small gifts to DuitNow QR, and it will not suggest less than RM 10.
+1. **How many of the people asked give.** Between Floor and High it differs almost a hundredfold. With paid WhatsApp messages at RM 0.35, an average gift of RM 30 needs more than 1.2% of asked donors to give just to cover the messages; a RM 20 average needs more than 1.8%. Below that, use email or do not ask. The app's "Gifts per 100 asks" setting applies this test donor by donor, and after 100 asks it offers to set that number from the organisation's own results.
+2. **The average gift.** At RM 10 by FPX the fee alone is 12.5% to 25%. The app routes small gifts to DuitNow QR and will not suggest less than RM 10.
 
-The project stops making sense if the real response rate of past donors is near the whole-list email benchmark (0.05%): 1,000 asks would then raise about RM 15, and no ranking can rescue that. This is the first number to measure in a pilot.
+**Where the project stops making sense.** If past donors answer like a general mailing list (the Floor), 1,000 eligible donors bring in about RM 3.40 a month and no ranking can rescue that. If asking brings in no money that would not have come anyway, the ranking only moves gifts around. The pilot in the notebook (section 8) is sized to measure both first: about 2,200 eligible donors if nothing would have come unasked, about 7,900 if a quarter would have.
 
 ## What we have not measured
 
-No Malaysian response rate, no Malaysian gift sizes, no real payment, no real message delivery. The demo's synthetic donors say nothing about any of these.
+No Malaysian response rate, no Malaysian gift size, no real payment, no real message delivery, no opening rate of any kind, and no server bill. The demo's synthetic donors say nothing about any of these.
