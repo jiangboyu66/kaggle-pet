@@ -8,6 +8,7 @@ Entry for the Kaggle hackathon [PetFinder.my - AI Fur Good](https://www.kaggle.c
 - **Notebook (analysis and model):** [`notebook/second_gift_model.ipynb`](notebook/second_gift_model.ipynb)
 - **Write-up:** [`docs/writeup.md`](docs/writeup.md)
 - **Server (optional):** [`server/`](server/README.md)
+- **Tests on GitHub's machines:** [![Tests](https://github.com/jiangboyu66/kaggle-pet/actions/workflows/tests.yml/badge.svg)](https://github.com/jiangboyu66/kaggle-pet/actions/workflows/tests.yml) on every push; an [hourly watch](.github/workflows/monitor.yml) on the public demo and its server
 
 **Independent demo · Simulated payments · No money moves.** The donors are synthetic, and the animals, rescuers and clinics are fictional. This project is not affiliated with or operated by PetFinder.my. It is an evaluation prototype: no rescue group has used it and no Malaysian donor has been asked.
 
@@ -77,13 +78,14 @@ Needs Node 22.13 or newer. The site has no build step.
 
 ```sh
 npm install        # only needed for the browser tests and the film
-npm test           # 129 unit tests: notebook-to-JavaScript parity, the ledger, the rules, the server against an in-memory database
+npm test           # 130 unit tests: notebook-to-JavaScript parity, the ledger, the rules, the server against an in-memory database
 npm run serve      # http://localhost:8080, browser-only mode
 npm run e2e        # a real browser drives the whole flow in browser-only mode
 npm run e2e:server # the same against the server in Cloudflare's local runtime, fundraiser and donor on separate devices (needs `npm install` in server/)
                    # with API=<server> SITE=<site>, it drives a deployed pair instead
 node scripts/abuse-sim.mjs      # bots and simulated donors against the abuse checks
 node scripts/measure-server.mjs # requests and database rows one donor visit costs the server (needs `npm install` in server/)
+node scripts/monitor.mjs        # is the public demo up, is it this code, does its server answer, how much of the day's allowance is used
 node scripts/make-media.mjs     # rebuilds the cover from the model file (and screenshots from a test run)
 npm run film -- out             # films the product as it runs: out/walkthrough.mp4 with captions (needs ffmpeg)
 ```
@@ -103,7 +105,8 @@ To rebuild the model, run the notebook; it downloads the two public datasets it 
 | `server/` | The optional server: a Cloudflare Worker and D1 database that sign links, verify payment events and keep the ledger. It imports `site/js/core/` |
 | `notebook/` | The analysis. `.py` is the source (jupytext); `.ipynb` is the executed copy |
 | `tests/` | Unit tests, parity fixtures and the two browser tests |
-| `scripts/` | Publishing, the abuse simulation, the server check and measurement, and the scripts that make the cover, the screenshots and the walkthrough film from the running product |
+| `.github/workflows/` | What GitHub runs: the unit tests and the browser-only flow on every push, and `scripts/monitor.mjs` every hour |
+| `scripts/` | Publishing, the abuse simulation, the server check and measurement, the watch on the public demo, and the scripts that make the cover, the screenshots and the walkthrough film from the running product |
 | `docs/` | Write-up, architecture decisions, unit economics, third-party data and licences, handover notes, video script and a note on where AI tools were used |
 | `PROJECT.md` | Working log of decisions and open questions (in Chinese) |
 

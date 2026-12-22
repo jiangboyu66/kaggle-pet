@@ -55,7 +55,8 @@ An independent review has **not** been done. The prompt for one, to be run by th
 
 ## How the assistant's work was checked
 
-- 129 unit tests pass on the committed code, and two browser tests drive the whole flow: one in browser-only mode, one against the server with the fundraiser and the donor on separate devices. The second runs in Cloudflare's local runtime and, since 23 December 2026, also through the public pages against the deployed server.
+- 130 unit tests pass on the committed code, and two browser tests drive the whole flow: one in browser-only mode, one against the server with the fundraiser and the donor on separate devices. The second runs in Cloudflare's local runtime and, since 23 December 2026, also through the public pages against the deployed server.
+- Since 23 December 2026 the unit tests and the browser-only flow also run on GitHub's machines on every push (`.github/workflows/tests.yml`), where the assistant cannot touch the result. The first browser run there failed and found a real fault: tables that scrolled sideways under a wider system font.
 - The notebook was run from start to finish; the model file and the four fixture files it wrote are byte for byte the ones the site and the tests use.
 - A film script that asserts what it shows: `scripts/make-walkthrough.mjs` stops if the product does not show what the captions say.
 - Not checked anywhere but on the build machine: the notebook on Kaggle, and the Billplz adapter against Billplz's sandbox. On Cloudflare the server was checked from outside only; nobody on the project but the owner can see its dashboard.

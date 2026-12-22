@@ -61,15 +61,24 @@ Each of these needs a developer, and some need a lawyer or an accountant first (
 
 ## D. What to watch
 
-None of this is switched on today. Each line says what it would take.
+The repository carries its own watch. `scripts/monitor.mjs` reads the public site and the server's `/api/health` and nothing else, and GitHub runs it every hour (`.github/workflows/monitor.yml`). One run checks that the site answers, that every file of the site loads, that the model online is the file in the repository, that the server answers pages from the site, reaches its database and has its signing secret, and how much of the day's free allowance is used. A failed run shows red under the repository's **Actions** tab, with a table that says which check failed.
 
-| What | Why | How | State |
+| What | Why | How | State on 23 December 2026 |
 |---|---|---|---|
-| The site answers | Judges and donors must be able to open it | Any free uptime checker pointed at the site's address, alerting by email | **To be configured** by the owner |
-| The server answers | In server mode nothing is recorded while it is down | The same checker pointed at `<server address>/api/health`, which also reports the day's usage. On a `workers.dev` address the checker must send a name of its own in its `User-Agent`, or Cloudflare may refuse it with "error 1010" | **To be configured** by the owner. The server has been deployed since 23 December 2026 |
-| The day's free allowance | Past it the server stops until 08:00 Malaysia time | The numbers in `/api/health`, and Cloudflare's dashboard | **To be configured** by the owner |
+| The site answers | Judges and donors must be able to open it | The hourly watch | **Ready, not yet switched on.** GitHub runs a schedule from the default branch only, so the watch starts when the file reaches `main`. Run by hand against the public demo on 23 December: every check passed |
+| The server answers | In server mode nothing is recorded while it is down | The hourly watch, which says what it is in its `User-Agent`, as a `workers.dev` address requires | The same |
+| The model online is the notebook's export | A stale or damaged model file would rank the wrong people | The hourly watch compares the public file with the one in the repository, byte for byte | The same |
+| The day's free allowance | Past it the server stops until 08:00 Malaysia time | The hourly watch warns at 80% and fails at 100%; Cloudflare's dashboard has the billed counts | The same |
+| The server runs the code in the repository | A fix that is not deployed protects nobody | The hourly watch warns when the versions differ | The same. Today it warns: online 1.0.0, repository 1.0.2 |
 | Spending | No paid service is used, so there is nothing to cap today | If a paid plan or a paid message service is added: a hard monthly limit and an alert, set in that service's own billing page, before the first message | Not needed yet |
 | Gifts held for review, bills waiting for a check | They need a person | The "Bills and ledger" page lists both | Manual |
+
+Four things the owner should know about the watch:
+
+1. **Who hears about a failure.** GitHub emails the person who created the workflow file or last changed its schedule, if that person's notification settings allow it (GitHub, Settings, Notifications, Actions). Whether that email arrives has not been seen yet. To be sure, open the Actions tab once a week during the judging period.
+2. **It can stop by itself.** GitHub pauses a schedule in a public repository after 60 days without a commit, and writes to the owner first. Any commit, or the "Enable workflow" button under Actions, starts it again. This is from GitHub's documentation as the assistant knows it; the page was not opened during this project.
+3. **It is not exact.** A scheduled run can start late when GitHub is busy, and one lost connection is retried once before it counts as a failure.
+4. **To run it by hand:** `node scripts/monitor.mjs`, or the "Run workflow" button under Actions, Monitor.
 
 ## E. Questions for local professionals
 
