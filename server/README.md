@@ -42,8 +42,10 @@ npx wrangler login      # opens a browser window to sign in to Cloudflare
 npx wrangler deploy     # creates the Worker and its database, and prints the server's address
 ```
 
-The first deploy creates the D1 database for the `DB` binding and writes the database's id into `wrangler.jsonc`.
-Keep that change: commit it, so that later deploys use the same database. The id is an identifier, not a secret.
+`wrangler.jsonc` carries the id of the public demo's database, which lives in its owner's Cloudflare account. **To
+deploy to an account of your own, delete the `database_id` line first.** The first deploy then creates a D1 database
+for the `DB` binding and writes its id into `wrangler.jsonc`. Keep that change: commit it, so that later deploys use
+the same database. The id is an identifier, not a secret.
 If your account has no `workers.dev` subdomain yet, Wrangler asks you to choose one.
 
 Then give the server its signing secret: any random text of 32 characters or more. Generate one and paste it when

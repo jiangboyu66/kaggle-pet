@@ -4,6 +4,11 @@
 //
 // Run: npm run e2e:server
 // Needs Chrome or Chromium (CHROME=/path if it is not found) and Wrangler (`npm install` in server/, or WRANGLER=/path/to/wrangler).
+//
+// Against a deployed server, through the public site's own pages (no Wrangler needed):
+//   API=https://second-gift.YOUR-SUBDOMAIN.workers.dev SITE=https://jiangboyu66.github.io/kaggle-pet/ npm run e2e:server
+// The site's config.js is answered by this test, in its own browsers only, so the public pages can be tried against the
+// server before the public site is pointed at it. It starts one demo space on that server and deletes it at the end.
 import { chromium } from 'playwright-core';
 import { createServer } from 'node:http';
 import { spawn } from 'node:child_process';
@@ -15,34 +20,50 @@ import assert from 'node:assert/strict';
 
 const ROOT = new URL('../../site/', import.meta.url).pathname, SERVER = new URL('../../server/', import.meta.url).pathname;
 const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json' };
-const site = createServer(async (req, res) => {
-  const path = normalize(decodeURIComponent(new URL(req.url, 'http://x').pathname)).replace(/^(\.\.[/\\])+/, '');
-  try { res.writeHead(200, { 'content-type': TYPES[extname(path)] ?? 'text/html' }).end(await readFile(join(ROOT, path === '/' ? 'index.html' : path))); } catch { res.writeHead(404).end('not found'); }
-});
-await new Promise((r) => site.listen(0, '127.0.0.1', r));
-const base = `http://127.0.0.1:${site.address().port}/`, origin = base.slice(0, -1);
+const DEPLOYED = (process.env.API ?? '').replace(/\/+$/, ''), PUBLIC_SITE = process.env.SITE ? process.env.SITE.replace(/\/?$/, '/') : '';
+if (!DEPLOYED !== !PUBLIC_SITE) { console.error('API and SITE go together: a deployed server answers only the site it was set up for.'); process.exit(2); }
 
-// ---------- the server, in Cloudflare's local runtime ----------
-const wrangler = process.env.WRANGLER ?? [join(SERVER, 'node_modules/.bin/wrangler')].find(existsSync);
-if (!wrangler) { console.error('Wrangler was not found. Run `npm install` in server/ first, or set WRANGLER to its path.'); process.exit(2); }
-const apiPort = 8700 + Math.floor(Math.random() * 200), api = `http://127.0.0.1:${apiPort}`;
-const state = await mkdtemp(join(tmpdir(), 'second-gift-d1-'));
-const worker = spawn(wrangler, ['dev', '--local', '--port', String(apiPort), '--ip', '127.0.0.1', '--persist-to', state, '--var', 'SIGNING_SECRET:e2e-secret-0123456789abcdef0123456789abcdef', '--var', `ALLOWED_ORIGINS:${origin}`, '--var', `SITE_URL:${origin}`],
-  { cwd: SERVER, env: { ...process.env, WRANGLER_SEND_METRICS: 'false', CI: '1' }, stdio: ['ignore', 'pipe', 'pipe'] });
-let workerLog = '';
-worker.stdout.on('data', (d) => { workerLog += d; }); worker.stderr.on('data', (d) => { workerLog += d; });
+// ---------- the site: this checkout served from this machine, or the public one ----------
+let site = null;
+if (!PUBLIC_SITE) {
+  site = createServer(async (req, res) => {
+    const path = normalize(decodeURIComponent(new URL(req.url, 'http://x').pathname)).replace(/^(\.\.[/\\])+/, '');
+    try { res.writeHead(200, { 'content-type': TYPES[extname(path)] ?? 'text/html' }).end(await readFile(join(ROOT, path === '/' ? 'index.html' : path))); } catch { res.writeHead(404).end('not found'); }
+  });
+  await new Promise((r) => site.listen(0, '127.0.0.1', r));
+}
+const base = PUBLIC_SITE || `http://127.0.0.1:${site.address().port}/`, origin = new URL(base).origin;
+
+// ---------- the server: the deployed one, or this checkout in Cloudflare's local runtime ----------
+let worker = null, state = null, workerLog = '', api = DEPLOYED;
+if (!DEPLOYED) {
+  const wrangler = process.env.WRANGLER ?? [join(SERVER, 'node_modules/.bin/wrangler')].find(existsSync);
+  if (!wrangler) { console.error('Wrangler was not found. Run `npm install` in server/ first, or set WRANGLER to its path.'); process.exit(2); }
+  const apiPort = 8700 + Math.floor(Math.random() * 200);
+  api = `http://127.0.0.1:${apiPort}`;
+  state = await mkdtemp(join(tmpdir(), 'second-gift-d1-'));
+  worker = spawn(wrangler, ['dev', '--local', '--port', String(apiPort), '--ip', '127.0.0.1', '--persist-to', state, '--var', 'SIGNING_SECRET:e2e-secret-0123456789abcdef0123456789abcdef', '--var', `ALLOWED_ORIGINS:${origin}`, '--var', `SITE_URL:${origin}`],
+    { cwd: SERVER, env: { ...process.env, WRANGLER_SEND_METRICS: 'false', CI: '1' }, stdio: ['ignore', 'pipe', 'pipe'] });
+  worker.stdout.on('data', (d) => { workerLog += d; }); worker.stderr.on('data', (d) => { workerLog += d; });
+}
+// On a workers.dev address Cloudflare turns away programs that do not say who they are, so this one does.
+const USER_AGENT = 'second-gift-e2e/1.0 (+https://github.com/jiangboyu66/kaggle-pet)';
 const call = async (method, path, { key, body } = {}) => {
-  const res = await fetch(api + path, { method, headers: { Origin: origin, ...(body ? { 'Content-Type': 'application/json' } : {}), ...(key ? { Authorization: 'Bearer ' + key } : {}) }, body: body ? JSON.stringify(body) : undefined });
+  const res = await fetch(api + path, { method, headers: { 'User-Agent': USER_AGENT, Origin: origin, ...(body ? { 'Content-Type': 'application/json' } : {}), ...(key ? { Authorization: 'Bearer ' + key } : {}) }, body: body ? JSON.stringify(body) : undefined });
   return { status: res.status, json: await res.json().catch(() => null) };
 };
 for (let i = 0; ; i++) {
-  try { if ((await call('GET', '/api/health')).json?.ok) break; } catch { /* not up yet */ }
+  let health = null;
+  try { health = await call('GET', '/api/health'); } catch (err) { if (DEPLOYED) { console.error(`Could not reach ${api}: ${err?.cause?.code ?? err?.cause?.message ?? err}`); process.exit(2); } /* local: not up yet */ }
+  if (health?.json?.ok && (!DEPLOYED || health.json.configured)) break;
+  if (DEPLOYED) { console.error(`${api} is not ready: HTTP ${health?.status}, ${JSON.stringify(health?.json)}`); process.exit(2); }
   if (i > 80) { console.error('The server did not start:\n' + workerLog.slice(-2000)); worker.kill(); process.exit(2); }
   await new Promise((r) => setTimeout(r, 500));
 }
 
 const executablePath = process.env.CHROME ?? ['/usr/bin/google-chrome', '/usr/bin/chromium', '/usr/bin/chromium-browser'].find(existsSync);
-const browser = await chromium.launch({ executablePath, args: ['--no-sandbox', '--lang=en-GB'], env: { ...process.env, LANG: 'en_GB.UTF-8', LANGUAGE: 'en_GB', LC_ALL: 'en_GB.UTF-8' } });
+const browser = await chromium.launch({ executablePath, args: ['--no-sandbox', '--lang=en-GB'], env: { ...process.env, LANG: 'en_GB.UTF-8', LANGUAGE: 'en_GB', LC_ALL: 'en_GB.UTF-8' },
+  ...(DEPLOYED && process.env.HTTPS_PROXY ? { proxy: { server: process.env.HTTPS_PROXY, bypass: '127.0.0.1,localhost' } } : {}) });
 const shots = process.env.SHOTS;
 let step = 0;
 const snap = async (page, name) => {
@@ -79,12 +100,13 @@ try {
   const pocket = await device({ width: 390, height: 844 }), phone = watch(await pocket.newPage());
 
   // 1. Looking costs the server nothing: the list is ranked in the browser, and no demo space exists until it is needed.
+  const spacesBefore = (await call('GET', '/api/health')).json.usedToday.spaces;
   await page.goto(base);
   await page.locator('table.plan tbody tr').first().waitFor();
   assert.equal(await page.locator('.badge.ask').count(), 25);
   await page.getByText('Server mode: links are signed and payments are recorded by a server. Your demo space is started with your first action.').waitFor();
   await page.getByText('Independent demo · Simulated payments · No money moves.').waitFor();
-  assert.equal((await call('GET', '/api/health')).json.usedToday.spaces, 0, 'no space was started by opening the page');
+  assert.equal((await call('GET', '/api/health')).json.usedToday.spaces, spacesBefore, 'no space was started by opening the page');
   await clean(page, 'first visit in server mode');
 
   // 2. The fundraiser makes a link. The server signs it; the page has no key to sign with.
@@ -284,7 +306,7 @@ try {
   throw err;
 } finally {
   await browser.close();
-  site.close();
-  worker.kill();
-  await rm(state, { recursive: true, force: true }).catch(() => {});
+  site?.close();
+  worker?.kill();
+  if (state) await rm(state, { recursive: true, force: true }).catch(() => {});
 }

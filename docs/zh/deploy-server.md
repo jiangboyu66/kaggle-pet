@@ -10,6 +10,8 @@
 
 ## 一、部署到 Cloudflare（约 15 分钟）
 
+**如果你不是这个演示的负责人**，而是想把服务端部署到自己的 Cloudflare 账号：先删掉 `server/wrangler.jsonc` 里 `database_id` 那一行（它指向公开演示的数据库，在负责人的账号里），部署工具会为你新建一个数据库并把新编号写回去。
+
 **准备：** 电脑上要有 Git 和 Node.js 22 或更新的版本。在 PowerShell 里输入 `node -v` 能看到版本号；低于 22 就先到 nodejs.org 装最新的 LTS 版。
 
 **1. 下载代码并安装部署工具**
