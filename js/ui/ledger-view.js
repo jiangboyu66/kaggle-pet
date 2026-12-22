@@ -1,5 +1,6 @@
-import { frame, h, $, fill, rm, store, ledger, provider, fail, today, allBills, closeStalePledges, KINDS } from '../app.js';
-import { Ledger, nameKey } from '../core/ledger.js';
+import { frame, h, $, fill, rm, store, ledger, fail, today, allBills, closeStalePledges, KINDS, serverMode, serverInfo, space, onLedgerChange } from '../app.js';
+import { refund, startAdminSync } from '../gateway.js';
+import { Ledger, MemoryStore, nameKey } from '../core/ledger.js';
 import { randomId } from '../core/crypto.js';
 
 frame('ledger.html');
@@ -149,7 +150,7 @@ function renderReview() {
       const why = open.filter((f) => f.donationId === id).map((f) => f.reason).join(' ') || 'Paid but not yet assigned.';
       return h('div', { class: 'note warn' }, h('strong', {}, `${rm(pledged.amountSen)} for ${animal(pledged.billId)}. `), why, ' ',
         h('button', { onclick: guard(() => ledger.allocate(id, pledged.billId)) }, 'Approve and assign'), ' ',
-        h('button', { onclick: guard(async () => { const cb = await provider().simulate(paid.paymentId, 'refunded'); await ledger.applyCallback(cb.rawBody, cb.signature); }) }, 'Refund (simulated)'));
+        h('button', { onclick: guard(() => refund(paid.paymentId)) }, 'Refund (simulated)'));
     }),
     loose.map((f) => h('div', { class: 'note warn' }, h('strong', {}, `Entry #${f.seq}${f.amountSen ? ', ' + rm(f.amountSen) : ''}. `), f.reason, ' ',
       h('button', { onclick: guard(() => ledger.resolve(f.seq)) }, 'Mark as checked'))));
@@ -161,10 +162,11 @@ const BILL_STEP = { submitted: 'bill added', verified: 'bill verified', rejected
 
 function renderEntries() {
   const entries = ledger.entries();
+  if (!entries.length && serverMode && serverInfo.down) return void fill($('#entries'), h('p', { class: 'muted' }, 'The ledger could not be loaded from the server, so nothing is shown here.'));
   if (!entries.length) return void fill($('#entries'), h('p', { class: 'muted' }, 'The ledger is empty. Create an appeal from ', h('a', { href: 'index.html' }, 'Who to ask'), ' and pay it as the donor, or add a vet bill above.'));
   const label = (e) => (e.type === 'bill' ? BILL_STEP[e.event] : e.resolvesSeq ? 'checked' : STEP[e.type] ?? e.type);
   const detail = (e) => e.type === 'pledged' ? `donor ${e.donorId}, for ${animal(e.billId)}, ${e.rail}` + (e.tipSen ? `, of which ${rm(e.tipSen)} is for the platform` : '')
-    : e.type === 'paid' ? `fee ${rm(e.feeSen)}, ${e.sandbox ? 'sandbox ' : ''}payment ${short(e.paymentId)}`
+    : e.type === 'paid' ? `fee ${rm(e.feeSen)}${e.feeEstimated ? ' (estimated from the price list)' : ''}, ${e.sandbox ? 'sandbox ' : ''}payment ${short(e.paymentId)}`
     : e.type === 'allocated' ? `to ${animal(e.billId)}’s bill`
     : e.type === 'disbursed' ? `${rm(e.paidOutSen ?? e.amountSen)} to ${e.payee}, ref ${e.payoutRef}` + (e.surplusSen ? `. ${rm(e.surplusSen)} above the bill is held back` : '')
     : e.type === 'carried' ? `from the money above ${animal(e.fromBillId)}’s bill to ${animal(e.billId)}’s bill, recorded by ${e.by}`
@@ -187,6 +189,7 @@ function renderEntries() {
 // Changes one stored amount behind the ledger's back, and leaves it changed until the person undoes it,
 // so that "Verify the chain" and the table always agree about what is stored.
 function renderTamper() {
+  if (serverMode) return;
   const t = store.get(TAMPER);
   $('#tamper').disabled = !!t;
   fill($('#tamper-note'), t ? h('div', { class: 'note warn', role: 'status' },
@@ -210,7 +213,33 @@ async function undoTamper() {
   await verify();
 }
 
-function render() { try { renderBills(); renderToVerify(); renderReview(); renderEntries(); renderTamper(); } catch (err) { fail(err); } }
+/**
+ * Server mode: this page cannot edit the server's ledger, so the test changes one amount in a copy held on this page
+ * and checks the copy with the same code. The server's own ledger is not touched.
+ */
+async function tamperCopy() {
+  const entries = ledger.entries(), i = entries.findIndex((e) => e.amountSen);
+  const say = (kind, ...words) => fill($('#verify-out'), h('span', { class: 'note ' + kind, style: 'display:inline-block;margin:0' }, words));
+  if (i < 0) return void say('info', 'Nothing to edit yet. Make a gift first.');
+  const copy = entries.map((e, k) => (k === i ? { ...e, amountSen: e.amountSen * 10 } : e));
+  const r = await new Ledger({ store: new MemoryStore(copy), secret: '' }).verify();
+  say(r.ok ? 'bad' : 'ok', r.ok ? 'The changed copy passed the check. That should never happen.'
+    : `In a copy where the amount of entry #${entries[i].seq} was changed from ${rm(entries[i].amountSen)} to ${rm(entries[i].amountSen * 10)}, entry #${r.brokenAt} no longer matches its fingerprint. The ledger on the server was not touched.`);
+}
+
+/** Server mode, when the server has Billplz's sandbox keys: which provider new gifts in this demo space go through. */
+function renderProvider() {
+  const box = $('#provider-box');
+  if (!box || !serverMode || !serverInfo.providers.includes('billplz-sandbox') || !space()) return void (box && fill(box));
+  const choice = (value, label, note) => h('label', { class: 'check' }, h('input', { type: 'radio', name: 'provider', value, checked: serverInfo.provider === value,
+    onchange: guard(async () => { await ledger.command('setProvider', [value]); serverInfo.provider = value; }) }), ' ', h('strong', {}, label), ' ', h('span', { class: 'small muted' }, note));
+  fill(box, h('section', { class: 'card', 'aria-labelledby': 'h-provider' }, h('h2', { id: 'h-provider' }, 'Payment provider for new gifts'),
+    h('p', { class: 'small muted' }, 'The payment layer is one interface with two providers behind it. Changing this changes nothing else: the same ledger records either.'),
+    choice('simulated', 'Simulated bank', 'The checkout stays on this site. Buttons play the bank.'),
+    choice('billplz', 'Billplz sandbox', 'The checkout is a test page run by Billplz. No real money moves there either.')));
+}
+
+function render() { try { renderProvider(); renderBills(); renderToVerify(); renderReview(); renderEntries(); renderTamper(); } catch (err) { fail(err); } }
 
 async function verify() {
   const r = await ledger.verify();
@@ -218,8 +247,13 @@ async function verify() {
   return r;
 }
 $('#verify').onclick = () => verify().catch(fail);
-$('#tamper').onclick = () => tamper().catch(fail);
-window.addEventListener('storage', () => { if (!document.querySelector('dialog[open]')) render(); });
+$('#tamper').onclick = () => (serverMode ? tamperCopy() : tamper()).catch(fail);
+if (serverMode) {
+  $('#tamper').textContent = 'Test: check a copy with one amount changed';
+  $('#tamper-about').textContent = 'This page cannot edit the ledger on the server. It can check it: “Verify the chain” recomputes every fingerprint here, in your browser, from the lines the server sent. '
+    + 'The test below changes one amount in a copy held on this page and checks the copy. The server runs the same check on its own ledger before it records any payout.';
+}
+onLedgerChange(() => { if (!document.querySelector('dialog[open]')) render(); });
 setupBillDialog();
 render();
-closeStalePledges().then((closed) => { if (closed) render(); });
+startAdminSync().then(() => { render(); return closeStalePledges(); }).then((closed) => { if (closed) render(); }).catch(fail);
