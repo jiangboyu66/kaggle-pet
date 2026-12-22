@@ -1,6 +1,6 @@
 # Deployment and handover
 
-Written for someone who does not write code. Part A gets the demo online. Part B adds the server. Part C is what must happen before real donors and real money. Part D is what to watch. Part E lists questions for local professionals; we give no legal advice.
+Written for someone who does not write code. Part A gets the demo online. Part B adds the server. Part C is what must happen before real donors and real money. Part D is what to watch. Part E lists questions for local professionals; we give no legal advice. Part F is how to update, how to go back to an earlier version, and what to do when something fails.
 
 Everything here is a demo: simulated payments, made-up donors, no money moves. It has not been used by a rescue group.
 
@@ -84,6 +84,36 @@ We are not lawyers or accountants. Please put these to people who are, in Malays
 - **E-invoices.** Do donations need e-invoices, and from what turnover? Billplz's own guide for collecting donations says a payment receipt is not an e-invoice and tells organisations to check with a tax adviser.
 - **Animal images and stories.** Who owns the photos and text used in appeals, and is the rescuer's consent recorded?
 - **Holding back a random group.** Is it acceptable to the organisation, and to its donors, that some donors are deliberately not asked in a first campaign so that the effect of asking can be measured?
+
+## F. Updating, going back and recovering
+
+The steps for the server come from Cloudflare's documentation (read 22 December 2026). **We have not carried them out: the server is not deployed.** The steps for the site are the ones used to publish the demo.
+
+**Update the site.** Change the files in `site/`, then run `bash scripts/publish-pages.sh` from the repository's main folder. The script runs the tests first and publishes nothing if one fails. The new version is usually online within a few minutes. Publishing does not touch what visitors have stored in their own browsers.
+
+**Go back to an earlier version of the site.** Undo the change in the repository (a developer runs `git revert` on the commit that made it), then run `bash scripts/publish-pages.sh` again.
+
+**Update the server.** In the folder `server/`, run `npx wrangler deploy`. Then, from the main folder, run `npm run check-server -- <the server's address>`. Every line should say `ok`.
+
+**Go back to an earlier version of the server.** In Cloudflare's dashboard open **Workers & Pages**, choose the Worker `second-gift`, open **Deployments**, click the three dots beside the earlier version and choose **Rollback**. From a terminal, `npx wrangler rollback` in `server/` does the same. A rollback changes the code. Cloudflare says the resources connected to the Worker, such as the database, are not changed, and that only the 100 most recent versions can be chosen. Its page does not say what happens to a secret that was set after the earlier version, so run the check command afterwards: its second line says whether the signing secret is set.
+
+**Put the database back.** Cloudflare keeps the database's history without being asked. On the free plan the database can be put back to any minute of the last 7 days (30 days on the paid plan), at no charge:
+
+```
+npx wrangler d1 time-travel restore second-gift --timestamp=<the time to return to>
+```
+
+This overwrites the database. Every ledger line written after that minute disappears, although the payments behind those lines happened. With real money, first copy the ledger as it is and compare it with the payment provider's own list of payments; restore only then, and enter what is missing from that list. The command prints a bookmark with which the restore itself can be undone.
+
+**When something fails.**
+
+| What you see | What it means | What to do |
+|---|---|---|
+| The footer says "Not connected", and pages say nothing was recorded | The server did not answer. The site shows nothing as recorded while that lasts | Open `<the server's address>/api/health`. If the day's free allowance is used up, the server answers again at 08:00 Malaysia time. Otherwise look at the Worker's page in Cloudflare's dashboard |
+| "Verify the chain" names an entry that does not match its fingerprint | A stored ledger line was changed after it was written. The app records no payout while this lasts | Record nothing. In the demo, click **Reset the demo**. With real data, put the database back to a time before the change and compare with the provider's list, as above |
+| A donor's link says it has been changed, has expired, or cannot be read | The link was altered or cut off, is older than 30 days, or the server's secret was replaced after the link was made | Create a new appeal for that donor. An old link cannot be made valid again |
+| The list says the model could not be loaded and that it is ranked by the hand rule | `site/model/model.json` is missing, or is a file the app cannot check | Publish again from a version whose tests pass. The app never shows scores from a file it could not check |
+| The site does not open at all | GitHub Pages is not serving it | In the repository, open **Settings → Pages** and check that the source is still the branch `gh-pages`. Then look at GitHub's status page |
 
 ## Who to contact
 

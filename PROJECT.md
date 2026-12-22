@@ -66,7 +66,7 @@
 | 防刷模拟 | `node scripts/abuse-sim.mjs`，2026-12-22 晚重跑，数字见下表 |
 | 录屏 | `npm run film -- <文件夹>`；成片在项目文件夹 `gate3/walkthrough.mp4`，2 分 50 秒，对着公开网址拍 |
 | Writeup | `docs/writeup.md`，最严口径 1,499 词 |
-| 成本测算 | `docs/unit-economics.md`，每个数字标明有出处、实测还是假设 |
+| 成本测算 | `docs/unit-economics.md`，每个数字标明有出处、实测还是假设；含 Billplz 官网关于开户、退款和结算的说明，以及只能用网银转账时的净额 |
 | 架构决策 | `docs/architecture.md`，23 条，每条写了选了什么、没选什么、什么条件下该换 |
 | 第三方数据、软件、服务和校验值 | `docs/third-party.md` |
 | 负责人照做清单 | `docs/zh/todo-for-owner.md`；部署步骤 `docs/zh/deploy-server.md`；独立评审提示词 `docs/zh/independent-review-prompt.md` |
@@ -216,7 +216,7 @@
 - `scripts/make-walkthrough.mjs`：录屏脚本
 - `docs/architecture.md`：架构决策
 - `docs/unit-economics.md`：成本和筹款额，每个数字标明出处
-- `docs/handover.md`：非技术人员的部署和交接说明、监控清单（状态“待配置”）、要请当地专业人士确认的事项
+- `docs/handover.md`：非技术人员的部署和交接说明、监控清单（状态“待配置”）、要请当地专业人士确认的事项、更新和回滚及故障处理（服务端的步骤来自 Cloudflare 文档，还没有实际执行过）
 - `docs/third-party.md`：第三方数据、软件、服务、许可和文件校验值
 - `docs/ai-use.md`：AI 工具用在了哪些环节
 - `docs/media/`：封面、8 张产品截图、图表。`node scripts/make-media.mjs <截图文件夹>` 重新生成
