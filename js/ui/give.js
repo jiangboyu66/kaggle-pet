@@ -29,7 +29,8 @@ function greeting() {
   const mine = appeal.greet;
   if (!mine?.lastGiftSen || !mine.lastMonth) return h('p', { class: 'greeting' }, 'Thank you for giving before.');
   const y = Math.floor((mine.lastMonth - 1) / 12);
-  const hello = greetingName(mine.name) ? `Hello ${greetingName(mine.name)}. ` : '';
+  const name = greetingName(mine.name);
+  const hello = name ? `Hello ${name}${name.endsWith('.') ? '' : '.'} ` : ''; // "Hello Aina B. Thank you", not "Aina B.. Thank you"
   return h('p', { class: 'greeting' }, `${hello}Thank you for your gift of ${rm(mine.lastGiftSen)} in ${MONTH_NAMES[mine.lastMonth - y * 12 - 1]} ${y}.`);
 }
 
@@ -92,7 +93,7 @@ function myGifts() {
 
 const blocked = (reasons) => h('div', { class: 'note bad', role: 'alert' }, reasons.join(' '),
   h('p', { class: 'small', style: 'margin:.4rem 0 0' }, 'Trying the demo? This is the abuse protection at work. ', serverMode
-    ? 'The counters are kept on the server, where a page cannot clear them. A new appeal link, or a few minutes’ wait, lets you carry on.'
+    ? 'The counters are kept on the server, where a page cannot clear them. A limit on a link is lifted by a new appeal link. A limit on a device lifts by itself: within ten minutes for attempts, within an hour for failed payments.'
     : [h('button', { class: 'link', onclick: () => { clearLimits(); chooser(h('div', { class: 'note ok', role: 'status' }, 'Limits cleared for this browser. In a real deployment the counters are kept on a server, where a visitor cannot clear them.')); } }, 'Clear the limits in this browser'),
       ' to carry on.']));
 

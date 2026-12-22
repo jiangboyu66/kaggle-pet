@@ -160,8 +160,11 @@ function renderReview() {
 const STEP = { pledged: 'pledged', paid: 'paid', allocated: 'assigned', disbursed: 'paid out', failed: 'not paid', refunded: 'refunded', review: 'flagged', optout: 'opt-out', optin: 'opt-in', skipped: 'not this time', carried: 'carried over', 'carry-disbursed': 'paid out' };
 const BILL_STEP = { submitted: 'bill added', verified: 'bill verified', rejected: 'bill turned down', update: 'update' };
 
+let verifiedLines = null; // how many lines the last "Verify the chain" looked at
 function renderEntries() {
   const entries = ledger.entries();
+  // "All 3 entries check out" beside a table of 4 lines would mislead: the result goes when the ledger has grown.
+  if (verifiedLines !== null && verifiedLines !== entries.length) { fill($('#verify-out')); verifiedLines = null; }
   if (!entries.length && serverMode && serverInfo.down) return void fill($('#entries'), h('p', { class: 'muted' }, 'The ledger could not be loaded from the server, so nothing is shown here.'));
   if (!entries.length) return void fill($('#entries'), h('p', { class: 'muted' }, 'The ledger is empty. Create an appeal from ', h('a', { href: 'index.html' }, 'Who to ask'), ' and pay it as the donor, or add a vet bill above.'));
   const label = (e) => (e.type === 'bill' ? BILL_STEP[e.event] : e.resolvesSeq ? 'checked' : STEP[e.type] ?? e.type);
@@ -244,6 +247,7 @@ function render() { try { renderProvider(); renderBills(); renderToVerify(); ren
 async function verify() {
   const r = await ledger.verify();
   fill($('#verify-out'), h('span', { class: 'note ' + (r.ok ? 'ok' : 'bad'), style: 'display:inline-block;margin:0' }, r.ok ? `All ${r.entries} entries check out.` : `Entry #${r.brokenAt} does not match its fingerprint. The history was changed after it was written.`));
+  verifiedLines = ledger.entries().length;
   return r;
 }
 $('#verify').onclick = () => verify().catch(fail);
