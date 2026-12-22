@@ -237,6 +237,8 @@ try {
   await phone.getByText('For reviewers: test the safeguards').click();
   await phone.getByRole('button', { name: 'Test: deliver the callback again' }).click();
   await phone.getByText(/duplicate/).waitFor();
+  await phone.getByRole('button', { name: 'Test: send a made-up confirmation' }).click();   // a confirmation signed with the wrong key changes nothing
+  await phone.getByText(/^Refused: “Payment callback signature is not valid\.” Ledger entries before (\d+), after \1\. Nothing was recorded\.$/).waitFor();
   await clean(phone, 'receipt');
   await snap(phone, 'receipt');
 
@@ -624,6 +626,8 @@ try {
   // 18. About page shows the validation table from the model file.
   await page.goto(base + 'about.html');
   await page.getByText(/ours, the model in this app/).waitFor();
+  await page.getByText('This page is running in browser-only mode: the ledger lives in your browser, and so does the key that signs links.').waitFor(); // and it says which of the two modes it is in
+  await page.getByText('Browser-only mode: the ledger and the bank are both simulated inside this browser. No server has confirmed anything shown here.').waitFor();
   // The bot test runs in the page, with the checks the checkout uses, and names the bot it does not stop.
   await page.getByRole('button', { name: 'Run the bot test' }).click();
   const bots = page.locator('#bot-test');

@@ -1,0 +1,290 @@
+// Server mode, end to end: a real browser, the real site, and the real server code running in Cloudflare's local runtime
+// with a real (local) D1 database. The fundraiser and the donor are two browsers that share nothing, so everything the
+// donor's page knows came through the signed link and the server.
+//
+// Run: npm run e2e:server
+// Needs Chrome or Chromium (CHROME=/path if it is not found) and Wrangler (`npm install` in server/, or WRANGLER=/path/to/wrangler).
+import { chromium } from 'playwright-core';
+import { createServer } from 'node:http';
+import { spawn } from 'node:child_process';
+import { readFile, mkdtemp, rm } from 'node:fs/promises';
+import { existsSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { extname, join, normalize } from 'node:path';
+import assert from 'node:assert/strict';
+
+const ROOT = new URL('../../site/', import.meta.url).pathname, SERVER = new URL('../../server/', import.meta.url).pathname;
+const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json' };
+const site = createServer(async (req, res) => {
+  const path = normalize(decodeURIComponent(new URL(req.url, 'http://x').pathname)).replace(/^(\.\.[/\\])+/, '');
+  try { res.writeHead(200, { 'content-type': TYPES[extname(path)] ?? 'text/html' }).end(await readFile(join(ROOT, path === '/' ? 'index.html' : path))); } catch { res.writeHead(404).end('not found'); }
+});
+await new Promise((r) => site.listen(0, '127.0.0.1', r));
+const base = `http://127.0.0.1:${site.address().port}/`, origin = base.slice(0, -1);
+
+// ---------- the server, in Cloudflare's local runtime ----------
+const wrangler = process.env.WRANGLER ?? [join(SERVER, 'node_modules/.bin/wrangler')].find(existsSync);
+if (!wrangler) { console.error('Wrangler was not found. Run `npm install` in server/ first, or set WRANGLER to its path.'); process.exit(2); }
+const apiPort = 8700 + Math.floor(Math.random() * 200), api = `http://127.0.0.1:${apiPort}`;
+const state = await mkdtemp(join(tmpdir(), 'second-gift-d1-'));
+const worker = spawn(wrangler, ['dev', '--local', '--port', String(apiPort), '--ip', '127.0.0.1', '--persist-to', state, '--var', 'SIGNING_SECRET:e2e-secret-0123456789abcdef0123456789abcdef', '--var', `ALLOWED_ORIGINS:${origin}`, '--var', `SITE_URL:${origin}`],
+  { cwd: SERVER, env: { ...process.env, WRANGLER_SEND_METRICS: 'false', CI: '1' }, stdio: ['ignore', 'pipe', 'pipe'] });
+let workerLog = '';
+worker.stdout.on('data', (d) => { workerLog += d; }); worker.stderr.on('data', (d) => { workerLog += d; });
+const call = async (method, path, { key, body } = {}) => {
+  const res = await fetch(api + path, { method, headers: { Origin: origin, ...(body ? { 'Content-Type': 'application/json' } : {}), ...(key ? { Authorization: 'Bearer ' + key } : {}) }, body: body ? JSON.stringify(body) : undefined });
+  return { status: res.status, json: await res.json().catch(() => null) };
+};
+for (let i = 0; ; i++) {
+  try { if ((await call('GET', '/api/health')).json?.ok) break; } catch { /* not up yet */ }
+  if (i > 80) { console.error('The server did not start:\n' + workerLog.slice(-2000)); worker.kill(); process.exit(2); }
+  await new Promise((r) => setTimeout(r, 500));
+}
+
+const executablePath = process.env.CHROME ?? ['/usr/bin/google-chrome', '/usr/bin/chromium', '/usr/bin/chromium-browser'].find(existsSync);
+const browser = await chromium.launch({ executablePath, args: ['--no-sandbox', '--lang=en-GB'], env: { ...process.env, LANG: 'en_GB.UTF-8', LANGUAGE: 'en_GB', LC_ALL: 'en_GB.UTF-8' } });
+const shots = process.env.SHOTS;
+let step = 0;
+const snap = async (page, name) => {
+  if (!shots) return;
+  await page.screenshot({ path: `${shots}/s${String(++step).padStart(2, '0')}-${name}.png`, fullPage: true });
+  await page.evaluate(() => new Promise((r) => { scrollTo(0, 0); requestAnimationFrame(() => requestAnimationFrame(r)); }));
+};
+const errors = [];
+// A refusal the test provokes on purpose (401, 409, 429) is logged by the browser as a failed resource; that is the
+// point of those steps. What is never expected: a script error, any other console error, or a 5xx from the server.
+const watch = (page) => {
+  page.on('pageerror', (e) => errors.push(String(e)));
+  page.on('console', (m) => { if (m.type() === 'error' && !/^Failed to load resource/.test(m.text())) errors.push(m.text()); });
+  page.on('response', (r) => { if (r.url().startsWith(api) && r.status() >= 500) errors.push(`${r.status()} from ${r.request().method()} ${r.url()}`); });
+  return page;
+};
+async function clean(page, where) {
+  const text = await page.evaluate(() => document.body.innerText + ' ' + [...document.querySelectorAll('dialog[open]')].map((d) => d.innerText).join(' '));
+  const leak = /\bnull\b|\bundefined\b|\bNaN\b|\[object /.exec(text);
+  assert.equal(leak, null, `${where}: the page shows “${leak?.[0]}” near “${leak ? text.slice(Math.max(0, leak.index - 40), leak.index + 40) : ''}”`);
+}
+/** A browser of its own, pointed at the server by the one line a deployment changes: config.js. */
+async function device(viewport) {
+  const ctx = await browser.newContext({ viewport, locale: 'en-GB', deviceScaleFactor: Number(process.env.SHOT_SCALE ?? 1) });
+  await ctx.route('**/config.js', (route) => route.fulfill({ contentType: 'text/javascript', body: `export const API_BASE = '${api}';` }));
+  return ctx;
+}
+const cut = (ctx) => ctx.route(api + '/**', (route) => route.abort());
+const mend = (ctx) => ctx.unroute(api + '/**');
+const POLL = 9_000; // a page asks the server for news every 5 seconds
+
+try {
+  const desk = await device({ width: 1280, height: 900 }), page = watch(await desk.newPage());
+  const pocket = await device({ width: 390, height: 844 }), phone = watch(await pocket.newPage());
+
+  // 1. Looking costs the server nothing: the list is ranked in the browser, and no demo space exists until it is needed.
+  await page.goto(base);
+  await page.locator('table.plan tbody tr').first().waitFor();
+  assert.equal(await page.locator('.badge.ask').count(), 25);
+  await page.getByText('Server mode: links are signed and payments are recorded by a server. Your demo space is started with your first action.').waitFor();
+  await page.getByText('Independent demo · Simulated payments · No money moves.').waitFor();
+  assert.equal((await call('GET', '/api/health')).json.usedToday.spaces, 0, 'no space was started by opening the page');
+  await clean(page, 'first visit in server mode');
+
+  // 2. The fundraiser makes a link. The server signs it; the page has no key to sign with.
+  const firstAsk = page.locator('table.plan tbody tr', { has: page.getByRole('button', { name: 'Create appeal' }) }).first();
+  const donorName = (await firstAsk.getByRole('button').first().innerText()).trim();
+  const row = page.locator('table.plan tbody tr', { has: page.getByRole('button', { name: donorName, exact: true }) }); // the same person, whatever the list says about them later
+  await row.getByRole('button', { name: 'Create appeal' }).click();
+  const billChoice = await page.locator('#bill-pick option:checked').innerText();
+  const animal = billChoice.split(' ')[0];
+  await page.getByRole('button', { name: 'Create link' }).click();
+  await page.getByText('Appeal link ready').waitFor();
+  await page.getByText('The link works on any device. Open it on a phone, and this page shows the gift within a few seconds.').waitFor();
+  const link = (await page.locator('.linkbox').innerText()).trim();
+  await clean(page, 'appeal dialog in server mode');
+  await page.locator('#detail-dialog').getByRole('button', { name: 'Close' }).click();
+  const mine = await page.evaluate(() => JSON.parse(localStorage.getItem('second-gift:s1:space')));
+  assert.match(mine.id, /^sp_[a-z0-9]{8,24}$/);
+  await page.getByText(`Your demo space is ${mine.id}.`).waitFor();
+  const payload = JSON.parse(Buffer.from(link.split('#t=')[1].split('.')[0], 'base64url').toString());
+  assert.deepEqual([payload.v, payload.space, payload.greet.name], [1, mine.id, donorName]);
+  assert.ok(await page.evaluate(() => Object.keys(localStorage).every((k) => k.startsWith('second-gift:s1:'))), 'server mode keeps its browser data apart from browser-only mode');
+
+  // 3. The donor opens the link on another device. Everything on this page came through the link and the server.
+  await phone.goto(link);
+  await phone.getByRole('heading', { name: `${animal} needs help with one vet bill` }).waitFor();
+  await phone.getByText(new RegExp(`^Hello ${donorName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\. Thank you for your gift of RM `)).waitFor();
+  assert.ok(await phone.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), 'the donor page fits a phone');
+  await clean(phone, 'donor page in server mode');
+  await snap(phone, 'donor-page');
+  await phone.waitForTimeout(1500); // a person needs a moment; the server measures this itself
+  const give = phone.getByRole('button', { name: /^Give RM / });
+  const charged = (await give.innerText()).replace('Give ', '');
+  await give.dblclick();                                                   // a double click opens one checkout
+  await phone.getByText('The bank is on the server: it signs the outcome with a key this page never sees').waitFor();
+  await snap(phone, 'checkout');
+  await phone.getByRole('button', { name: 'Simulate: payment succeeded' }).dblclick(); // and a double click pays once
+  await phone.getByText(new RegExp(`Thank you\\. ${animal} is RM [\\d.,]+ closer\\.|You covered the rest of ${animal}’s bill`)).waitFor();
+  await phone.getByText(`Assigned to ${animal}’s bill`).waitFor();
+  await phone.getByText('The ledger is kept on the server. The fundraiser’s pages, on the device where this link was made, show this gift within a few seconds.').waitFor();
+  assert.equal(await phone.getByRole('button', { name: 'See it in the ledger' }).count(), 0, 'this device has no ledger page to show: the link was made elsewhere');
+  await phone.getByText('Server mode: this link was signed by a server, and the server, not this page, records what is paid.').waitFor();
+  let entries = (await call('GET', `/api/spaces/${mine.id}/entries`, { key: mine.adminKey })).json.entries;
+  assert.deepEqual(entries.map((e) => e.type), ['pledged', 'paid', 'allocated'], 'two double clicks, one pledge, one payment');
+  await clean(phone, 'receipt in server mode');
+  await snap(phone, 'receipt');
+
+  // 4. The safeguards, tried from the donor's own page.
+  await phone.getByText('For reviewers: test the safeguards').click();
+  await phone.getByRole('button', { name: 'Test: deliver the callback again' }).click();
+  await phone.getByText('Delivered the same payment callback again: duplicate. Ledger entries before 3, after 3. Nothing was counted twice.').waitFor();
+  await phone.getByRole('button', { name: 'Test: send a made-up confirmation' }).click();
+  await phone.getByText('Refused: “Payment callback signature is not valid.” Ledger entries before 3, after 3. Nothing was recorded.').waitFor();
+  assert.equal((await call('GET', `/api/spaces/${mine.id}/entries`, { key: mine.adminKey })).json.entries.length, 3);
+  await snap(phone, 'safeguards');
+
+  // 5. The fundraiser's open page hears of the gift from the server, with no reload: this donor is now thanked, not asked.
+  await page.getByText('Response level: 1 appeal made in this browser. 1 has ended in a gift.').waitFor({ timeout: POLL });
+  await row.locator('.badge.too_recent').waitFor();
+
+  // 6. The ledger page reads the server's ledger, checks every fingerprint in the browser, and records the payout.
+  await page.goto(base + 'ledger.html');
+  await page.locator('#entries tbody tr').nth(2).waitFor();
+  assert.equal(await page.locator('#entries tbody tr').count(), 3);
+  await page.getByRole('button', { name: 'Verify the chain' }).click();
+  await page.getByText('All 3 entries check out.').waitFor();
+  await page.getByText('For reviewers: test the safeguards').click();
+  await page.getByText('This page cannot edit the ledger on the server.').waitFor();
+  await page.getByRole('button', { name: 'Test: check a copy with one amount changed' }).click();
+  await page.getByText(/In a copy where the amount of entry #1 was changed from RM [\d.,]+ to RM [\d.,]+, entry #1 no longer matches its fingerprint\. The ledger on the server was not touched\./).waitFor();
+  await page.getByRole('button', { name: 'Verify the chain' }).click();
+  await page.getByText('All 3 entries check out.').waitFor();
+  await clean(page, 'ledger page in server mode');
+  await snap(page, 'ledger');
+  await page.getByRole('button', { name: /Record payout of RM [\d.,]+ to the clinic/ }).click();
+  await page.locator('#entries .badge.disbursed').waitFor();
+  // The donor's page, still open on the other device, follows the payout without a reload.
+  await phone.getByText(/^Paid to Klinik Haiwan Contoh/).waitFor({ timeout: POLL });
+
+  // 7. A vet bill goes on file and is checked by someone else, through the same server.
+  await page.getByRole('button', { name: 'Add a vet bill' }).click();
+  for (const [id, value] of [['animal', 'Comel'], ['need', 'Dental surgery'], ['clinic', 'Klinik Haiwan Contoh Empat'], ['invoice', 'KHE-0099'], ['amount', '250'], ['rescuer', 'Rescuer D']]) await page.locator('#bd-' + id).fill(value);
+  await page.getByRole('button', { name: 'Put the bill on file' }).click();
+  const waiting = page.locator('.verify', { hasText: 'Comel' });
+  await waiting.waitFor();
+  await waiting.getByLabel('Checked by').fill('Rescuer D');
+  for (const box of await waiting.getByRole('checkbox').all()) await box.check();
+  await waiting.getByRole('button', { name: 'Verify: open for gifts' }).click();
+  await page.locator('#action-error').getByText('Not done. A bill cannot be checked by the rescuer who submitted it.').waitFor(); // the ledger's own rule, answered by the server
+  await waiting.getByLabel('Checked by').fill('Officer Lim');
+  for (const box of await waiting.getByRole('checkbox').all()) await box.check();
+  await waiting.getByRole('button', { name: 'Verify: open for gifts' }).click();
+  await page.locator('#entries .badge.bill-verified').waitFor();
+
+  // 8. The limits are the server's. Three tries on one link in a day; the page offers no way to clear them.
+  for (const outcome of ['failed', 'failed']) {
+    await phone.goto('about:blank'); await phone.goto(link);
+    await phone.getByRole('button', { name: /^Give RM / }).waitFor();
+    await phone.waitForTimeout(1200);
+    await phone.getByRole('button', { name: /^Give RM / }).click();
+    await phone.getByRole('button', { name: `Simulate: payment ${outcome}` }).click();
+    await phone.getByText('The payment did not go through. Nothing was taken. You can try again.').waitFor();
+  }
+  await phone.getByRole('button', { name: /^Give RM / }).click();
+  await phone.getByText('This link has been used too many times today.').waitFor();
+  await phone.getByText('The counters are kept on the server, where a page cannot clear them.').waitFor();
+  assert.equal(await phone.getByRole('button', { name: 'Clear the limits in this browser' }).count(), 0);
+  await clean(phone, 'blocked by the server');
+
+  // 9. "Not this time" on the donor's device closes the ask on the fundraiser's.
+  await page.goto(base);
+  const second = page.locator('table.plan tbody tr', { has: page.getByRole('button', { name: 'Create appeal' }) }).first();
+  await second.getByRole('button', { name: 'Create appeal' }).click();
+  await page.getByRole('button', { name: 'Create link' }).click();
+  await page.getByText('Appeal link ready').waitFor();
+  const link2 = (await page.locator('.linkbox').innerText()).trim();
+  await page.locator('#detail-dialog').getByRole('button', { name: 'Close' }).click();
+  await phone.goto('about:blank'); await phone.goto(link2);
+  await phone.getByRole('button', { name: 'Not this time' }).click();
+  await phone.getByText('You said “not this time”, and that is on record').waitFor();
+  await page.locator('.badge.skipped').waitFor({ timeout: POLL });
+
+  // 10. The server stops answering. Pages say so, keep what runs in the browser, and show nothing as recorded.
+  await cut(desk); await cut(pocket);
+  await phone.goto('about:blank'); await phone.goto(link2);
+  await phone.getByRole('heading', { name: 'This page cannot reach the server right now' }).waitFor();
+  await phone.getByText('Nothing has been taken from you.').waitFor();
+  assert.equal(await phone.getByRole('button', { name: /Give/ }).count(), 0, 'no way to give while nothing can be recorded');
+  await snap(phone, 'server-down-donor');
+  await page.reload();
+  await page.locator('#server-down').getByText('Not connected.').waitFor();
+  assert.equal(await page.locator('.badge.ask').count() > 0, true, 'the ranking still works: the model runs in the browser');
+  const third = page.locator('table.plan tbody tr', { has: page.getByRole('button', { name: 'Create appeal' }) }).first();
+  await third.getByRole('button', { name: 'Create appeal' }).click();
+  await page.getByRole('button', { name: 'Create link' }).click();
+  await page.locator('#detail').getByText('The server that keeps the ledger cannot be reached. Nothing was recorded.').waitFor();
+  assert.equal(await page.getByText('Appeal link ready').count(), 0);
+  await page.locator('#detail-dialog').getByRole('button', { name: 'Close' }).click();
+  await snap(page, 'server-down-fundraiser');
+  await page.goto(base + 'ledger.html');
+  await page.locator('#server-down').getByText('Not connected.').waitFor();
+  await page.getByText('The ledger could not be loaded from the server, so nothing is shown here.').waitFor();
+  await clean(page, 'ledger page with the server away');
+  await mend(desk); await mend(pocket);
+  await page.reload();
+  await page.locator('#entries .badge.skipped').waitFor();
+  assert.equal(await page.locator('#server-down').count(), 0, 'and all is back when the server is');
+
+  // 11. The connection drops in the middle of a payment, before the bank heard of it: the page claims nothing,
+  //     and "Check again" finds the checkout still open.
+  await phone.goto('about:blank'); await phone.goto(link2);
+  await phone.getByRole('button', { name: /^Give RM / }).waitFor();
+  await phone.waitForTimeout(1200);
+  await phone.getByRole('button', { name: /^Give RM / }).click();
+  await phone.getByRole('button', { name: 'Simulate: payment succeeded' }).waitFor();
+  await cut(pocket);
+  await phone.getByRole('button', { name: 'Simulate: payment succeeded' }).click();
+  await phone.getByText('This page does not know whether your payment was recorded, so it shows it as neither.').waitFor();
+  assert.equal(await phone.getByText(/Thank you\./).count(), 0, 'no thank-you without the server’s word');
+  await snap(phone, 'no-answer');
+  await mend(pocket);
+  await phone.getByRole('button', { name: 'Check again' }).click();
+  await phone.getByText(/You started this payment at .* and did not finish it/).waitFor();
+  // 12. This time the server records the payment but its answer is lost on the way back. Again the page claims
+  //     nothing; "Check again" finds the gift on the ledger, once.
+  await pocket.route(api + '/api/donor/settle', async (route) => { await route.fetch(); await route.abort(); });
+  await phone.getByRole('button', { name: 'Simulate: payment succeeded' }).click();
+  await phone.getByText('This page does not know whether your payment was recorded, so it shows it as neither.').waitFor();
+  await pocket.unroute(api + '/api/donor/settle');
+  await phone.getByRole('button', { name: 'Check again' }).click();
+  await phone.getByRole('heading', { name: 'Where your gift is now' }).waitFor();
+  await phone.getByText(/^Assigned to .*’s bill/).waitFor();
+  entries = (await call('GET', `/api/spaces/${mine.id}/entries`, { key: mine.adminKey })).json.entries;
+  assert.equal(entries.filter((e) => e.type === 'paid').length, 2, 'two gifts in all, each recorded once');
+  const check = await page.evaluate(async () => { const { ledger, syncLedger } = await import('./js/app.js'); await syncLedger(); return ledger.verify(); });
+  assert.equal(check.ok, true, 'the whole chain still checks out in the browser');
+  await clean(phone, 'after a lost answer');
+
+  // The page that explains the demo says which mode it is in, and what a server does and does not protect.
+  await page.goto(base + 'about.html');
+  await page.getByText('This page is running in server mode: the ledger is kept in a database on a server').waitFor();
+  await page.getByText('What the server protects, and what it does not.').waitFor();
+  await clean(page, 'about page in server mode');
+
+  // 13. "Reset the demo" removes the space from the server as well as from the browser.
+  page.once('dialog', (d) => d.accept());
+  await page.getByRole('button', { name: 'Reset the demo' }).click();
+  await page.getByText('Your demo space is started with your first action.').waitFor();
+  assert.equal((await call('GET', `/api/spaces/${mine.id}/entries`, { key: mine.adminKey })).json.code, 'no_space');
+  await phone.goto('about:blank'); await phone.goto(link);
+  await phone.getByRole('alert').getByText('This link belongs to a demo space that no longer exists.').waitFor();
+
+  assert.deepEqual(errors, [], 'no script errors on any page');
+  console.log('e2e (server mode): all steps passed');
+} catch (err) {
+  if (errors.length) console.error('Errors the pages reported:\n  ' + errors.join('\n  '));
+  if (shots) for (const ctx of browser.contexts()) for (const [i, p] of ctx.pages().entries()) await p.screenshot({ path: `${shots}/failed-${ctx.pages().length}-${i}.png`, fullPage: true }).catch(() => {});
+  throw err;
+} finally {
+  await browser.close();
+  site.close();
+  worker.kill();
+  await rm(state, { recursive: true, force: true }).catch(() => {});
+}

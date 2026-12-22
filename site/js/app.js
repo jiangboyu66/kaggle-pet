@@ -1,17 +1,26 @@
-// Shared state and page chrome for the demo. Everything is kept in this browser's localStorage.
+// Shared state and page chrome for the demo.
+// In browser-only mode everything, the ledger included, is kept in this browser's localStorage.
+// In server mode (config.js names a server) the ledger is the server's; donor lists and settings still stay here.
+import { API_BASE } from '../config.js';
+import { Api, RemoteLedger, isDown } from './remote.js';
 import { checkModel } from './core/model.js';
 import { Ledger } from './core/ledger.js';
-import { SandboxProvider } from './core/payments.js';
+import { SandboxProvider, SANDBOX_PAYEE, DELIVERY_TOLERANCE_MS } from './core/payments.js';
 import { RateLimiter, LIMITS } from './core/guard.js';
 import { FEE_PRESETS } from './core/rules.js';
 import { monthIndex } from './core/features.js';
 import { randomId } from './core/crypto.js';
 import { DEMO_BILLS } from './demo.js';
 
-// The demo signs links and payment callbacks in the browser, so this key is public by design.
-// A real deployment keeps the key on a server and never ships it to the page.
+/** True when this copy of the site keeps its ledger on a server. */
+export const serverMode = typeof API_BASE === 'string' && /^https?:\/\/[^/]+/.test(API_BASE);
+export const api = serverMode ? new Api(API_BASE.replace(/\/+$/, '')) : null;
+
+// In browser-only mode links and payment callbacks are signed in the browser, so this key is public by design:
+// it shows the checks working, it does not protect anything. In server mode the key is on the server and this one is unused.
 export const DEMO_SECRET = 'second-gift-public-demo-key';
-const NS = 'second-gift:v1:';
+// The two modes keep their data apart, so switching a site from one to the other never mixes them.
+const NS = serverMode ? 'second-gift:s1:' : 'second-gift:v1:';
 
 const memory = new Map();
 let persistent = true;
@@ -53,19 +62,77 @@ export const deviceId = () => { let id = store.get('device'); if (!id) { id = ra
 export const settings = () => ({ channel: 'email', budget: 25, preset: 'billplz_basic', mode: 'blend', typicalGift: null, responsePer100: null, fileConsent: false, ...store.get('settings', {}) });
 export const preset = () => FEE_PRESETS[settings().preset] ?? FEE_PRESETS.billplz_basic;
 
+// ---------- telling pages that the ledger changed ----------
+const listeners = new Set();
+/** Calls `fn` whenever the ledger may have changed without this page doing it: another tab, or news from the server. */
+export const onLedgerChange = (fn) => { listeners.add(fn); };
+export const ledgerChanged = () => listeners.forEach((fn) => { try { fn(); } catch (err) { console.error(err); } });
+if (!serverMode) window.addEventListener('storage', ledgerChanged);
+
+// ---------- server mode: this browser's demo space ----------
+/** The demo space this browser started on the server, with its key, or null. */
+export const space = () => (serverMode ? store.get('space', null) : null);
+let starting = null;
+/**
+ * One request about this browser's space, as its owner. The space is started on first need, so a visitor who only
+ * looks never takes up room on the server. With `create: false` nothing is started and the answer is null.
+ */
+export async function adminCall(method, path, body, { create = true } = {}) {
+  let sp = space();
+  if (!sp) {
+    if (!create) return null;
+    starting ??= api.call('POST', '/api/spaces').then((made) => { const fresh = { id: made.space, adminKey: made.adminKey, createdAt: Date.now() }; store.set('space', fresh); return fresh; }).finally(() => { starting = null; });
+    sp = await starting;
+  }
+  try {
+    const answer = await api.call(method, `/api/spaces/${sp.id}${path}`, { key: sp.adminKey, body });
+    serverUp();
+    return answer;
+  } catch (err) {
+    if (err.code === 'no_space') { // removed after 30 days without use: forget it, and what pointed into it
+      store.remove('space'); store.remove('appeals');
+      ledger.replace([]); ledgerChanged();
+    }
+    if (isDown(err)) serverDown(err);
+    throw err;
+  }
+}
+async function command(op, args) {
+  const answer = await adminCall('POST', '/commands', { op, args, since: ledger.head });
+  if (ledger.merge(answer.entries)) ledgerChanged();
+  return answer;
+}
+/** Fetches what is new on the server for this browser's space. True if anything was. Never starts a space. */
+export async function syncLedger() {
+  if (!serverMode || !space()) return false;
+  const answer = await adminCall('GET', `/entries?since=${ledger.head}`, undefined, { create: false });
+  Object.assign(serverInfo, { provider: answer.provider, providers: answer.providers });
+  return ledger.merge(answer.entries);
+}
+/** What the server last said about itself. */
+export const serverInfo = { down: false, provider: 'simulated', providers: ['simulated'] };
+
 const ledgerStore = { read: () => store.get('ledger', []), append(entry) { store.set('ledger', [...store.get('ledger', []), entry]); } };
 // Two tabs of this browser share one ledger. Where the browser offers Web Locks, a write in one tab waits for the other.
 const lock = (fn) => (globalThis.navigator?.locks ? navigator.locks.request(NS + 'ledger', fn) : fn());
 // The four demo bills count as checked from the start. Any other bill has to be submitted and verified on the ledger.
-export const ledger = new Ledger({ store: ledgerStore, secret: DEMO_SECRET, lock, bills: DEMO_BILLS, strictBills: true });
+export const ledger = serverMode ? new RemoteLedger({ bills: DEMO_BILLS, command })
+  : new Ledger({ store: ledgerStore, secret: DEMO_SECRET, lock, bills: DEMO_BILLS, strictBills: true, expect: { currency: 'MYR', payee: SANDBOX_PAYEE }, deliveryToleranceMs: DELIVERY_TOLERANCE_MS });
 
 export const KINDS = { dog: '🐕', puppy: '🐶', cat: '🐈', kitten: '🐱', rabbit: '🐇', bird: '🐦', other: '🐾' };
 /** Every bill on file, newest first after the demo bills. A photo, if any, is kept in this browser only. */
 export function allBills() {
   return [...ledger.registry().values()].map((b) => ({ ...b, emoji: KINDS[b.kind] ?? KINDS.other, photo: b.builtin ? null : store.get('photo:' + b.id, null) }));
 }
-/** Closes checkouts that were opened and never finished, so they stop counting against a link. */
-export const closeStalePledges = () => ledger.expirePledges(LIMITS.pledgeExpiresAfterMin * 60_000).catch(() => 0);
+/** Closes checkouts that were opened and never finished, so they stop counting against a link. Resolves to how many. */
+export function closeStalePledges() {
+  const maxAge = LIMITS.pledgeExpiresAfterMin * 60_000;
+  if (!serverMode) return ledger.expirePledges(maxAge).catch(() => 0);
+  // Ask the server only when this page can see a checkout that is due to be closed.
+  const entries = ledger.entries(), cutoff = Date.now() - maxAge;
+  if (!space() || !entries.some((e) => e.type === 'pledged' && e.at < cutoff && Ledger.stateOf(entries, e.donationId) === 'pledged')) return Promise.resolve(0);
+  return ledger.expirePledges().catch(() => 0);
+}
 
 const paymentStore = {
   all: () => store.get('payments', {}),
@@ -73,6 +140,7 @@ const paymentStore = {
   set(id, p) { store.set('payments', { ...this.all(), [id]: p }); },
   values() { return Object.values(this.all()); },
 };
+/** The simulated bank of browser-only mode. In server mode the bank is on the server and this is not used. */
 export const provider = () => new SandboxProvider({ secret: DEMO_SECRET, preset: preset(), store: paymentStore });
 
 /** For people trying the demo: forgets the rate-limit counters kept in this browser. A server would not offer this. */
@@ -126,12 +194,15 @@ export const ruleTag = () => h('span', { class: 'rule-tag', title: 'A fixed rule
 const PAGES = [['index.html', 'Who to ask'], ['give.html', 'Donor page'], ['ledger.html', 'Bills and ledger'], ['about.html', 'How it works']];
 export const REPO = 'https://github.com/jiangboyu66/kaggle-pet';
 
+let donorPage = false; // true on the page a donor sees from a personal link
+
 /**
  * Adds the demo banner, navigation and footer around <main>.
  * With `donorView` the page is what a donor sees from a personal link: no fundraiser menu, only a way back for
  * people trying the demo.
  */
 export function frame(active, { donorView = false } = {}) {
+  donorPage = donorView;
   document.body.prepend(
     h('div', { class: 'demo-banner', role: 'note' }, h('strong', {}, 'Independent demo · Simulated payments · No money moves. '), 'Every donor, animal and clinic is fictional. Not affiliated with or operated by PetFinder.my.'),
     h('header', { class: 'top' },
@@ -141,13 +212,46 @@ export function frame(active, { donorView = false } = {}) {
   );
   document.body.append(h('footer', {},
     h('p', {}, 'Second Gift is an entry for the Kaggle hackathon “PetFinder.my - AI Fur Good”. ', h('a', { href: REPO, rel: 'noopener' }, 'Code on GitHub'), ' (MIT). Text: CC BY 4.0. ',
-      store.persistent() ? 'This demo keeps its data in your browser only.' : 'Your browser is blocking storage, so this demo will forget everything when you leave the page.'),
-    h('p', {}, h('button', { class: 'link', onclick: () => { if (confirm('Clear all demo data in this browser?')) { store.clearAll(); location.href = 'index.html'; } } }, 'Reset the demo'))));
+      !store.persistent() ? 'Your browser is blocking storage, so this demo will forget everything when you leave the page.'
+        : serverMode ? 'The ledger of this demo is kept on a server. Donor lists and settings stay in your browser.' : 'This demo keeps its data in your browser only.'),
+    h('p', { id: 'mode-line', class: 'small muted' }, modeLine()),
+    h('p', {}, h('button', { class: 'link', onclick: resetDemo }, 'Reset the demo'))));
   window.addEventListener('offline', showOffline);
   if (navigator.onLine === false) showOffline();
 }
 function showOffline() {
-  if (!$('#offline')) $('main').prepend(h('div', { id: 'offline', class: 'note warn', role: 'status' }, 'You are offline. Pages already open keep working because the model runs in your browser.'));
+  if (!$('#offline')) $('main').prepend(h('div', { id: 'offline', class: 'note warn', role: 'status' }, serverMode
+    ? 'You are offline. The ranking keeps working because the model runs in your browser, but nothing can be recorded until you are back online.'
+    : 'You are offline. Pages already open keep working because the model runs in your browser.'));
+}
+/** One line that says which of the two modes this page is in, and what that means for what it shows. */
+function modeLine() {
+  if (!serverMode) return 'Browser-only mode: the ledger and the bank are both simulated inside this browser. No server has confirmed anything shown here.';
+  if (donorPage) return 'Server mode: this link was signed by a server, and the server, not this page, records what is paid.';
+  const sp = space();
+  return 'Server mode: links are signed and payments are recorded by a server. ' + (sp ? `Your demo space is ${sp.id}. It is removed after 30 days without use.` : 'Your demo space is started with your first action.');
+}
+async function resetDemo() {
+  if (!confirm(serverMode ? 'Clear all demo data in this browser, and delete your demo space on the server?' : 'Clear all demo data in this browser?')) return;
+  if (space()) await adminCall('POST', '/delete', undefined, { create: false }).catch(() => {}); // if the server is away, it removes the space itself after 30 days
+  store.clearAll();
+  location.href = 'index.html';
+}
+
+/** Says at the top of the page that the server gave no answer, and what that means. Nothing is shown as recorded meanwhile. */
+export function serverDown(err) {
+  serverInfo.down = true;
+  const words = err?.code === 'capacity' ? err.message
+    : err?.code === 'not_configured' ? 'The server behind this demo is not set up yet, so nothing can be recorded.'
+    : 'The server that keeps the ledger cannot be reached right now. Nothing can be recorded until it answers again, and nothing will be shown as recorded.';
+  const note = h('div', { id: 'server-down', class: 'note bad', role: 'alert' }, h('strong', {}, 'Not connected. '), words,
+    ' The ranking on “Who to ask” still works, because the model runs in your browser. ', h('button', { class: 'link', onclick: () => location.reload() }, 'Try again'));
+  if ($('#server-down')) $('#server-down').replaceWith(note); else $('main').prepend(note);
+}
+function serverUp() {
+  serverInfo.down = false;
+  $('#server-down')?.remove();
+  if ($('#mode-line')) $('#mode-line').textContent = modeLine();
 }
 
 /** Shows a problem to the person instead of failing silently. */

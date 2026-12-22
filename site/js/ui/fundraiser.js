@@ -1,16 +1,17 @@
-import { frame, h, $, fill, rm, pct, store, settings, preset, today, todayMonth, localDate, loadModel, withLimiter, fail, ruleTag, ledger, allBills, closeStalePledges, DEMO_SECRET } from '../app.js';
+import { frame, h, $, fill, rm, pct, store, settings, preset, today, todayMonth, localDate, loadModel, fail, ruleTag, ledger, allBills, closeStalePledges, onLedgerChange, serverMode } from '../app.js';
+import { makeAppeals, withdrawAppeals, startAdminSync, APPEAL_DAYS } from '../gateway.js';
 import { planAsks, shareAsks, modelBeatsRule, responseLevel, CHANNELS, FEE_PRESETS, RAIL_SHORT, TOO_RECENT_DAYS } from '../core/rules.js';
 import { median } from '../core/model.js';
 import { parseGiftLog, EARLIEST_YEAR } from '../core/csv.js';
 import { monthIndex } from '../core/features.js';
-import { assessAppeal, releaseAppeal, findDuplicateDonors } from '../core/guard.js';
-import { signAppeal, greetingName } from '../core/appeal.js';
+import { findDuplicateDonors } from '../core/guard.js';
+import { greetingName } from '../core/appeal.js';
 import { Ledger } from '../core/ledger.js';
 import { randomId } from '../core/crypto.js';
 import { demoDonors } from '../demo.js';
 
 frame('index.html');
-const FIRST_ROWS = 150, MORE_ROWS = 500, MAX_GIFT_ROWS = 60, APPEAL_DAYS = 30, DAY = 86_400_000;
+const FIRST_ROWS = 150, MORE_ROWS = 500, MAX_GIFT_ROWS = 60, DAY = 86_400_000;
 let model = null, modelError = null, shown = FIRST_ROWS, highlightId = null;
 const problems = {}; // what is wrong with a setting the person typed, by setting
 // What the person's last change did to the list of people to ask. Kept for this visit only.
@@ -469,15 +470,16 @@ function messageFor(r, bill, url) {
     + `If you would like to help again, this link is yours: ${url} You can follow your gift there until the clinic is paid, or ask not to hear from us again.`;
 }
 
+/** What this browser remembers about an appeal, before it has a link. How the donor was ranked is kept so the outcome can be compared with it later. */
+const draftAppeal = (r, bill) => ({ appealId: randomId('ap'), donorId: r.id, donorName: r.name, billId: bill.id, ladder: r.ladder, rankMode: r.mode, rankScore: r.mode === 'rule' ? null : r.rank, modelChance: r.modelChance ?? null, ruleScore: r.ruleScore,
+  lastGiftSen: r.lastGiftSen, lastMonth: r.lastMonth });
+
 /** Makes one signed link, or throws with the reason the limits gave. */
 async function makeAppeal(r, bill) {
-  const verdict = withLimiter((lim) => assessAppeal({ donorId: r.id, fundraiserId: 'demo-fundraiser', now: Date.now() }, lim));
-  if (verdict.action !== 'allow') throw new Error(verdict.reasons.join(' '));
-  const a = { appealId: randomId('ap'), donorId: r.id, donorName: r.name, billId: bill.id, ladder: r.ladder, createdAt: Date.now(), rankMode: r.mode, rankScore: r.mode === 'rule' ? null : r.rank, modelChance: r.modelChance ?? null, ruleScore: r.ruleScore,
-    lastGiftSen: r.lastGiftSen, lastMonth: r.lastMonth };
-  a.token = await signAppeal({ appealId: a.appealId, donorId: a.donorId, billId: a.billId, ladder: a.ladder, expires: a.createdAt + APPEAL_DAYS * DAY }, DEMO_SECRET);
-  store.set('appeals', [a, ...appeals()]);
-  return a;
+  const [made] = await makeAppeals([draftAppeal(r, bill)]);
+  if (made.error) throw new Error(made.error);
+  store.set('appeals', [made.appeal, ...appeals()]);
+  return made.appeal;
 }
 
 function createAppeal(r) {
@@ -492,6 +494,8 @@ function createAppeal(r) {
       const copy = (what, label) => h('button', { onclick: (e) => navigator.clipboard?.writeText(what).then(() => { e.target.textContent = 'Copied'; }, () => {}) }, label);
       fill(out, h('div', { class: 'note ok' }, 'Appeal link ready. This is what you would send by ', CHANNELS[settings().channel].short, '. The demo sends nothing itself.'),
         h('div', { class: 'linkbox mono' }, url),
+        h('p', { class: 'small muted', style: 'margin:.4rem 0 0' }, serverMode ? 'The link works on any device. Open it on a phone, and this page shows the gift within a few seconds.'
+          : 'Open it in this browser: in browser-only mode a gift made on another device stays on that device.'),
         h('p', { class: 'small muted', style: 'margin:.6rem 0 .2rem' }, 'Message to go with it:'),
         h('div', { class: 'msgbox' }, text),
         h('div', { class: 'row', style: 'margin-top:.6rem' }, h('a', { href: url, target: '_blank', rel: 'noopener' }, h('button', { class: 'primary', type: 'button' }, 'Open as the donor')), copy(url, 'Copy link'), copy(text, 'Copy message')));
@@ -527,15 +531,6 @@ function splitWords(pairs, open) {
   const parts = open.filter((b) => n.has(b.id)).map((b) => `${n.get(b.id)} for ${b.animal}`);
   return parts.length > 1 ? `${parts.slice(0, -1).join(', ')} and ${parts.at(-1)}` : parts[0] ?? '';
 }
-/** Takes back links that nobody has opened a checkout from, and frees those donors to be asked. Returns how many. */
-function takeBack(ids) {
-  const used = new Set(ledger.entries().map((e) => e.appealId).filter(Boolean)), gone = [];
-  const keep = appeals().filter((a) => { const go = ids.includes(a.appealId) && !used.has(a.appealId); if (go) gone.push(a); return !go; });
-  store.set('appeals', keep);
-  store.set('withdrawn', [...store.get('withdrawn', []), ...gone.map((a) => a.appealId)].slice(-5000));
-  withLimiter((lim) => { for (const a of gone) releaseAppeal(a.donorId, lim); });
-  return gone.length;
-}
 
 const csvCell = (v) => { const t = String(v ?? ''); return /[",\n]/.test(t) || /^[=+\-@]/.test(t) ? `"${(/^[=+\-@]/.test(t) ? '\'' : '') + t.replace(/"/g, '""')}"` : t; };
 
@@ -567,14 +562,17 @@ function bulkBar(asked, askOf) {
           try {
             const made = [];
             let refused = '';
-            for (const [r, bill] of pairs) { try { made.push([r, bill, await makeAppeal(r, bill)]); } catch (err) { refused = err.message; } }
+            (await makeAppeals(pairs.map(([r, bill]) => draftAppeal(r, bill)))).forEach((x, i) => { if (x.appeal) made.push([...pairs[i], x.appeal]); else refused = x.error; });
+            store.set('appeals', [...made.map(([, , a]) => a).reverse(), ...appeals()]);
             render();
             const ids = made.map(([, , a]) => a.appealId);
-            const undo = h('button', { id: 'bulk-undo', onclick: () => {
-              const n = takeBack(ids);
-              render();
-              fill($('#log-status'), h('div', { class: 'note info', role: 'status' }, `Took back ${plural(n, 'link')}. Those people can be asked again.`
-                + (n < ids.length ? ` ${plural(ids.length - n, 'link was', 'links were')} already opened by a donor and ${ids.length - n === 1 ? 'stays' : 'stay'}.` : '')));
+            const undo = h('button', { id: 'bulk-undo', onclick: async () => {
+              try {
+                const n = await withdrawAppeals(ids);
+                render();
+                fill($('#log-status'), h('div', { class: 'note info', role: 'status' }, `Took back ${plural(n, 'link')}. Those people can be asked again.`
+                  + (n < ids.length ? ` ${plural(ids.length - n, 'link was', 'links were')} already opened by a donor and ${ids.length - n === 1 ? 'stays' : 'stay'}.` : '')));
+              } catch (err) { fail(err); }
             } }, `Take these ${plural(ids.length, 'link')} back`);
             fill($('#log-status'), h('div', { class: 'note ' + (refused ? 'warn' : 'ok'), role: 'status' },
               made.length ? `Made ${plural(made.length, 'appeal link')}: ${splitWords(made, open)}. Each bill gets asks in proportion to what it still needs.` : 'No link was made.',
@@ -595,11 +593,13 @@ function bulkBar(asked, askOf) {
 
 async function init() {
   try { model = await loadModel(); modelError = null; } catch (err) { model = null; modelError = err; }
-  await closeStalePledges();
   render();
+  // In server mode the gifts and answers so far come from the server; the list above does not wait for them.
+  await startAdminSync();
+  if (await closeStalePledges()) render();
 }
 setupControls();
 if (store.get('donors') === undefined) loadDemo(true); else render();
 init();
-// A gift paid in another tab changes who should be asked: redraw when the shared storage changes.
-window.addEventListener('storage', () => { if (!document.querySelector('dialog[open]')) render(); });
+// A gift paid in another tab, or on another device in server mode, changes who should be asked: redraw when the ledger changes.
+onLedgerChange(() => { if (!document.querySelector('dialog[open]')) render(); });

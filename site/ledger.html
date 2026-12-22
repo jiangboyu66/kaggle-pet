@@ -12,6 +12,7 @@
   <h1>Bills, and where the money went</h1>
   <p class="muted">What a rescuer and the collecting organisation see. A rescuer puts a vet bill on file, someone else checks it with the clinic, and only then can it receive gifts. Money for a bill is paid to the clinic, never to a person.</p>
   <div id="action-error" role="alert"></div>
+  <div id="provider-box"></div>
 
   <section class="card" aria-labelledby="h-verify">
     <div class="row" style="justify-content:space-between;align-items:center"><h2 id="h-verify" style="margin:0">Bills waiting to be checked</h2><button id="add-bill" class="primary">Add a vet bill</button></div>
@@ -30,7 +31,7 @@
     <div id="entries" style="margin-top:.6rem"></div>
     <details class="tests">
       <summary>For reviewers: test the safeguards</summary>
-      <p class="small muted">This changes one stored amount behind the ledger’s back, as someone with access to the database could. “Verify the chain” then fails, and payouts are refused, until the edit is undone.</p>
+      <p class="small muted" id="tamper-about">This changes one stored amount behind the ledger’s back, as someone with access to the database could. “Verify the chain” then fails, and payouts are refused, until the edit is undone.</p>
       <button id="tamper">Test: edit an old entry</button>
     </details>
   </section>
