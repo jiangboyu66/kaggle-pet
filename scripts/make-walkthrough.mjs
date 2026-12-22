@@ -2,7 +2,8 @@
 // scripts/walkthrough/stage.html with a caption underneath, and ffmpeg joins the pictures into a silent MP4.
 // Nothing the product shows is mocked. The stage adds only the address lines (which show where each page really is),
 // the caption band, the pointer, the phone outline, the bubble around the message the app wrote, two pictures
-// from the notebook, the cost table and a closing card.
+// from the notebook, the cost table and a closing card. One thing happens before the film starts and is not shown:
+// a vet bill is put on file through the product's own form. The film shows the second person checking it.
 //
 // Run:  node scripts/make-walkthrough.mjs <out-dir>        needs Chrome (or CHROME=path) and ffmpeg
 //       BASE=https://jiangboyu66.github.io/kaggle-pet/ node scripts/make-walkthrough.mjs <out-dir>
@@ -191,45 +192,46 @@ async function costTable() {
   const writeup = await readFile(join(HERE, '../docs/writeup.md'), 'utf8');
   const part = writeup.slice(writeup.indexOf('## Cost and funds'));
   const rows = part.split('\n').filter((l) => l.startsWith('|')).map((l) => l.split('|').slice(1, -1).map((c) => c.trim()));
-  assert.ok(rows.length >= 6 && rows[0].length === 4, 'the write-up has its cost table');
+  assert.ok(rows.length >= 6 && rows[0].length === 4 && rows.some((r) => /^Hosting/.test(r[0])), 'the write-up has its cost table');
   return { title: part.split('\n')[0].replace(/^#+\s*/, ''), head: rows[0], body: rows.slice(2) };
 }
 
 // ---- the film --------------------------------------------------------------------------------------------
+// Five parts, in the order a judge needs them: the problem and who pays; a new input that changes the decision;
+// one simulated payment followed to the clinic; what the tests on real donations showed, with where the model
+// loses; cost, limits and where to try it.
 let failed = null;
+/** Two clicks in quick succession, as an impatient person makes them. */
+async function clickTwice(view, locator, { rest = 0.6, after, ...how } = {}) {
+  await point(view, locator, { rest: 0.1, ...how });
+  for (let i = 0; i < 2; i++) {
+    await stage.evaluate(() => { document.body.dataset.ring = '1'; }); await shot(0.12);
+    await stage.evaluate(() => { delete document.body.dataset.ring; }); await shot(0.08);
+  }
+  await locator.dblclick();
+  if (after) await after();
+  await settle(view);
+  await shot(rest);
+}
 try {
   await stage.goto(stageUrl);
   await stage.evaluate((how) => { document.querySelector('#end-how').textContent = how; },
     PUBLIC ? `This recording was made by a script that clicks through the public demo at the address above, as it was on ${new Date().toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'Asia/Kuala_Lumpur' })}.`
       : 'This recording was made by a script that clicks through the real pages, served from a local copy of the files behind the live demo.');
-  await desk.frame().goto(base);
-  await desk.loc.getByText('No donors yet').waitFor();
-  await place(at.x, at.y);
   const rows = desk.loc.locator('table.plan tbody tr');
 
-  scene(1, 'What it is');
-  await say('Second Gift helps a rescue group ask the right past donors to pay one checked vet bill.');
-  await click(desk, desk.loc.getByRole('button', { name: 'Load demo donor file' }), { after: () => rows.first().waitFor(), rest: 0.5, margin: 30 });
-  await reveal(desk, rows.nth(3), { to: 0.62 });
-  await point(desk, rows.first().locator('.badge').first(), { rest: 0.7 });
-  await point(desk, rows.nth(1).locator('.badge').first(), { rest: 0.5 });
-  await say('The hosts say most rescuers pay vet bills from their own pocket, and donor fatigue is real.');
-  await click(desk, desk.loc.getByRole('link', { name: 'Bills and ledger' }), { after: () => desk.loc.locator('#bills .card').first().waitFor(), margin: 20 });
-  await point(desk, desk.loc.locator('#bills .card').first().locator('h3').first(), { rest: 0.8, dx: 0.3 });
-  await say('So the money comes from people who gave before, and it goes straight to the clinic.');
-  await point(desk, desk.loc.getByText(/Money for a bill is paid to the clinic, never to a person/), { rest: 1.4, dx: 0.55, dy: 0.8, margin: 30 });
-
-  scene(2, 'A bill is added and checked');
-  await say('A rescuer adds a vet bill: animal, clinic, invoice number, amount.');
-  await click(desk, desk.loc.getByRole('button', { name: 'Add a vet bill' }), { rest: 0.4, margin: 20 });
-  await type(desk, desk.loc.getByLabel('Animal’s name'), 'Comel');
+  // Before the film starts, and not shown: a rescuer puts one vet bill on file, through the same form a visitor uses.
+  // The film then shows the part that protects donors, a second person checking it.
+  await desk.frame().goto(base + 'ledger.html');
+  await desk.loc.getByRole('button', { name: 'Add a vet bill' }).click();
+  await desk.loc.getByLabel('Animal’s name').fill('Comel');
   await desk.loc.getByLabel('Kind').selectOption('cat');
-  await type(desk, desk.loc.getByLabel('What the bill is for'), 'Dental surgery and antibiotics');
-  await type(desk, desk.loc.getByLabel(/A sentence or two for donors/), 'Comel stopped eating because of a broken tooth. She is eating again after the operation.');
-  await type(desk, desk.loc.getByLabel('Clinic'), 'Klinik Haiwan Contoh Empat');
-  await type(desk, desk.loc.getByLabel('Invoice number'), 'KHE-0099');
-  await type(desk, desk.loc.getByLabel('Amount on the invoice (RM)'), '260');
-  await type(desk, desk.loc.getByLabel('Rescuer or shelter'), 'Rescuer D');
+  await desk.loc.getByLabel('What the bill is for').fill('Dental surgery and antibiotics');
+  await desk.loc.getByLabel(/A sentence or two for donors/).fill('Comel stopped eating because of a broken tooth. She is eating again after the operation.');
+  await desk.loc.getByLabel('Clinic').fill('Klinik Haiwan Contoh Empat');
+  await desk.loc.getByLabel('Invoice number').fill('KHE-0099');
+  await desk.loc.getByLabel('Amount on the invoice (RM)').fill('260');
+  await desk.loc.getByLabel('Rescuer or shelter').fill('Rescuer D');
   // A drawn picture stands in for a photo: the public demo shows no real animal.
   const drawn = await desk.frame().evaluate(() => {
     const c = document.createElement('canvas'); c.width = 640; c.height = 420;
@@ -238,127 +240,146 @@ try {
     return c.toDataURL('image/png').split(',')[1];
   });
   await desk.loc.locator('#bd-photo').setInputFiles({ name: 'comel.png', mimeType: 'image/png', buffer: Buffer.from(drawn, 'base64') });
-  await click(desk, desk.loc.getByRole('button', { name: 'Put the bill on file' }), { after: () => desk.loc.getByText('The bill is on file.').waitFor(), rest: 0.5 });
-  await say('It takes no gifts until a second person has checked the invoice with the clinic.');
+  await desk.loc.getByRole('button', { name: 'Put the bill on file' }).click();
+  await desk.loc.getByText('The bill is on file.').waitFor();
+  await desk.frame().goto(base);
+  await rows.first().waitFor();
+  assert.equal(await rows.locator('.badge.ask').count(), 25, 'the page opens on the made-up campaign with 25 people to ask');
+  await place(at.x, at.y);
+
+  scene(1, 'The problem, and who pays');
+  await say('The hosts say most rescuers pay vet bills from their own pocket.');
+  await point(desk, desk.loc.locator('.demo-banner'), { rest: 0.9, dx: 0.3, margin: 0 });
+  await say('Second Gift asks the right past donors to pay one vet bill.');
+  await reveal(desk, rows.nth(3), { to: 0.62 });
+  await point(desk, rows.first().locator('.badge').first(), { rest: 0.6 });
+  await say('A second person checks each bill with the clinic before it can take gifts.');
+  await click(desk, desk.loc.getByRole('link', { name: 'Bills and ledger' }), { after: () => desk.loc.locator('.verify', { hasText: 'Comel' }).waitFor(), rest: 0.3, margin: 20 });
   const waiting = desk.loc.locator('.verify', { hasText: 'Comel' });
   await reveal(desk, waiting, { margin: 40 });
-  for (const box of await waiting.getByRole('checkbox').all()) await click(desk, box, { rest: 0.15 });
+  for (const box of await waiting.getByRole('checkbox').all()) await click(desk, box, { rest: 0.12 });
   await type(desk, waiting.getByLabel('Checked by'), 'Officer Lim');
-  await click(desk, waiting.getByRole('button', { name: 'Verify: open for gifts' }), { after: () => desk.loc.locator('#bills .card', { hasText: 'Comel' }).getByText(/checked by Officer Lim on /).waitFor(), rest: 0.4 });
-  await say('Now it is open, and it shows who checked it.');
-  await point(desk, desk.loc.locator('#bills .card', { hasText: 'Comel' }).getByText(/checked by Officer Lim on /), { rest: 0.9, dx: 0.3 });
+  const comelCard = desk.loc.locator('#bills .card', { hasText: 'Comel' });
+  await click(desk, waiting.getByRole('button', { name: 'Verify: open for gifts' }), { after: () => comelCard.getByText(/checked by Officer Lim on /).waitFor(), rest: 0.4 });
+  await say('The money goes to the clinic, never to a person.');
+  await point(desk, comelCard.getByText(/checked by Officer Lim on /), { rest: 0.8, dx: 0.3 });
+  await point(desk, desk.loc.getByText(/Money for a bill is paid to the clinic, never to a person/), { rest: 1.2, dx: 0.55, dy: 0.8, margin: 30 });
 
-  scene(3, 'Who to ask');
-  await say('The fundraiser loads the group’s gift log: donor, date, amount.');
+  scene(2, 'A new input changes the decision');
   await click(desk, desk.loc.getByRole('link', { name: 'Who to ask' }), { after: () => rows.first().waitFor(), rest: 0.2, margin: 20 });
-  await point(desk, desk.loc.getByRole('button', { name: 'Upload CSV' }), { rest: 1.0, margin: 30 });
-  await say('A small model in the browser orders past donors by what one ask should bring in.');
+  await say('From a gift log, a small model in the browser orders past donors by what one ask should bring in.');
   await reveal(desk, rows.nth(2), { to: 0.6 });
   await point(desk, desk.loc.locator('table.plan thead th', { hasText: /Expected/ }).first(), { rest: 1.2, margin: 30 });
   await say('Here is a donor it has never seen: three gifts, the last fourteen months ago.');
   await click(desk, desk.loc.getByRole('button', { name: 'Add a donor by hand' }), { rest: 0.4, margin: 30 });
   await type(desk, desk.loc.getByLabel('Name or ID'), 'Sofia T.');
-  await point(desk, desk.loc.locator('#dd-rows input[type=date]').last(), { rest: 1.1 });
-  await click(desk, desk.loc.getByLabel('Yes', { exact: true }), { rest: 0.5 });       // consent is asked, never assumed
+  await point(desk, desk.loc.locator('#dd-rows input[type=date]').last(), { rest: 0.9 });
+  await click(desk, desk.loc.getByLabel('Yes', { exact: true }), { rest: 0.4 });       // consent is asked, never assumed
   const mine = desk.loc.locator('table.plan tbody tr', { hasText: 'Sofia T.' });
   await click(desk, desk.loc.getByRole('button', { name: 'Save donor' }), { after: () => mine.waitFor(), rest: 0.5 });
   const rowText = (await mine.innerText()).replace(/\s+/g, ' ');
   assert.match(rowText, /Ask/, 'the new donor is on the list to ask: ' + rowText);
   assert.match(rowText, /RM 50\b/, 'and is asked for RM 50: ' + rowText);
   assert.match(rowText, /14 mo ago/, 'fourteen months after the last gift: ' + rowText);
-  await say('Ask, for fifty ringgit, by DuitNow QR, the cheapest way to pay that amount.');
-  await point(desk, mine.locator('.badge.ask'), { rest: 0.7 });
-  await click(desk, mine.getByRole('button', { name: 'Sofia T.' }), { rest: 0.6 });
-  const cheapest = desk.loc.locator('#detail p', { hasText: 'Cheapest way to pay' });
-  assert.match(await cheapest.innerText(), /Cheapest way to pay RM 50: DuitNow QR/, 'the app sends this gift by DuitNow QR');
-  await point(desk, cheapest, { rest: 1.8, dx: 0.25, dy: 0.75 });
-  await click(desk, desk.loc.locator('#detail-dialog').getByRole('button', { name: 'Close' }), { rest: 0.2 });
-  await say('People who gave recently, said no, or never said yes are set aside.');
-  assert.ok(await rows.locator('.badge.too_recent').count() && await rows.locator('.badge.no_consent').count(), 'the demo file has both kinds of people who are set aside');
-  await point(desk, rows.locator('.badge.too_recent').first(), { rest: 1.0 });
-  await point(desk, rows.locator('.badge.no_consent').first(), { rest: 1.2 });
+  const changed = desk.loc.locator('#what-changed');
+  assert.match((await changed.locator('#now-asked').innerText()).replace(/\s+/g, ' '), /Now asked \(1\): Sofia T\./, 'the page says the new donor is now asked');
+  assert.match((await changed.locator('.left-list').innerText()).replace(/\s+/g, ' '), /No longer asked \(1\): .+ Why: Worth asking, but beyond the number of people you set/, 'and who made room, with the reason');
+  await say('She is asked, for fifty ringgit. The page says who left the list, and why.');
+  await point(desk, mine.locator('.badge.ask'), { rest: 0.6 });
+  await point(desk, changed.locator('#now-asked'), { rest: 1.0, dx: 0.2, margin: 40 });
+  await point(desk, changed.locator('.left-list'), { rest: 1.4, dx: 0.2, margin: 40 });
+  await say('Next to it: what the one-line hand rule would do with the same donors.');
+  const beside = desk.loc.locator('#rule-compare');
+  assert.match((await beside.innerText()).replace(/\s+/g, ' '), /The rule “largest past gift first” would ask \d+ of the same 25 people\. This list asks .+ instead of the rule’s /, 'the hand rule’s choice is shown next to the app’s, and the two differ');
+  await point(desk, beside, { rest: 1.9, dx: 0.3, dy: 0.3, margin: 40 });
+  await say('Change how many people you can ask, and it says who is no longer asked.');
+  const budget = desk.loc.locator('#budget');
+  await point(desk, budget, { rest: 0.3, margin: 60 });
+  await budget.click();
+  await budget.fill('15');           // one change, so the page compares 25 people with 15
+  await settle(desk); await shot(0.6);
+  assert.match((await changed.innerText()).replace(/\s+/g, ' '), /from 25 to 15\. No longer asked \(10\): /, 'ten people leave the list when 25 asks become 15');
+  assert.ok(await mine.getByRole('button', { name: 'Create appeal' }).count(), 'and the new donor is still asked');
+  await point(desk, changed.locator('.left-list').first(), { rest: 1.4, dx: 0.25, margin: 40 });
+  await say('People who said no, or never said yes, are set aside.');
+  assert.ok(await rows.locator('.badge.no_consent').count(), 'the demo file has people who did not agree to be contacted');
+  await point(desk, rows.locator('.badge.no_consent').first(), { rest: 1.4 });
 
-  scene(4, 'The appeal');
-  await say('The app writes the appeal: a signed personal link and a short message.');
-  await click(desk, mine.getByRole('button', { name: 'Create appeal' }), { rest: 0.5 });
+  scene(3, 'A simulated payment, recorded once');
+  await say('The app writes her appeal: a signed personal link and a short message. The group sends it itself.');
+  await click(desk, mine.getByRole('button', { name: 'Create appeal' }), { rest: 0.4 });
   const comel = await desk.loc.locator('#bill-pick option', { hasText: 'Comel' }).getAttribute('value');
   await point(desk, desk.loc.locator('#bill-pick'), { rest: 0.3 });
   await desk.loc.locator('#bill-pick').selectOption(comel);
-  await shot(0.7);
-  await click(desk, desk.loc.getByRole('button', { name: 'Create link' }), { after: () => desk.loc.getByText('Appeal link ready').waitFor(), rest: 0.6 });
-  await say('The group sends it itself. The app sends nothing.');
-  await point(desk, desk.loc.locator('.msgbox'), { rest: 1.6, dx: 0.3 });
+  await shot(0.5);
+  await click(desk, desk.loc.getByRole('button', { name: 'Create link' }), { after: () => desk.loc.getByText('Appeal link ready').waitFor(), rest: 0.5 });
+  await point(desk, desk.loc.locator('.msgbox'), { rest: 1.4, dx: 0.3 });
   const message = (await desk.loc.locator('.msgbox').innerText()).trim();
   const link = (await desk.loc.locator('.linkbox').innerText()).trim();
   assert.match(message, /^Hello Sofia T\., thank you for your gift of RM 50 in /, 'the message greets the donor by the name on file: ' + message.slice(0, 60));
 
-  scene(5, 'The donor');
   await stage.evaluate((m) => { document.querySelector('#bubble').textContent = m; }, message.replace(link, link.replace(/(#t=.{12}).+$/, '$1…')));
   await phone.frame().goto(link);
   await phone.loc.getByRole('heading', { name: /Comel needs help with one vet bill/ }).waitFor();
   await mode('phone');
   await place(at.x = 580, at.y = 330);
-  await say('On a phone, the donor sees one animal, one checked bill, and what is still missing.');
-  hold(1.2);
-  await point(phone, phone.loc.getByText(/The bill was checked with the clinic by Officer Lim on /), { rest: 1.4, dx: 0.2, margin: 60 });
-  await point(phone, phone.loc.getByText(/to go\./).first(), { rest: 0.9, dx: 0.2, margin: 60 });
-  await say('They pick an amount and pay. This is a sandbox: no real money moves.');
-  await click(phone, phone.loc.locator('.amounts button').first(), { rest: 0.5, margin: 70 });
-  await click(phone, phone.loc.getByRole('button', { name: 'Give RM 50' }), { after: () => phone.loc.getByText('Sandbox: there is no bank').waitFor(), rest: 1.5, margin: 60 });
-  await click(phone, phone.loc.getByRole('button', { name: 'Simulate: payment succeeded' }), { after: () => phone.loc.getByText(/Thank you\. Comel is RM [\d.]+ closer\./).waitFor(), rest: 1.0, margin: 60 });
-  await say('The receipt follows the gift. There is a card to keep.');
-  await point(phone, phone.loc.getByText('Assigned to Comel’s bill'), { rest: 1.5, dx: 0.2, margin: 70 });
-  await point(phone, phone.loc.getByRole('img', { name: 'Thank-you card for Comel' }), { rest: 1.6, dx: 0.8, dy: 0.85, margin: 40 });
+  await say('On her phone: one animal, one checked bill, and what is still missing.');
+  hold(0.8);
+  await point(phone, phone.loc.getByText(/The bill was checked with the clinic by Officer Lim on /), { rest: 1.2, dx: 0.2, margin: 60 });
+  await point(phone, phone.loc.getByText(/to go\./).first(), { rest: 0.8, dx: 0.2, margin: 60 });
+  await say('She gives fifty ringgit. Payments are simulated: no money moves.');
+  await click(phone, phone.loc.locator('.amounts button').first(), { rest: 0.4, margin: 70 });
+  await clickTwice(phone, phone.loc.getByRole('button', { name: 'Give RM 50' }), { after: () => phone.loc.getByText('Sandbox: there is no bank').waitFor(), rest: 1.0, margin: 60 });
+  await say('Two clicks on pay still make one payment.');
+  await clickTwice(phone, phone.loc.getByRole('button', { name: 'Simulate: payment succeeded' }), { after: () => phone.loc.getByText(/Thank you\. Comel is RM [\d.]+ closer\./).waitFor(), rest: 0.9, margin: 60 });
+  await say('The receipt shows the provider’s fee and what reaches the bill.');
+  const lines = phone.loc.locator('dl.why > div');
+  const fee = lines.filter({ hasText: 'Provider fee' }), forBill = lines.filter({ hasText: 'For the bill' });
+  assert.match((await fee.innerText()).replace(/\s+/g, ' '), /Provider fee RM 0\.75/, 'the fee on RM 50 by DuitNow QR is RM 0.75');
+  assert.match((await forBill.innerText()).replace(/\s+/g, ' '), /For the bill RM 49\.25/, 'and RM 49.25 reaches the bill');
+  await point(phone, fee, { rest: 1.0, dx: 0.7, margin: 70 });
+  await point(phone, forBill, { rest: 1.4, dx: 0.7, margin: 70 });
+  await say('The same confirmation delivered twice counts once. A made-up one is refused.');
+  await click(phone, phone.loc.getByText('For reviewers: test the safeguards'), { rest: 0.3, margin: 70 });
+  await click(phone, phone.loc.locator('#test-again'), { after: () => phone.loc.getByText(/Delivered the same payment callback again: duplicate\. Ledger entries before (\d+), after \1\./).waitFor(), rest: 1.3, margin: 70 });
+  await click(phone, phone.loc.getByRole('button', { name: 'Test: send a made-up confirmation' }), { after: () => phone.loc.getByText(/Refused: .+ Nothing was recorded\./).waitFor(), rest: 1.5, margin: 70 });
 
-  scene(6, 'The ledger');
   await desk.frame().goto(base + 'ledger.html');
-  const card = desk.loc.locator('#bills .card', { hasText: 'Comel' });
-  await card.waitFor();
+  await comelCard.waitFor();
   await mode('desk');
   await place(at.x = 900, at.y = 300);
   await say('Every step is a new line in a ledger that is never edited.');
   await reveal(desk, desk.loc.locator('#entries tbody tr').first(), { to: 0.55 });
-  hold(0.8);
-  await click(desk, desk.loc.getByRole('button', { name: 'Verify the chain' }), { after: () => desk.loc.getByText(/All \d+ entries check out\./).waitFor(), rest: 1.2 });
-  await say('The payout goes to the clinic, never to a person, never above the bill.');
-  await reveal(desk, card, { margin: 40 });
-  await click(desk, card.getByRole('button', { name: /Record payout of RM [\d.,]+ to the clinic/ }), { after: () => desk.loc.locator('#entries .badge', { hasText: 'paid out' }).first().waitFor(), rest: 0.6 });
-  await point(desk, card.getByText('paid to the clinic', { exact: true }), { rest: 1.4 });
+  const steps = await desk.loc.locator('#entries tbody .badge').allInnerTexts();
+  assert.equal(steps.filter((t) => t === 'pledged').length, 1, 'four clicks made one pledge: ' + steps.join(', '));
+  assert.equal(steps.filter((t) => t === 'paid').length, 1, 'and one payment: ' + steps.join(', '));
+  hold(0.6);
+  await click(desk, desk.loc.getByRole('button', { name: 'Verify the chain' }), { after: () => desk.loc.getByText(/All \d+ entries check out\./).waitFor(), rest: 1.0 });
+  await say('The payout goes to the clinic, never above the bill.');
+  await reveal(desk, comelCard, { margin: 40 });
+  await click(desk, comelCard.getByRole('button', { name: /Record payout of RM 49\.25 to the clinic/ }), { after: () => desk.loc.locator('#entries .badge', { hasText: 'paid out' }).first().waitFor(), rest: 0.6 });
+  await point(desk, comelCard.getByText('paid to the clinic', { exact: true }), { rest: 1.3 });
 
-  scene(7, 'Bots and abuse');
-  await say('Limits stop scripted bots. This page runs five attacks against them, in the visitor’s browser.');
-  await click(desk, desk.loc.getByRole('link', { name: 'How it works' }), { after: () => desk.loc.getByRole('button', { name: 'Run the bot test' }).waitFor(), rest: 0.2, margin: 20 });
-  const run = desk.loc.getByRole('button', { name: 'Run the bot test' });
-  await run.evaluate((el) => { const y = el.getBoundingClientRect().top + scrollY - 150; scrollTo(0, y); });
-  await settle(desk); await shot(0.5);
-  const bots = desk.loc.locator('#bot-test tbody tr');
-  await click(desk, run, { after: () => bots.first().waitFor(), rest: 0.6, margin: 20 });
-  assert.match((await bots.nth(1).innerText()).replace(/\s+/g, ' '), /300 0 3 297/, 'the replay bot is stopped 297 times in 300');
-  assert.match((await bots.nth(5).innerText()).replace(/\s+/g, ' '), /100 100 0 0/, 'and the patient bot with ordinary amounts gets through');
-  await reveal(desk, bots.nth(5), { margin: 60 });
-  await point(desk, bots.nth(1).locator('td').last(), { rest: 1.3, margin: 40 });
-  await point(desk, bots.nth(2).locator('td').last(), { rest: 0.7, margin: 40 });
-  await say('One kind of bot still gets through, and the page says so.');
-  await point(desk, bots.nth(5).locator('td').nth(2), { rest: 1.6, margin: 40 });
-
-  scene(8, 'Does the model help?');
+  scene(4, 'Does the model help?');
   await chart('value_per_1000_asks.png', 'From the Kaggle notebook, section 4. Real donations: 96,367 lapsed donors the model had not seen.');
   await place(at.x = 1010, at.y = 120);
-  await say('Does the model help? On unseen donors of a US charity it raised about ten percent more than the best hand rule.');
-  await spot(0.67, 0.15, 0.9);        // random
-  await spot(0.655, 0.535, 1.0);      // classifier only
-  await spot(0.86, 0.455, 1.4);       // the best hand rule
-  await spot(0.905, 0.685, 1.8);      // ours
-  await chart('second_organisation.png', 'From the Kaggle notebook, section 7. Money per 1,000 asks compared with the hand rule, with 95% intervals.');
+  await say('Does the model help? On ninety-six thousand unseen donors of a US charity, asking the likeliest givers was no better than random.');
+  await spot(0.67, 0.15, 1.2);        // random
+  await spot(0.655, 0.535, 1.6);      // classifier only
+  await say('Our model raised about ten percent more than the best hand rule.');
+  await spot(0.86, 0.455, 1.2);       // the best hand rule
+  await spot(0.905, 0.685, 1.6);      // ours
+  await chart('every_list_size.png', 'From the Kaggle notebook, section 7. Money per 1,000 asks compared with the hand rule, at every list size, with 95% intervals.');
   await place(at.x = 560, at.y = 150);
-  await say('On a second charity, the model alone raised 37 percent less than that rule at the top tenth.');
-  await spot(0.655, 0.68, 2.2);       // model alone, top 10%, second organisation
-  await say('So the app ranks by both together: ahead in six of eight comparisons, two only just, level in two.');
-  await spot(0.678, 0.305, 1.6);      // together, second organisation
-  await spot(0.196, 0.61, 1.6);       // together, first organisation
-  await say('One later cut went against it. The write-up shows it.');
+  await say('On a second charity the model alone lost to that rule at the top of the list, by more than a third.');
+  await spot(0.641, 0.715, 2.4);      // model alone, second organisation, where it is furthest behind
+  await say('So the app ranks by model and rule together: never clearly behind the rule at any list size,');
+  await spot(0.2, 0.43, 1.6);         // together, first organisation
+  await spot(0.75, 0.535, 1.6);       // together, second organisation
+  await say('and not clearly ahead of it at the top of the second list. One later cut went against it.');
+  await spot(0.672, 0.553, 2.2);      // together, top of the second organisation’s list
 
-  scene(9, 'Cost and limits');
+  scene(5, 'Cost and limits');
   const cost = await costTable();
   await stage.evaluate((c) => {
     const cell = (tag, text) => { const el = document.createElement(tag); el.textContent = text; return el; };
@@ -377,10 +398,12 @@ try {
   await say('Hosting and inference cost nothing: static files, and the model runs in the browser.');
   const zero = await stage.locator('#card-table tr.zero td').first().boundingBox();
   await moveTo(zero.x + 120, zero.y + zero.height / 2); hold(0.8);
-  await say('The real costs are payment fees and paid messages.');
-  const last = await stage.locator('#card-table tbody tr').last().locator('td').first().boundingBox();
-  await moveTo(last.x + 150, last.y + last.height / 2); hold(0.8);
+  await say('The real costs are payment fees and paid messages. In the floor case the project fails.');
+  const last = await stage.locator('#card-table tbody tr').last().locator('td').nth(1).boundingBox();
+  await moveTo(last.x + last.width / 2, last.y + last.height / 2); hold(0.8);
+  await desk.frame().goto(base + 'about.html');
   const limits = desk.loc.getByRole('heading', { name: 'Limits', exact: true });
+  await limits.waitFor();
   await limits.evaluate((el) => el.scrollIntoView({ block: 'start' }));
   await desk.frame().evaluate(() => scrollBy(0, -24));
   await mode('desk');
