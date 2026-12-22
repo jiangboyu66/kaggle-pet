@@ -83,7 +83,7 @@ Part A's finding is not built into Part B. If the top fifth of a Malaysian file 
 | Paid APIs | RM 0 | None are used. There is no LLM or hosted model, so there is no API-versus-self-hosting break-even to compute. |
 | Sending by email | RM 0.08 for 200 messages | [sourced] Amazon SES, USD 0.10 per 1,000 emails (aws.amazon.com/ses/pricing, read 2026-12-21). |
 | Sending by WhatsApp | RM 70 for 200 messages | [sourced, second-hand] Meta marketing template to Malaysia: RM 0.3467 per delivered message from 2026-10-01, as reproduced from Meta's MYR rate card by a reseller (chatmaxima.com, read 2026-12-22). Meta's own pricing page confirms per-message pricing and billing in MYR, but we could not read its per-country figures. The app and this document round up to RM 0.35. |
-| Payment fees | 1.5% of gifts by DuitNow QR | [sourced] Billplz free plan: FPX RM 1.25 a payment, DuitNow QR and e-wallets 1.5%, cards 1.8% (main.billplz.com/pricing, read 2026-12-22). The page says e-wallets and cards need a separate application. HitPay: DuitNow QR 1.2%, FPX RM 2.50, domestic cards 1.2% + RM 1, no monthly fee (hitpayapp.com/my/pricing, "rates checked 1 Dec 2026"). The app picks the cheaper method for each amount. |
+| Payment fees | 1.5% of gifts by DuitNow QR | [sourced] Billplz free plan: FPX RM 1.25 a payment, DuitNow QR and e-wallets 1.5%, cards 1.8% (main.billplz.com/pricing, read 2026-12-22). The page shows DuitNow QR in its “Wallet” group with the e-wallets, and a note under the card, wallet and instalment groups says these need a separate application and that approval times vary. HitPay: DuitNow QR 1.2%, FPX RM 2.50, domestic cards 1.2% + RM 1, no monthly fee (hitpayapp.com/my/pricing, "rates checked 1 Dec 2026"). The app picks the cheaper method for each amount. |
 | People | not counted | The host said labour need not be costed. People are still needed: one to check each bill against its invoice, and one to look at gifts held for review. |
 
 **What happens at the limits.**
@@ -95,6 +95,16 @@ Part A's finding is not built into Part B. If the top fifth of a Malaysian file 
 **Not yet measured.** The server has been run in Cloudflare's local runtime and tested there end to end. It has not been deployed, so there is no bill, no real request count and no real latency to report. This section will be updated with the dashboard's own numbers once it is deployed.
 
 **One plan choice with a break-even.** Billplz's Standard plan costs RM 999 a year and lowers FPX from RM 1.25 to RM 0.75 a payment; DuitNow QR is 1.5% on both [sourced]. It pays for itself above 1,998 FPX payments a year. On the free plan FPX is the cheaper method for gifts above RM 83; below that the app routes to DuitNow QR.
+
+**Opening an account, refunds and payouts at Billplz** (the provider the server's adapter is written for; pages read 22 December 2026 through a tool that fetches a stored copy, dated 21 December).
+
+- *Cost of starting.* The Basic plan is free, and the page says it has no hidden fees, no trial period and no contract [sourced: main.billplz.com/pricing]. The page names no set-up fee and no minimum. It does not say who may apply or which documents are needed.
+- *What works from the first day.* Billplz's own guide to collecting donations says FPX works from the start, that cards and wallets need a separate application, and that its activation guide lists the documents, including those for societies registered with the Registrar of Societies [sourced: main.billplz.com/blog/zakat-religious-collection-malaysia]. We have not read the activation guide. The pricing page does not say whether the note covers DuitNow QR itself or only the e-wallets beside it, so an organisation should plan to start with FPX alone and ask.
+- *What FPX alone costs.* If every gift goes by FPX at RM 1.25, the four cases of Part B net RM 3.29, RM 11.19, RM 102.96 and RM 494.70 [computed from the table above], against RM 3.39, RM 11.76, RM 105.84 and RM 499.80 with DuitNow QR. The difference is small at these gift sizes and large for a RM 10 gift, where RM 1.25 is 12.5%.
+- *Refunds.* Billplz does not refund automatically. The organisation sends the money back to the payer's bank account as a separate transfer, through Billplz's Payment Order API or by writing to its support, and a payment order cannot be reversed once it is sent. The guide covers FPX payments and says to contact support for card and e-wallet payments [sourced: support.billplz.com/guide/issue-a-refund]. Neither page names a fee for a refund or says that the fee on the original payment comes back, so the tables count the fee on a refunded gift as lost.
+- *Payouts to the organisation.* FPX collections are paid out the next business day, wallet payments the next day and card payments after three business days [sourced: pricing page]. No payout fee is named.
+
+All of this is what the pages said on those dates. An organisation should confirm it with the provider before relying on it. The demo's simulated bank charges the same fees and settles at once.
 
 ## At three sizes
 

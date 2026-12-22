@@ -49,7 +49,7 @@ Each of these needs a developer, and some need a lawyer or an accountant first (
 
 1. **Choose who collects.** One registered organisation must be the merchant with the payment provider. The software does not hold funds; that organisation does, including any surplus when gifts exceed a bill. Decide in writing what happens to a surplus if the rescuer has no next bill.
 2. **Give people accounts.** The demo has no sign-in. Whoever opens the page is the fundraiser, the bill checker and the payer at once, and "a bill is checked by someone else" compares typed names. A real deployment needs staff accounts, with adding a bill, checking a bill, recording a payout and releasing a held gift as separate permissions.
-3. **Open a real payment provider account** in the collecting organisation's name. Point the server's adapter at the provider's production address, make test payments in the provider's test mode first, and run the existing tests against it.
+3. **Open a real payment provider account** in the collecting organisation's name. Point the server's adapter at the provider's production address, make test payments in the provider's test mode first, and run the existing tests against it. At Billplz, bank transfer (FPX) works from the first day, while cards and the wallet group, where its price list shows DuitNow QR, need a separate application: apply early, because small gifts are cheapest by QR. A refund there is a separate transfer the organisation sends back to the donor, and it cannot be reversed (sources in `docs/unit-economics.md`).
 4. **Turn off browser-only mode** and remove the "demo space" idea: one organisation, one ledger, backed up.
 5. **Move the site off GitHub Pages.** GitHub's terms say Pages is not for sites that handle sensitive transactions or run as an online business.
 6. **Send appeals through a channel donors agreed to.** The demo writes the links and messages but sends nothing. Keep the opt-out list with the gift log: a donor who clicks “Don’t ask me again” must stay off every later list.
@@ -81,6 +81,7 @@ We are not lawyers or accountants. Please put these to people who are, in Malays
 - **Money left over.** When gifts exceed a bill, may the organisation hold the surplus for the same rescuer's next bill, and what must donors be told beforehand?
 - **The optional RM 2 for the platform.** How must it be described to donors, and is it a donation or a fee for tax and receipt purposes?
 - **Refunds and complaints.** What is the organisation's refund policy, and who handles disputes?
+- **E-invoices.** Do donations need e-invoices, and from what turnover? Billplz's own guide for collecting donations says a payment receipt is not an e-invoice and tells organisations to check with a tax adviser.
 - **Animal images and stories.** Who owns the photos and text used in appeals, and is the rescuer's consent recorded?
 - **Holding back a random group.** Is it acceptable to the organisation, and to its donors, that some donors are deliberately not asked in a first campaign so that the effect of asking can be measured?
 
