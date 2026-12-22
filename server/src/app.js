@@ -264,7 +264,7 @@ export function createApp({ sha256, now = Date.now, fetch: outbound = (...args) 
       const t = c.now(), used = await roomToWrite(c);
       if (used.spaces >= SERVER_LIMITS.spacesPerDay) refuse(503, 'Too many demo spaces were started today. Try again tomorrow, or use the browser-only demo.', 'capacity');
       if (await c.data.spacesToday(c.originTag, t - DAY) >= SERVER_LIMITS.spacesPerOriginPerDay) refuse(429, 'Too many demo spaces were started from this network today.', 'rate');
-      const id = randomId('sp').replace('_', '_'), adminKey = randomId('key') + randomId('').slice(1) + randomId('').slice(1);
+      const id = randomId('sp'), adminKey = randomId('key') + randomId('').slice(1) + randomId('').slice(1);
       await c.data.createSpace({ id, adminHash: c.sha256(adminKey), now: t, originTag: c.originTag });
       // Housekeeping rides along with the rare request that starts a space: no timer to set up or look after.
       for (const stale of await c.data.staleSpaces(t - SERVER_LIMITS.spaceIdleDays * DAY)) await c.data.deleteSpace(stale);
