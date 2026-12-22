@@ -1,8 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { askLadder, chooseRail, feeFor, planAsks, modelBeatsRule, FEE_PRESETS, MIN_ASK_SEN } from '../site/js/core/rules.js';
+import { askLadder, chooseRail, feeFor, giftToCover, splitCharge, daysBetween, planAsks, modelBeatsRule, responseLevel, FEE_PRESETS, MIN_ASK_SEN, LEVEL_PRIOR_GIFTS, TIP_SEN, shareAsks } from '../site/js/core/rules.js';
 import { signAppeal, readAppeal } from '../site/js/core/appeal.js';
+import { blendScores, shareRanks } from '../site/js/core/model.js';
 
 const model = JSON.parse(readFileSync(new URL('../site/model/model.json', import.meta.url)));
 const today = 2027 * 12 + 1;
@@ -35,7 +36,7 @@ test('ask ladder is ascending, distinct, rounded, and never below the minimum', 
 
 test('plan: recent donors are thanked, not asked; the budget is respected; rows are sorted', () => {
   const donors = [donor('recent', [1, 50]), donor('a', [14, 50], [26, 20]), donor('b', [18, 20]), donor('c', [15, 200], [30, 150]), donor('none')];
-  const plan = planAsks(model, donors, { todayMonth: today, typicalGift: 30, costPerAskSen: 0, budget: 2 });
+  const plan = planAsks(model, donors, { todayMonth: today, typicalGift: 30, costPerAskSen: 0, budget: 2, mode: 'model' });
   const by = Object.fromEntries(plan.map((r) => [r.id, r]));
   assert.equal(by.recent.decision, 'too_recent');
   assert.equal(by.none.decision, 'no_history');
@@ -56,6 +57,30 @@ test('plan: a high cost per ask removes donors whose expected gift does not cove
   assert.equal(costly.find((r) => r.id === 'big').decision, 'ask');
 });
 
+test('plan: the default ranking blends the model with the largest past gift', () => {
+  // "big-once" has the largest gift but the model rates "steady" higher. Each tops one ranking.
+  const donors = [donor('steady', [13, 60], [19, 60], [25, 60], [31, 60]), donor('big-once', [26, 400]), donor('small', [20, 10]), donor('mid', [16, 30], [28, 30])];
+  const opts = { todayMonth: today, typicalGift: 30, costPerAskSen: 0, budget: 10 };
+  const blend = planAsks(model, donors, opts), byModel = planAsks(model, donors, { ...opts, mode: 'model' }), byRule = planAsks(model, donors, { ...opts, mode: 'rule' });
+  assert.deepEqual([blend[0].mode, byModel[0].mode, byRule[0].mode], ['blend', 'model', 'rule']);
+  assert.equal(byRule[0].id, 'big-once');
+  assert.equal(blend.at(-1).id, 'small', 'last on both rankings, so last in the blend');
+  const expected = blendScores(blend.map((r) => r.expectedSen), blend.map((r) => r.ruleScore), model.blend_weight ?? 0.5);
+  blend.forEach((r, i) => assert.ok(Math.abs(r.rank - expected[i]) < 1e-12));
+  assert.deepEqual(blend.map((r) => r.rank), [...blend.map((r) => r.rank)].sort((x, y) => y - x));
+  // The amounts shown do not depend on how the list is ordered.
+  for (const r of blend) assert.equal(r.expectedSen, byModel.find((m) => m.id === r.id).expectedSen);
+});
+
+test('share ranks: ties share a position, and the blend follows the notebook definition', () => {
+  assert.deepEqual(shareRanks([10, 30, 20]), [1 / 3, 1, 2 / 3]);
+  assert.deepEqual(shareRanks([5, 5, 5, 9]), [0.5, 0.5, 0.5, 1]);
+  assert.deepEqual(shareRanks([]), []);
+  assert.deepEqual(blendScores([1, 2], [2, 1], 0.5), [0.75, 0.75]);
+  assert.deepEqual(blendScores([1, 2], [2, 1], 1), [0.5, 1]);
+  assert.deepEqual(blendScores([1, 2], [2, 1], 0), [1, 0.5]);
+});
+
 test('plan: rule mode ranks by largest past gift and works without a model', () => {
   const donors = [donor('a', [14, 50]), donor('b', [18, 500]), donor('c', [15, 20])];
   const plan = planAsks(null, donors, { todayMonth: today, typicalGift: 30, costPerAskSen: 0, budget: 1 });
@@ -68,15 +93,76 @@ test('plan: an empty donor list gives an empty plan', () => {
   assert.deepEqual(planAsks(model, [], { todayMonth: today, typicalGift: 30, costPerAskSen: 0, budget: 5 }), []);
 });
 
-test('model-versus-rule check waits for enough data, then keeps the model only when it clearly wins', () => {
+test('plan: someone who gave this month is thanked, even when an older gift would rank them high, and with or without the model', () => {
+  const donors = [donor('this-month', [0, 500]), donor('this-month-and-before', [0, 50], [15, 500]), donor('old', [15, 20])];
+  for (const m of [model, null]) {
+    const by = Object.fromEntries(planAsks(m, donors, { todayMonth: today, typicalGift: 30, costPerAskSen: 0, budget: 10 }).map((r) => [r.id, r.decision]));
+    assert.deepEqual(by, { 'this-month': 'too_recent', 'this-month-and-before': 'too_recent', old: 'ask' });
+  }
+});
+
+test('plan: a lower response level keeps the order of donors but drops the ones a paid message would lose money on', () => {
+  const donors = [donor('a', [14, 50], [26, 20]), donor('b', [18, 20]), donor('c', [15, 200], [30, 150]), donor('d', [20, 10])];
+  const opts = { todayMonth: today, typicalGift: 30, costPerAskSen: 35, budget: 10 };
+  const base = planAsks(model, donors, opts);
+  const low = planAsks(model, donors, { ...opts, responseRate: 0.004 });
+  assert.equal(base[0].responseScale, 1);
+  const order = (plan) => [...plan].sort((x, y) => y.expectedSen - x.expectedSen).map((r) => r.id);
+  assert.deepEqual(order(low), order(base));
+  const mean = low.reduce((t, r) => t + r.chance, 0) / low.length;
+  assert.ok(Math.abs(mean - 0.004) < 1e-9, 'average chance equals the level asked for');
+  low.forEach((r) => assert.equal(r.modelChance, base.find((b) => b.id === r.id).modelChance, 'the raw model output is kept'));
+  assert.equal(base.filter((r) => r.decision === 'not_worth_it').length, 0);
+  assert.ok(low.filter((r) => r.decision === 'not_worth_it').length >= 1);
+  assert.equal(low.find((r) => r.id === 'c').decision, 'ask');
+  for (const bad of [0, -1, NaN, undefined, null]) assert.equal(planAsks(model, donors, { ...opts, responseRate: bad })[0].responseScale, 1);
+});
+
+test('the smallest gift that covers what a bill still needs, after the fee', () => {
+  for (const need of [1, 500, 2955, 3000, 8150, 12345, 48000, 125000]) {
+    for (const preset of Object.values(FEE_PRESETS)) {
+      const gift = giftToCover(need, preset);
+      assert.equal(gift % 100, 0);
+      assert.ok(gift >= MIN_ASK_SEN);
+      assert.ok(gift - chooseRail(gift, preset).feeSen >= need, `RM ${gift / 100} covers ${need} sen`);
+      if (gift > MIN_ASK_SEN) assert.ok(gift - 100 - chooseRail(gift - 100, preset).feeSen < need, 'and one ringgit less would not');
+    }
+  }
+});
+
+test('model-versus-rule check: waits for enough asks, then says which is ahead, or that it cannot tell', () => {
   let seed = 3;
   const random = () => ((seed = (seed * 1664525 + 1013904223) % 4294967296) / 4294967296);
-  assert.equal(modelBeatsRule([], { random }).verdict, 'not_enough_data');
-  assert.equal(modelBeatsRule(Array.from({ length: 4999 }, () => ({ modelScore: 1, ruleScore: 1, gift: 0 })), { random }).needed, 5000);
-  const good = Array.from({ length: 6000 }, () => { const m = random(); return { modelScore: m, ruleScore: random(), gift: m > 0.8 ? 50 : 0 }; });
-  assert.equal(modelBeatsRule(good, { random }).verdict, 'keep_model');
-  const noise = Array.from({ length: 6000 }, () => ({ modelScore: random(), ruleScore: random(), gift: random() > 0.95 ? 50 : 0 }));
-  assert.equal(modelBeatsRule(noise, { random }).verdict, 'use_rule');
+  assert.equal(modelBeatsRule([]).verdict, 'not_enough_data');
+  assert.equal(modelBeatsRule(Array.from({ length: 9999 }, () => ({ modelScore: 1, ruleScore: 1, gift: 0 }))).needed, 10000);
+  const make = (n, score) => Array.from({ length: n }, () => { const m = random(), r = random(); return { modelScore: m, ruleScore: r, gift: score(m, r) > 0.8 ? 5000 : 0 }; });
+  const modelGood = modelBeatsRule(make(12000, (m) => m));
+  assert.equal(modelGood.verdict, 'model_ahead');
+  assert.ok(modelGood.lo > 0 && modelGood.model > modelGood.rule);
+  const ruleGood = modelBeatsRule(make(12000, (m, r) => r));
+  assert.equal(ruleGood.verdict, 'rule_ahead');
+  assert.ok(ruleGood.hi < 0);
+  const noise = modelBeatsRule(Array.from({ length: 12000 }, () => ({ modelScore: random(), ruleScore: random(), gift: random() > 0.95 ? 5000 : 0 })));
+  assert.equal(noise.verdict, 'no_clear_difference');
+  assert.ok(noise.lo <= 0 && noise.hi >= 0);
+  // Two rankings that pick the same people cannot differ.
+  const same = modelBeatsRule(Array.from({ length: 3000 }, (_, i) => ({ modelScore: i, ruleScore: i, gift: i % 7 === 0 ? 2000 : 0 })), { minAsks: 2000 });
+  assert.deepEqual([same.verdict, same.diff, same.lo, same.hi], ['no_clear_difference', 0, 0, 0]);
+});
+
+test('response level: counts, a Wilson interval, and a ratio pulled towards 1 while gifts are few', () => {
+  const none = responseLevel([]);
+  assert.deepEqual([none.asks, none.gifts, none.rate, none.ratio, none.smoothed], [0, 0, null, null, 1]);
+  const asks = (n, gifts, chance) => Array.from({ length: n }, (_, i) => ({ modelChance: chance, gave: i < gifts }));
+  const few = responseLevel(asks(40, 0, 0.05));          // expected 2 gifts, saw none
+  assert.equal(few.ratio, 0);
+  assert.ok(Math.abs(few.smoothed - LEVEL_PRIOR_GIFTS / (2 + LEVEL_PRIOR_GIFTS)) < 1e-12, 'not zero: too few asks to say nobody gives');
+  const many = responseLevel(asks(4000, 80, 0.05));      // expected 200, saw 80
+  assert.ok(Math.abs(many.ratio - 0.4) < 1e-12);
+  assert.ok(Math.abs(many.smoothed - 0.4) < 0.01, 'with plenty of gifts the pull is negligible');
+  assert.ok(Math.abs(many.rate - 0.02) < 1e-12 && many.lo < 0.02 && many.hi > 0.02 && many.lo > 0.015 && many.hi < 0.026);
+  const all = responseLevel(asks(10, 10, 0.05));
+  assert.ok(all.hi === 1 && all.lo > 0.6);
 });
 
 test('appeal links: round trip, tamper, wrong key, expiry, junk', async () => {
@@ -89,4 +175,131 @@ test('appeal links: round trip, tamper, wrong key, expiry, junk', async () => {
   await assert.rejects(readAppeal(token, 'other', 1000), /changed/);
   await assert.rejects(readAppeal(token, 'k1', 3000), /expired/);
   for (const junk of ['', null, 'abc', 'a.b.c', body + '.']) await assert.rejects(readAppeal(junk, 'k1', 1000));
+});
+
+// ---------- who is never asked ----------
+
+test('plan: the pause after a gift is counted in days when the log gives the day', () => {
+  // Both gave in September; today is 22 December. Three calendar months have passed for both, 90 days for only one.
+  const dec = 2026 * 12 + 12, sep = 2026 * 12 + 9;
+  const withDay = (id, date) => ({ id, name: id, gifts: [{ month: sep, amount: 50, date }, { month: sep - 12, amount: 50 }] });
+  const donors = [withDay('day-88', '2026-09-25'), withDay('day-112', '2026-09-01'), { id: 'no-day', name: 'no-day', gifts: [{ month: sep, amount: 50 }, { month: sep - 12, amount: 50 }] }];
+  for (const m of [model, null]) {
+    const by = Object.fromEntries(planAsks(m, donors, { todayMonth: dec, today: '2026-12-22', typicalGift: 50, costPerAskSen: 0, budget: 9 }).map((r) => [r.id, r]));
+    assert.equal(by['day-88'].decision, 'too_recent');
+    assert.match(by['day-88'].reason, /88 days ago/);
+    assert.equal(by['day-112'].decision, 'ask');
+    assert.equal(by['day-112'].daysAgo, 112);
+    assert.equal(by['no-day'].decision, 'ask');                // no day on record: three calendar months is the rule
+    assert.equal(by['no-day'].daysAgo, null);
+  }
+  assert.equal(daysBetween('2026-09-25', '2026-12-22'), 88);
+  assert.ok(Number.isNaN(daysBetween('25/09/2026', '2026-12-22')));
+});
+
+test('plan: a gift made today moves the donor to "thank", whatever their history', () => {
+  const dec = 2026 * 12 + 12;
+  const loyal = { id: 'loyal', name: 'loyal', gifts: [{ month: dec - 14, amount: 100 }, { month: dec - 26, amount: 100 }, { month: dec, amount: 100, date: '2026-12-22' }] };
+  const first = { id: 'first', name: 'first', gifts: [{ month: dec, amount: 20, date: '2026-12-22' }] };
+  const by = Object.fromEntries(planAsks(model, [loyal, first], { todayMonth: dec, today: '2026-12-22', typicalGift: 50, costPerAskSen: 0, budget: 9 }).map((r) => [r.id, r]));
+  assert.equal(by.loyal.decision, 'too_recent');
+  assert.match(by.loyal.reason, /Gave today/);
+  assert.equal(by.loyal.lastGiftSen, 10000);
+  assert.equal(by.first.decision, 'too_recent');
+  assert.match(by.first.reason, /today, for the first time/);
+});
+
+test('plan: donors silent for over three years, opted out, or without consent are never asked', () => {
+  const donors = [donor('fresh', [14, 50]), donor('edge', [36, 50]), donor('old', [37, 500]), donor('ancient', [240, 500]),
+    { ...donor('gone', [14, 500]), optedOut: true }, { ...donor('no', [14, 500]), consent: false }, { ...donor('unclear', [14, 500]), consent: null }, { ...donor('yes', [14, 40]), consent: true }];
+  for (const mode of ['blend', 'model', 'rule']) {
+    for (const m of [model, null]) {
+      const by = Object.fromEntries(planAsks(m, donors, { todayMonth: today, typicalGift: 50, costPerAskSen: 0, budget: 99, mode }).map((r) => [r.id, r.decision]));
+      assert.deepEqual(by, { fresh: 'ask', edge: 'ask', yes: 'ask', old: 'long_lapsed', ancient: 'long_lapsed', gone: 'opted_out', no: 'no_consent', unclear: 'no_consent' }, `${mode}, model ${!!m}`);
+    }
+  }
+  // They also take no place in this month's number of asks.
+  const tight = planAsks(model, donors, { todayMonth: today, typicalGift: 50, costPerAskSen: 0, budget: 3 });
+  assert.deepEqual(tight.filter((r) => r.decision === 'ask').map((r) => r.id).sort(), ['edge', 'fresh', 'yes']);
+});
+
+test('plan: with the model loaded, the hand-rule ranking still skips people a paid message would lose money on', () => {
+  const donors = [donor('big', [14, 300], [26, 300]), donor('tiny', [14, 5], [26, 5])];
+  const opts = { todayMonth: today, typicalGift: 30, costPerAskSen: 35, budget: 9, mode: 'rule', responseRate: 0.003 };
+  const by = Object.fromEntries(planAsks(model, donors, opts).map((r) => [r.id, r]));
+  assert.equal(by.tiny.decision, 'not_worth_it');
+  assert.ok(by.tiny.netSen < 0 && by.tiny.expectedSen > 0);
+  assert.equal(by.big.mode, 'rule');
+  // Without the model there is no estimate, so nobody can be skipped on it.
+  assert.equal(planAsks(null, donors, opts).filter((r) => r.decision === 'ask').length, 2);
+});
+
+test('plan: a gift larger than anything the model was fitted on is flagged, and the cap is given in the group\'s currency', () => {
+  const plan = planAsks(model, [donor('whale', [14, 5000]), donor('usual', [14, 30])], { todayMonth: today, typicalGift: 30, costPerAskSen: 0, budget: 9 });
+  const by = Object.fromEntries(plan.map((r) => [r.id, r]));
+  assert.equal(by.whale.aboveTestedAmounts, true);
+  assert.equal(by.usual.aboveTestedAmounts, false);
+  assert.ok(by.whale.amountCapSen > 20000 && by.whale.amountCapSen < 30000, `cap ${by.whale.amountCapSen}`); // 100 dollars at 11.64 typical, in a file whose typical gift is RM 30
+  assert.equal(by.whale.largestGiftSen, 500000);
+});
+
+test('one charge for a gift and a tip: cheapest rail for the total, fee shared in proportion', () => {
+  assert.deepEqual(splitCharge(5000, 0), { chargedSen: 5000, rail: chooseRail(5000), feeSen: 75, giftNetSen: 4925, tipNetSen: 0 });
+  const c = splitCharge(5000, TIP_SEN);
+  assert.deepEqual([c.chargedSen, c.feeSen, c.giftNetSen, c.tipNetSen, c.rail.id], [5200, 78, 4925, 197, 'duitnow_qr']);
+  assert.equal(c.giftNetSen + c.tipNetSen + c.feeSen, c.chargedSen);
+  const big = splitCharge(30000, TIP_SEN);                    // above the point where the flat bank transfer is cheaper
+  assert.deepEqual([big.rail.id, big.feeSen, big.giftNetSen, big.tipNetSen], ['fpx', 125, 29876, 199]);
+  for (const need of [1500, 4925, 18000, 43075, 125000]) {
+    const gift = giftToCover(need, FEE_PRESETS.billplz_basic, TIP_SEN);
+    assert.ok(splitCharge(gift, TIP_SEN).giftNetSen >= need, `covers ${need} with a tip`);
+    assert.ok(gift === MIN_ASK_SEN || splitCharge(gift - 100, TIP_SEN).giftNetSen < need, `nothing smaller covers ${need}`);
+  }
+});
+
+test('a month of asks is shared among the open bills in proportion to what each still needs', () => {
+  const bills = [{ id: 'big', leftSen: 100_000 }, { id: 'mid', leftSen: 50_000 }, { id: 'small', leftSen: 10_000 }, { id: 'done', leftSen: 0 }];
+  const asked = Array.from({ length: 32 }, (_, i) => ({ id: 'd' + i, expectedSen: 300, ladder: [5000] }));
+  const count = (pairs) => pairs.reduce((n, [, b]) => ({ ...n, [b.id]: (n[b.id] ?? 0) + 1 }), {});
+  // 100 : 50 : 10 of 32 asks is 20 : 10 : 2. A covered bill gets none. The old rule sent all 32 to the largest bill.
+  assert.deepEqual(count(shareAsks(asked, bills)), { big: 20, mid: 10, small: 2 });
+  // Every bill gets an ask before any bill gets a second one, and the best prospect goes to the largest need.
+  assert.deepEqual(shareAsks(asked.slice(0, 3), bills).map(([r, b]) => [r.id, b.id]), [['d0', 'big'], ['d1', 'mid'], ['d2', 'small']]);
+  // Asks a bill already has count: here the largest bill is ahead by what 20 asks are expected to bring.
+  assert.deepEqual(count(shareAsks(asked.slice(0, 12), bills, { big: 6000 })), { mid: 10, small: 2 });
+  // A donor expected to bring more moves a bill further: one RM 30 prospect is worth ten RM 3 ones.
+  const mixed = [{ id: 'star', expectedSen: 3000, ladder: [20000] }, ...asked.slice(0, 10)];
+  const two = [{ id: 'a', leftSen: 50_000 }, { id: 'b', leftSen: 50_000 }];
+  assert.deepEqual(count(shareAsks(mixed, two)), { a: 1, b: 10 });
+  // Without a model score the first amount of the ladder stands in, and nothing is shared when no bill is open.
+  assert.equal(shareAsks([{ id: 'x', ladder: [5000] }], two).length, 1);
+  assert.deepEqual(shareAsks(asked, [{ id: 'done', leftSen: 0 }]), []);
+  assert.deepEqual(shareAsks(asked, []), []);
+  assert.deepEqual(shareAsks([], bills), []);
+});
+
+test('the list does not depend on the order of the rows in the file, even where donors are tied', () => {
+  // Three donors with the very same history are tied under every ranking; one place is left for them.
+  const twin = (id) => ({ id, gifts: [{ month: today - 8, amount: 40 }, { month: today - 20, amount: 40 }] });
+  const file = [twin('B'), twin('C'), twin('A'), { id: 'big', gifts: [{ month: today - 6, amount: 500 }] }];
+  const opts = { todayMonth: today, typicalGift: 30, costPerAskSen: 0, budget: 2 };
+  for (const mode of ['blend', 'model', 'rule']) {
+    const asked = (list) => planAsks(model, list, { ...opts, mode }).filter((r) => r.decision === 'ask').map((r) => r.id);
+    assert.deepEqual(asked(file), ['big', 'A'], `${mode}: the tie goes to the first id`);
+    assert.deepEqual(asked([...file].reverse()), asked(file), `${mode}: the same list from the file read backwards`);
+  }
+  // Without a model there is no expected gift to break ties with: the id still does.
+  assert.deepEqual(planAsks(null, file, opts).filter((r) => r.decision === 'ask').map((r) => r.id), ['big', 'A']);
+});
+
+test('one donor, a budget of nought and a budget above the file are all answered', () => {
+  const one = [{ id: 'only', gifts: [{ month: today - 8, amount: 40 }] }];
+  const base = { todayMonth: today, typicalGift: 30, costPerAskSen: 0 };
+  assert.deepEqual(planAsks(model, one, { ...base, budget: 1 }).map((r) => r.decision), ['ask']);
+  assert.deepEqual(planAsks(model, one, { ...base, budget: 0 }).map((r) => r.decision), ['over_budget'], 'nobody is asked, and the row says why');
+  assert.deepEqual(planAsks(model, one, { ...base, budget: 1000 }).map((r) => r.decision), ['ask'], 'more places than people asks the people there are');
+  // Everyone has said no: an empty list to ask, with each row saying so.
+  const none = planAsks(model, [{ ...one[0], optedOut: true }, { id: 'x', gifts: one[0].gifts, consent: false }], { ...base, budget: 5 });
+  assert.deepEqual(none.map((r) => r.decision).sort(), ['no_consent', 'opted_out']);
+  assert.ok(none.every((r) => r.reason && r.expectedSen === undefined), 'people who may not be asked get a reason and no score');
 });

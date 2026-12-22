@@ -8,7 +8,8 @@ export const LIMITS = {
   appealsPerDonorPer30Days: 1,
   appealsPerFundraiserPerHour: 200,
   reviewAboveSen: 200000,        // RM 2,000: far above any gift in the demo file
-  minSecondsOnPage: 2,           // a person needs longer than this to read an appeal and choose an amount
+  minSecondsOnPage: 0.8,         // a returning donor can tap the suggested amount in a second or two; a script acts in well under one
+  pledgeExpiresAfterMin: 30,     // a checkout left open this long is closed, and no longer counts against the link
 };
 const MIN = 60_000, HOUR = 60 * MIN, DAY = 24 * HOUR;
 
@@ -41,13 +42,19 @@ export function assessPledge(ctx, limiter) {
   if (!limiter.allow(`pledge:appeal:${ctx.appealId}`, LIMITS.pledgesPerAppealPerDay, DAY, ctx.now)) block.push('This link has been used too many times today.');
   if (limiter.count(`fail:device:${ctx.deviceId}`, HOUR, ctx.now) >= LIMITS.failedPaymentsPerDevicePerHour) block.push('Too many failed payments from this device.');
   if (ctx.amountSen > LIMITS.reviewAboveSen) review.push('Unusually large amount.');
-  if (ctx.secondsOnPage < LIMITS.minSecondsOnPage) review.push('Submitted faster than a person can read the page.');
+  if (ctx.secondsOnPage < LIMITS.minSecondsOnPage) review.push('Submitted within a second of opening the page.');
   if (ctx.ladder && Math.max(...ctx.ladder) > 0 && ctx.amountSen > 20 * Math.max(...ctx.ladder)) review.push('Amount is far above anything suggested to this donor.');
   if (block.length) return { action: 'block', reasons: block };
   return review.length ? { action: 'review', reasons: review } : { action: 'allow', reasons: [] };
 }
 
 export function recordFailedPayment(deviceId, limiter, now) { limiter.hit(`fail:device:${deviceId}`, now); }
+
+/**
+ * A donor who went back from the checkout to change the amount gets that try on the link back.
+ * The count per device stays, so a script cannot open and close checkouts without end.
+ */
+export function releasePledge(appealId, limiter) { limiter.state[`pledge:appeal:${appealId}`]?.pop(); }
 
 /** One appeal per donor per 30 days, and a ceiling on how many links one fundraiser can create per hour. */
 export function assessAppeal({ donorId, fundraiserId, now }, limiter) {
@@ -60,6 +67,9 @@ export function assessAppeal({ donorId, fundraiserId, now }, limiter) {
   limiter.hit(`appeal:donor:${donorId}`, now);
   return { action: 'allow', reasons: [] };
 }
+
+/** A link taken back before it was sent frees the donor's place in the 30 days. The fundraiser's count per hour stays. */
+export function releaseAppeal(donorId, limiter) { limiter.state[`appeal:donor:${donorId}`]?.pop(); }
 
 /** Finds donors that look like the same person entered twice (same normalised name and same gift history). */
 export function findDuplicateDonors(donors) {

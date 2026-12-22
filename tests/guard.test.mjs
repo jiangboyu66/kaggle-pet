@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { RateLimiter, assessPledge, assessAppeal, recordFailedPayment, findDuplicateDonors, LIMITS } from '../site/js/core/guard.js';
+import { RateLimiter, assessPledge, assessAppeal, recordFailedPayment, releasePledge, releaseAppeal, findDuplicateDonors, LIMITS } from '../site/js/core/guard.js';
 
 const base = { deviceId: 'dev1', appealId: 'ap1', amountSen: 2000, ladder: [2000, 2500, 3000], secondsOnPage: 20, now: 1_000_000 };
 
@@ -49,4 +49,37 @@ test('a donor is asked at most once in 30 days', () => {
 test('duplicate donor rows are found', () => {
   const g = [{ month: 24300, amount: 20 }];
   assert.deepEqual(findDuplicateDonors([{ id: 'a', name: 'Aina R.', gifts: g }, { id: 'b', name: 'aina r', gifts: g }, { id: 'c', name: 'Ben', gifts: g }]), [['a', 'b']]);
+});
+
+test('going back from the checkout gives the try on the link back, but not the try on the device', () => {
+  const limiter = new RateLimiter();
+  // Ten changes of mind on one link, a few minutes apart, never lock the link.
+  for (let i = 0; i < 10; i++) {
+    const now = base.now + i * 11 * 60_000;
+    assert.equal(assessPledge({ ...base, now }, limiter).action, 'allow', `try ${i + 1}`);
+    releasePledge(base.appealId, limiter);
+  }
+  // Tries that are not handed back still count: the fourth on one link in a day is refused.
+  const fresh = new RateLimiter();
+  for (let i = 0; i < LIMITS.pledgesPerAppealPerDay; i++) assert.equal(assessPledge({ ...base, now: base.now + i * 11 * 60_000 }, fresh).action, 'allow');
+  assert.equal(assessPledge({ ...base, now: base.now + 5 * 11 * 60_000 }, fresh).action, 'block');
+  // A script that opens and closes checkouts quickly still meets the limit per device.
+  const fast = new RateLimiter();
+  let blocked = 0;
+  for (let i = 0; i < 30; i++) { if (assessPledge({ ...base, now: base.now + i * 1000 }, fast).action === 'block') blocked += 1; releasePledge(base.appealId, fast); }
+  assert.ok(blocked >= 30 - LIMITS.pledgesPerDevicePer10Min, `blocked ${blocked} of 30`);
+  releasePledge('never-used', fast); // a link with no tries on file is left alone
+});
+
+test('a link taken back before it was sent frees the donor, and only that donor', () => {
+  const limiter = new RateLimiter(), ask = (donorId, now) => assessAppeal({ donorId, fundraiserId: 'f1', now }, limiter).action;
+  assert.equal(ask('d1', 1000), 'allow');
+  assert.equal(ask('d2', 1000), 'allow');
+  assert.equal(ask('d1', 2000), 'block');
+  releaseAppeal('d1', limiter);
+  assert.equal(ask('d2', 3000), 'block');
+  assert.equal(ask('d1', 3000), 'allow');
+  releaseAppeal('nobody', limiter);
+  // The count of links one fundraiser made in the hour is not handed back.
+  assert.equal(limiter.count('appeal:fundraiser:f1', 3_600_000, 3000), 3);
 });
