@@ -1,24 +1,31 @@
-// Films the product as it runs. A real browser clicks through the real pages in site/, shown inside
+// Films the product as it runs. A real browser clicks through the real pages, shown inside
 // scripts/walkthrough/stage.html with a caption underneath, and ffmpeg joins the pictures into a silent MP4.
-// Nothing the product shows is mocked. The stage adds only the caption band, the pointer, the phone outline,
-// the bubble around the message the app wrote, two pictures from the notebook, the cost table and a closing card.
+// Nothing the product shows is mocked. The stage adds only the address lines (which show where each page really is),
+// the caption band, the pointer, the phone outline, the bubble around the message the app wrote, two pictures
+// from the notebook, the cost table and a closing card.
 //
 // Run:  node scripts/make-walkthrough.mjs <out-dir>        needs Chrome (or CHROME=path) and ffmpeg
+//       BASE=https://jiangboyu66.github.io/kaggle-pet/ node scripts/make-walkthrough.mjs <out-dir>
+// With BASE the pages are the public demo's own, fetched over the network, after a check that every file there
+// is the same as in site/. Without it they are served from site/ on this machine, and the film says so.
 // Makes <out-dir>/walkthrough.mp4, walkthrough.srt and narration.md (each caption with its time).
 // STILLS=1 keeps the pictures and skips the film; UNTIL=<scene number> stops early. Both are for checking.
 import { chromium } from 'playwright-core';
 import { createServer } from 'node:http';
-import { readFile, writeFile, mkdir, rm } from 'node:fs/promises';
+import { readFile, writeFile, mkdir, rm, readdir } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
-import { extname, join, normalize, resolve } from 'node:path';
+import { extname, join, normalize, relative, resolve } from 'node:path';
+import { createHash } from 'node:crypto';
 import { spawnSync } from 'node:child_process';
 import assert from 'node:assert/strict';
 
 const out = resolve(process.argv[2] ?? 'walkthrough-out');
 const HERE = new URL('.', import.meta.url).pathname;
-const WORDS_PER_SECOND = 2.15;        // a calm reading pace: each caption stays up at least this long
+const WORDS_PER_SECOND = 2.25;        // a calm reading pace: each caption stays up at least this long
 const LIMIT_SECONDS = 178;           // the competition allows three minutes
-const W = 1152, H = 648, VIEW_H = 560;
+const END_CARD_SECONDS = 6;
+const W = 1152, H = 648, VIEW_H = 560, ADDRESS_H = 26;
+const PUBLIC = process.env.BASE ? new URL(process.env.BASE.replace(/\/?$/, '/')) : null;
 
 // ---- a small local server: the product, the stage, and the notebook's pictures -------------------------
 const ROOTS = [['/_stage/', join(HERE, 'walkthrough/')], ['/_media/', join(HERE, '../docs/media/')], ['/', join(HERE, '../site/')]];
@@ -33,13 +40,36 @@ const server = createServer(async (req, res) => {
   } catch { res.writeHead(404).end('not found'); }
 });
 await new Promise((r) => server.listen(0, '127.0.0.1', r));
-const base = `http://127.0.0.1:${server.address().port}/`;
+const local = `http://127.0.0.1:${server.address().port}/`;
+// The product's pages: the public demo, or this machine. The stage and the notebook's pictures are always local files.
+const base = PUBLIC ? PUBLIC.href : local;
+const stageUrl = (PUBLIC ? PUBLIC.origin + '/' : local) + '_stage/stage.html';
 
 await rm(join(out, 'frames'), { recursive: true, force: true });
 await mkdir(join(out, 'frames'), { recursive: true });
 const executablePath = process.env.CHROME ?? ['/usr/bin/google-chrome', '/usr/bin/chromium', '/usr/bin/chromium-browser'].find(existsSync);
-const browser = await chromium.launch({ executablePath, args: ['--no-sandbox'] });
-const ctx = await browser.newContext({ viewport: { width: W, height: H }, deviceScaleFactor: 1920 / W, timezoneId: 'Asia/Kuala_Lumpur' });
+// The browser is set up as one in Malaysia would be: day-first dates, Kuala Lumpur time.
+const browser = await chromium.launch({ executablePath, args: ['--no-sandbox', '--lang=en-GB'], env: { ...process.env, LANG: 'en_GB.UTF-8', LANGUAGE: 'en_GB', LC_ALL: 'en_GB.UTF-8' },
+  ...(PUBLIC && process.env.HTTPS_PROXY ? { proxy: { server: process.env.HTTPS_PROXY, bypass: '127.0.0.1,localhost' } } : {}) });
+const ctx = await browser.newContext({ viewport: { width: W, height: H }, deviceScaleFactor: 1920 / W, timezoneId: 'Asia/Kuala_Lumpur', locale: 'en-GB' });
+if (PUBLIC) {
+  // The film must show the code in this repository: every file of site/ has to be the same at the public address.
+  const walk = async (dir) => (await Promise.all((await readdir(dir, { withFileTypes: true })).map((e) => (e.isDirectory() ? walk(join(dir, e.name)) : [join(dir, e.name)])))).flat();
+  const root = join(HERE, '../site/'), sha = (b) => createHash('sha256').update(b).digest('hex'), different = [];
+  const files = await walk(root);
+  for (const file of files) {
+    const there = await ctx.request.get(PUBLIC.href + relative(root, file).split('\\').join('/') + '?film=' + Date.now());
+    if (!there.ok() || sha(await there.body()) !== sha(await readFile(file))) different.push(relative(root, file));
+  }
+  assert.deepEqual(different, [], `the public demo differs from site/ in these files; publish first (bash scripts/publish-pages.sh) and wait for the new version`);
+  console.log(`the public demo at ${PUBLIC.href} serves the same ${files.length} files as site/`);
+  // The stage and the pictures are answered from local files, under the public origin, so that the pages inside it are first-party.
+  await ctx.route((url) => url.origin === PUBLIC.origin && /^\/_(stage|media)\//.test(url.pathname), async (route) => {
+    const path = new URL(route.request().url()).pathname, [prefix, dir] = ROOTS.find(([q]) => path.startsWith(q));
+    try { await route.fulfill({ status: 200, contentType: TYPES[extname(path)] ?? 'text/html', body: await readFile(join(dir, path.slice(prefix.length))) }); }
+    catch { await route.fulfill({ status: 404, body: 'not found' }); }
+  });
+}
 const stage = await ctx.newPage();
 const problems = [];
 stage.on('pageerror', (e) => problems.push(String(e)));
@@ -48,7 +78,14 @@ stage.on('pageerror', (e) => problems.push(String(e)));
 const frames = [];                    // { file, dur } in order
 const captions = [];                  // { scene, text, from and to (its first picture, and the first one after it), min (seconds) }
 let sceneName = '';
+const shortAddress = (url, keep) => (url === 'about:blank' ? '' : url.replace(/(#t=).+$/, '$1…').replace(keep ? /^$/ : /^https?:\/\//, ''));
 async function shot(dur) {
+  // The address lines are read from the pages themselves, each time.
+  const moved = await stage.evaluate(([d, p]) => {
+    document.querySelector('#desk-addr').textContent = d; document.querySelector('#phone-addr').textContent = p;
+    return scrollX + scrollY + document.querySelector('#view').scrollTop + document.querySelector('#view').scrollLeft;
+  }, [shortAddress(stage.frame({ name: 'desk' })?.url() ?? '', true), shortAddress(stage.frame({ name: 'phone' })?.url() ?? '', false)]);
+  assert.equal(moved, 0, 'the stage itself has not scrolled');
   const file = join(out, 'frames', `f${String(frames.length + 1).padStart(5, '0')}.jpg`);
   await stage.screenshot({ path: file, type: 'jpeg', quality: 90 });
   frames.push({ file, dur });
@@ -90,8 +127,8 @@ async function moveTo(x, y) {
 const settle = async (view) => { await view.frame().evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))); await stage.waitForTimeout(90); };
 
 // The two windows onto the product. "top" and "bottom" are where each one sits on the stage.
-const desk = { frame: () => stage.frame({ name: 'desk' }), loc: stage.frameLocator('#desk'), top: 0, bottom: VIEW_H };
-const phone = { frame: () => stage.frame({ name: 'phone' }), loc: stage.frameLocator('#phone'), top: 28, bottom: VIEW_H };
+const desk = { frame: () => stage.frame({ name: 'desk' }), loc: stage.frameLocator('#desk'), top: ADDRESS_H, bottom: VIEW_H };
+const phone = { frame: () => stage.frame({ name: 'phone' }), loc: stage.frameLocator('#phone'), top: 50, bottom: VIEW_H };
 
 /** Brings an element into the comfortable middle of its window, scrolling as a person would, and returns where it is. */
 async function reveal(view, locator, { margin = 84, to = 0.5 } = {}) {
@@ -161,25 +198,26 @@ async function costTable() {
 // ---- the film --------------------------------------------------------------------------------------------
 let failed = null;
 try {
-  await stage.goto(base + '_stage/stage.html');
-  // Before the first picture: the demo gift log is loaded, as a fundraiser finds the page in daily use.
+  await stage.goto(stageUrl);
+  await stage.evaluate((how) => { document.querySelector('#end-how').textContent = how; },
+    PUBLIC ? `This recording was made by a script that clicks through the public demo at the address above, as it was on ${new Date().toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'Asia/Kuala_Lumpur' })}.`
+      : 'This recording was made by a script that clicks through the real pages, served from a local copy of the files behind the live demo.');
   await desk.frame().goto(base);
-  await desk.loc.getByRole('button', { name: 'Load demo donor file' }).click();
-  await desk.loc.locator('tbody tr').first().waitFor();
-  await desk.frame().evaluate(() => scrollTo(0, 0));
+  await desk.loc.getByText('No donors yet').waitFor();
   await place(at.x, at.y);
   const rows = desk.loc.locator('table.plan tbody tr');
 
-  scene(1, 'The problem');
-  await say('The hosts say most rescuers pay vet bills from their own pocket.');
-  await say('Every rescue group has people who gave once and were never asked again.');
+  scene(1, 'What it is');
+  await say('Second Gift helps a rescue group ask the right past donors to pay one checked vet bill.');
+  await click(desk, desk.loc.getByRole('button', { name: 'Load demo donor file' }), { after: () => rows.first().waitFor(), rest: 0.5, margin: 30 });
   await reveal(desk, rows.nth(3), { to: 0.62 });
-  await say('Second Gift picks which past donors to ask, and how much.');
-  await point(desk, rows.first().locator('.badge').first(), { rest: 0.9 });
-  await point(desk, rows.nth(1).locator('.badge').first(), { rest: 0.6 });
-  await say('They pay for one checked vet bill. The money goes to the clinic.');
+  await point(desk, rows.first().locator('.badge').first(), { rest: 0.7 });
+  await point(desk, rows.nth(1).locator('.badge').first(), { rest: 0.5 });
+  await say('The hosts say most rescuers pay vet bills from their own pocket, and donor fatigue is real.');
   await click(desk, desk.loc.getByRole('link', { name: 'Bills and ledger' }), { after: () => desk.loc.locator('#bills .card').first().waitFor(), margin: 20 });
-  await point(desk, desk.loc.locator('#bills .card').first().locator('strong, h3, b').first(), { rest: 0.8 });
+  await point(desk, desk.loc.locator('#bills .card').first().locator('h3').first(), { rest: 0.8, dx: 0.3 });
+  await say('So the money comes from people who gave before, and it goes straight to the clinic.');
+  await point(desk, desk.loc.getByText(/Money for a bill is paid to the clinic, never to a person/), { rest: 1.4, dx: 0.55, dy: 0.8, margin: 30 });
 
   scene(2, 'A bill is added and checked');
   await say('A rescuer adds a vet bill: animal, clinic, invoice number, amount.');
@@ -207,36 +245,38 @@ try {
   for (const box of await waiting.getByRole('checkbox').all()) await click(desk, box, { rest: 0.15 });
   await type(desk, waiting.getByLabel('Checked by'), 'Officer Lim');
   await click(desk, waiting.getByRole('button', { name: 'Verify: open for gifts' }), { after: () => desk.loc.locator('#bills .card', { hasText: 'Comel' }).getByText(/checked by Officer Lim on /).waitFor(), rest: 0.4 });
-  await say('Now the bill is open, and it shows who checked it.');
+  await say('Now it is open, and it shows who checked it.');
   await point(desk, desk.loc.locator('#bills .card', { hasText: 'Comel' }).getByText(/checked by Officer Lim on /), { rest: 0.9, dx: 0.3 });
 
   scene(3, 'Who to ask');
   await say('The fundraiser loads the group’s gift log: donor, date, amount.');
   await click(desk, desk.loc.getByRole('link', { name: 'Who to ask' }), { after: () => rows.first().waitFor(), rest: 0.2, margin: 20 });
-  await point(desk, desk.loc.getByRole('button', { name: 'Load demo donor file' }), { rest: 0.9, margin: 30 });
+  await point(desk, desk.loc.getByRole('button', { name: 'Upload CSV' }), { rest: 1.0, margin: 30 });
   await say('A small model in the browser orders past donors by what one ask should bring in.');
   await reveal(desk, rows.nth(2), { to: 0.6 });
   await point(desk, desk.loc.locator('table.plan thead th', { hasText: /Expected/ }).first(), { rest: 1.2, margin: 30 });
   await say('Here is a donor it has never seen: three gifts, the last fourteen months ago.');
   await click(desk, desk.loc.getByRole('button', { name: 'Add a donor by hand' }), { rest: 0.4, margin: 30 });
   await type(desk, desk.loc.getByLabel('Name or ID'), 'Sofia T.');
-  await point(desk, desk.loc.locator('#dd-rows input[type=date]').last(), { rest: 1.3 });
+  await point(desk, desk.loc.locator('#dd-rows input[type=date]').last(), { rest: 1.1 });
+  await click(desk, desk.loc.getByLabel('Yes', { exact: true }), { rest: 0.5 });       // consent is asked, never assumed
   const mine = desk.loc.locator('table.plan tbody tr', { hasText: 'Sofia T.' });
   await click(desk, desk.loc.getByRole('button', { name: 'Save donor' }), { after: () => mine.waitFor(), rest: 0.5 });
   const rowText = (await mine.innerText()).replace(/\s+/g, ' ');
   assert.match(rowText, /Ask/, 'the new donor is on the list to ask: ' + rowText);
   assert.match(rowText, /RM 50\b/, 'and is asked for RM 50: ' + rowText);
   assert.match(rowText, /14 mo ago/, 'fourteen months after the last gift: ' + rowText);
-  await say('Ask, for fifty ringgit, by DuitNow QR.');
+  await say('Ask, for fifty ringgit, by DuitNow QR, the cheapest way to pay that amount.');
   await point(desk, mine.locator('.badge.ask'), { rest: 0.7 });
   await click(desk, mine.getByRole('button', { name: 'Sofia T.' }), { rest: 0.6 });
   const cheapest = desk.loc.locator('#detail p', { hasText: 'Cheapest way to pay' });
   assert.match(await cheapest.innerText(), /Cheapest way to pay RM 50: DuitNow QR/, 'the app sends this gift by DuitNow QR');
-  await point(desk, cheapest, { rest: 2.0, dx: 0.25, dy: 0.75 });
+  await point(desk, cheapest, { rest: 1.8, dx: 0.25, dy: 0.75 });
   await click(desk, desk.loc.locator('#detail-dialog').getByRole('button', { name: 'Close' }), { rest: 0.2 });
-  await say('Recent givers and people who opted out are set aside.');
+  await say('People who gave recently, said no, or never said yes are set aside.');
+  assert.ok(await rows.locator('.badge.too_recent').count() && await rows.locator('.badge.no_consent').count(), 'the demo file has both kinds of people who are set aside');
   await point(desk, rows.locator('.badge.too_recent').first(), { rest: 1.0 });
-  if (await rows.locator('.badge.opted_out').count()) await point(desk, rows.locator('.badge.opted_out').first(), { rest: 0.9 });
+  await point(desk, rows.locator('.badge.no_consent').first(), { rest: 1.2 });
 
   scene(4, 'The appeal');
   await say('The app writes the appeal: a signed personal link and a short message.');
@@ -246,13 +286,14 @@ try {
   await desk.loc.locator('#bill-pick').selectOption(comel);
   await shot(0.7);
   await click(desk, desk.loc.getByRole('button', { name: 'Create link' }), { after: () => desk.loc.getByText('Appeal link ready').waitFor(), rest: 0.6 });
-  await say('The group sends it with its own tool. The app sends nothing.');
+  await say('The group sends it itself. The app sends nothing.');
   await point(desk, desk.loc.locator('.msgbox'), { rest: 1.6, dx: 0.3 });
   const message = (await desk.loc.locator('.msgbox').innerText()).trim();
   const link = (await desk.loc.locator('.linkbox').innerText()).trim();
+  assert.match(message, /^Hello Sofia T\., thank you for your gift of RM 50 in /, 'the message greets the donor by the name on file: ' + message.slice(0, 60));
 
   scene(5, 'The donor');
-  await stage.evaluate((m) => { document.querySelector('#bubble').textContent = m; }, message.replace(link, link.slice(0, 44) + '…'));
+  await stage.evaluate((m) => { document.querySelector('#bubble').textContent = m; }, message.replace(link, link.replace(/(#t=.{12}).+$/, '$1…')));
   await phone.frame().goto(link);
   await phone.loc.getByRole('heading', { name: /Comel needs help with one vet bill/ }).waitFor();
   await mode('phone');
@@ -261,13 +302,13 @@ try {
   hold(1.2);
   await point(phone, phone.loc.getByText(/The bill was checked with the clinic by Officer Lim on /), { rest: 1.4, dx: 0.2, margin: 60 });
   await point(phone, phone.loc.getByText(/to go\./).first(), { rest: 0.9, dx: 0.2, margin: 60 });
-  await say('They pick an amount and pay. It is a sandbox: no real money moves.');
+  await say('They pick an amount and pay. This is a sandbox: no real money moves.');
   await click(phone, phone.loc.locator('.amounts button').first(), { rest: 0.5, margin: 70 });
   await click(phone, phone.loc.getByRole('button', { name: 'Give RM 50' }), { after: () => phone.loc.getByText('Sandbox: there is no bank').waitFor(), rest: 1.5, margin: 60 });
   await click(phone, phone.loc.getByRole('button', { name: 'Simulate: payment succeeded' }), { after: () => phone.loc.getByText(/Thank you\. Comel is RM [\d.]+ closer\./).waitFor(), rest: 1.0, margin: 60 });
-  await say('The receipt follows the gift, and there is a card to keep.');
-  await point(phone, phone.loc.getByText('Assigned to Comel’s bill'), { rest: 1.6, dx: 0.2, margin: 70 });
-  await point(phone, phone.loc.getByRole('img', { name: 'Thank-you card for Comel' }), { rest: 1.8, dx: 0.8, dy: 0.85, margin: 40 });
+  await say('The receipt follows the gift. There is a card to keep.');
+  await point(phone, phone.loc.getByText('Assigned to Comel’s bill'), { rest: 1.5, dx: 0.2, margin: 70 });
+  await point(phone, phone.loc.getByRole('img', { name: 'Thank-you card for Comel' }), { rest: 1.6, dx: 0.8, dy: 0.85, margin: 40 });
 
   scene(6, 'The ledger');
   await desk.frame().goto(base + 'ledger.html');
@@ -284,25 +325,37 @@ try {
   await click(desk, card.getByRole('button', { name: /Record payout of RM [\d.,]+ to the clinic/ }), { after: () => desk.loc.locator('#entries .badge', { hasText: 'paid out' }).first().waitFor(), rest: 0.6 });
   await point(desk, card.getByText('paid to the clinic', { exact: true }), { rest: 1.4 });
 
-  scene(7, 'Does the model help?');
+  scene(7, 'Bots and abuse');
+  await say('Limits stop scripted bots. This page runs five attacks against them, in the visitor’s browser.');
+  await click(desk, desk.loc.getByRole('link', { name: 'How it works' }), { after: () => desk.loc.getByRole('button', { name: 'Run the bot test' }).waitFor(), rest: 0.2, margin: 20 });
+  const run = desk.loc.getByRole('button', { name: 'Run the bot test' });
+  await run.evaluate((el) => { const y = el.getBoundingClientRect().top + scrollY - 150; scrollTo(0, y); });
+  await settle(desk); await shot(0.5);
+  const bots = desk.loc.locator('#bot-test tbody tr');
+  await click(desk, run, { after: () => bots.first().waitFor(), rest: 0.6, margin: 20 });
+  assert.match((await bots.nth(1).innerText()).replace(/\s+/g, ' '), /300 0 3 297/, 'the replay bot is stopped 297 times in 300');
+  assert.match((await bots.nth(5).innerText()).replace(/\s+/g, ' '), /100 100 0 0/, 'and the patient bot with ordinary amounts gets through');
+  await reveal(desk, bots.nth(5), { margin: 60 });
+  await point(desk, bots.nth(1).locator('td').last(), { rest: 1.3, margin: 40 });
+  await point(desk, bots.nth(2).locator('td').last(), { rest: 0.7, margin: 40 });
+  await say('One kind of bot still gets through, and the page says so.');
+  await point(desk, bots.nth(5).locator('td').nth(2), { rest: 1.6, margin: 40 });
+
+  scene(8, 'Does the model help?');
   await chart('value_per_1000_asks.png', 'From the Kaggle notebook, section 4. Real donations: 96,367 lapsed donors the model had not seen.');
   await place(at.x = 1010, at.y = 120);
-  await say('Does the model help? We tested on real donations.');
-  await say('Ninety-six thousand lapsed donors of a US charity, unseen in training.');
-  await say('Asking the likeliest givers was no better than random. Our model beat the best hand rule by about ten percent.');
-  await spot(0.655, 0.535, 1.3);      // classifier only
-  await spot(0.67, 0.15, 1.2);        // random
-  await spot(0.86, 0.455, 1.6);       // the best hand rule
-  await spot(0.905, 0.685, 2.2);      // ours
-
-  scene(8, 'A second charity');
+  await say('Does the model help? On unseen donors of a US charity it raised about ten percent more than the best hand rule.');
+  await spot(0.67, 0.15, 0.9);        // random
+  await spot(0.655, 0.535, 1.0);      // classifier only
+  await spot(0.86, 0.455, 1.4);       // the best hand rule
+  await spot(0.905, 0.685, 1.8);      // ours
   await chart('second_organisation.png', 'From the Kaggle notebook, section 7. Money per 1,000 asks compared with the hand rule, with 95% intervals.');
   await place(at.x = 560, at.y = 150);
-  await say('On a second charity the model alone raised more than a third less than a one-line rule.');
-  await spot(0.655, 0.68, 2.6);       // model alone, top 10%, second organisation
-  await say('So the app ranks by model and rule together: ahead of the rule in six of eight comparisons, behind in none.');
+  await say('On a second charity, the model alone raised 37 percent less than that rule at the top tenth.');
+  await spot(0.655, 0.68, 2.2);       // model alone, top 10%, second organisation
+  await say('So the app ranks by both together: ahead in six of eight comparisons, two only just, level in two.');
   await spot(0.678, 0.305, 1.6);      // together, second organisation
-  await spot(0.196, 0.61, 1.8);       // together, first organisation
+  await spot(0.196, 0.61, 1.6);       // together, first organisation
   await say('One later cut went against it. The write-up shows it.');
 
   scene(9, 'Cost and limits');
@@ -317,19 +370,17 @@ try {
     table.append(head, body);
     document.querySelector('#card-src').textContent = 'From the write-up. Where each number comes from: docs/unit-economics.md.';
     document.querySelector('#card-title').textContent = c.title;
-    document.querySelector('#card-foot').textContent = 'Static files on free hosting. The model is 42 numbers and runs in the visitor’s browser. No paid API.';
+    document.querySelector('#card-foot').textContent = 'Static files on free hosting. The model is an 18 KB file that runs in the visitor’s browser. No paid API.';
   }, cost);
   await mode('card');
   await place(at.x = 1040, at.y = 420);
-  await say('Hosting and inference cost nothing: static files and a forty-two-number model.');
+  await say('Hosting and inference cost nothing: static files, and the model runs in the browser.');
   const zero = await stage.locator('#card-table tr.zero td').first().boundingBox();
-  await moveTo(zero.x + 120, zero.y + zero.height / 2); hold(1.0);
+  await moveTo(zero.x + 120, zero.y + zero.height / 2); hold(0.8);
   await say('The real costs are payment fees and paid messages.');
   const last = await stage.locator('#card-table tbody tr').last().locator('td').first().boundingBox();
-  await moveTo(last.x + 150, last.y + last.height / 2); hold(1.0);
-  await desk.frame().goto(base + 'about.html');
-  const limits = desk.loc.getByRole('heading', { name: 'Limits' });
-  await limits.waitFor();
+  await moveTo(last.x + 150, last.y + last.height / 2); hold(0.8);
+  const limits = desk.loc.getByRole('heading', { name: 'Limits', exact: true });
   await limits.evaluate((el) => el.scrollIntoView({ block: 'start' }));
   await desk.frame().evaluate(() => scrollBy(0, -24));
   await mode('desk');
@@ -338,7 +389,7 @@ try {
   closeCaption();
   await mode('end');
   await stage.evaluate(() => { document.querySelector('#cap-scene').textContent = ''; document.querySelector('#cap-text').textContent = 'Second Gift: ask the right past donors, pay a vet bill that someone has checked.'; });
-  await shot(3.5);
+  await shot(END_CARD_SECONDS);
 } catch (err) {
   if (!(err instanceof Stop)) { failed = err; await stage.screenshot({ path: join(out, 'failed.png') }).catch(() => {}); }
 } finally {

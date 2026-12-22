@@ -4,16 +4,21 @@
 <meta charset="utf-8">
 <title>Second Gift walkthrough stage</title>
 <!-- The frame around the product when scripts/make-walkthrough.mjs films it. The two iframes show the real
-     pages of site/. Everything else here is the film's own: caption band, pointer, phone outline, the bubble
-     around the message the app wrote, the pictures from the notebook, the cost table and the closing card. -->
+     pages: of the public demo when the script is given its address, otherwise of site/ served locally. The
+     address lines show where each iframe really is. Everything else here is the film's own: caption band,
+     pointer, phone outline, the bubble around the message the app wrote, the pictures from the notebook, the
+     cost table and the closing card. -->
 <style>
-  html, body { margin:0; width:1152px; height:648px; overflow:hidden; background:#111827; color:#1f2937;
+  /* overflow:clip, not hidden: a page inside an iframe that scrolls something into view must not move the stage. */
+  html, body { margin:0; width:1152px; height:648px; overflow:clip; background:#111827; color:#1f2937;
     font:16px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif; }
-  #view { position:absolute; left:0; top:0; width:1152px; height:560px; overflow:hidden; background:#faf7f2; }
+  #view { position:absolute; left:0; top:0; width:1152px; height:560px; overflow:clip; background:#faf7f2; }
   #view > * { position:absolute; inset:0; visibility:hidden; }
-  body[data-mode="desk"] #desk, body[data-mode="phone"] #phone-scene, body[data-mode="chart"] #chart-scene,
+  body[data-mode="desk"] #desk-scene, body[data-mode="phone"] #phone-scene, body[data-mode="chart"] #chart-scene,
   body[data-mode="card"] #card-scene, body[data-mode="end"] #end-scene { visibility:visible; }
-  #desk { width:1152px; height:560px; border:0; background:#fff; }
+  .addr { font:12.5px/1 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace; color:#374151; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  #desk-addr { position:absolute; left:0; top:0; width:1152px; height:26px; box-sizing:border-box; padding:7px 14px 0; background:#e9e4da; border-bottom:1px solid #d6cfc2; }
+  #desk { position:absolute; left:0; top:26px; width:1152px; height:534px; border:0; background:#fff; }
 
   #phone-scene { background:linear-gradient(160deg,#f3ece1,#e7dccb); }
   #phone-scene .side { position:absolute; left:70px; top:64px; width:440px; }
@@ -23,7 +28,8 @@
   .note { margin:.8rem 0 0; font-size:.9rem; color:#5b6472; }
   .phone { position:absolute; left:640px; top:16px; width:390px; height:600px; padding:12px 12px 0; background:#111827;
     border-radius:38px 38px 0 0; box-shadow:0 10px 40px rgba(31,41,55,.35); }
-  #phone { display:block; width:390px; height:532px; border:0; background:#fff; border-radius:26px 26px 0 0; }
+  #phone-addr { height:22px; box-sizing:border-box; padding:5px 12px 0; background:#e9e4da; border-radius:26px 26px 0 0; font-size:11.5px; text-align:center; }
+  #phone { display:block; width:390px; height:510px; border:0; background:#fff; }
 
   #chart-scene, #card-scene { background:#fff; }
   #chart-src, #card-src { position:absolute; left:40px; right:40px; top:16px; margin:0; font-size:.95rem; color:#5b6472; text-align:center; }
@@ -56,14 +62,14 @@
 </head>
 <body data-mode="desk">
 <div id="view">
-  <iframe id="desk" name="desk" title="The fundraiser's and rescuer's pages"></iframe>
+  <div id="desk-scene"><div id="desk-addr" class="addr"></div><iframe id="desk" name="desk" title="The fundraiser's and rescuer's pages"></iframe></div>
   <div id="phone-scene">
     <div class="side">
       <p class="kicker">The message the app wrote</p>
       <div id="bubble"></div>
       <p class="note">The group sends it with its own tool. The link opens on the donor’s phone.</p>
     </div>
-    <div class="phone"><iframe id="phone" name="phone" title="The donor's phone"></iframe></div>
+    <div class="phone"><div id="phone-addr" class="addr"></div><iframe id="phone" name="phone" title="The donor's phone"></iframe></div>
   </div>
   <div id="chart-scene"><p id="chart-src"></p><img id="chart" alt=""></div>
   <div id="card-scene"><p id="card-src"></p><h2 id="card-title"></h2><table id="card-table"></table><p id="card-foot"></p></div>
@@ -71,7 +77,7 @@
     <h2>Second Gift</h2>
     <p>Try it: <b>jiangboyu66.github.io/kaggle-pet</b></p>
     <p>Code and notebook: <b>github.com/jiangboyu66/kaggle-pet</b></p>
-    <p class="small">Payments are simulated. Donors are synthetic; animals, rescuers and clinics are fictional.<br>Not affiliated with or operated by PetFinder.my.<br>This recording was made by a script that clicks through the real pages, served from a local copy of the files behind the live demo.</p>
+    <p class="small">Payments are simulated. Donors are synthetic; animals, rescuers and clinics are fictional.<br>Not affiliated with or operated by PetFinder.my.<br><span id="end-how"></span></p>
   </div>
 </div>
 <div id="cap"><div id="cap-scene"></div><div id="cap-text"></div></div>

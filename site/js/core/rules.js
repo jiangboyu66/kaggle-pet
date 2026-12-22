@@ -149,7 +149,8 @@ export function planAsks(model, donors, opts) {
   const open = rows.filter((r) => !r.settled);
   const blended = mode === 'blend' ? blendScores(open.map((r) => r.expectedSen), open.map((r) => r.ruleScore), model.blend_weight ?? 0.5) : null;
   const ranked = open.map((r, i) => ({ ...r, rank: mode === 'blend' ? blended[i] : mode === 'model' ? r.netSen : r.ruleScore }))
-    .sort((a, b) => b.rank - a.rank || (b.netSen ?? 0) - (a.netSen ?? 0));
+    // Ties go to the larger expected gift, then to the id, so the same donors give the same list in any file order.
+    .sort((a, b) => b.rank - a.rank || (b.netSen ?? 0) - (a.netSen ?? 0) || (String(a.id) < String(b.id) ? -1 : String(a.id) > String(b.id) ? 1 : 0));
   for (const row of ranked) {
     if (row.tooRecent) {
       row.decision = 'too_recent';

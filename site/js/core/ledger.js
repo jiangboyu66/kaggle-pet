@@ -8,8 +8,8 @@
 // whatever arrives above the bill's amount is reported as surplus and is not paid out to the clinic.
 //
 // The same chain also records things that are not donations but must not be editable afterwards:
-// a vet bill being submitted, checked or turned down, an update for its donors, and a donor asking not to be
-// contacted again. Those entries carry no donationId.
+// a vet bill being submitted, checked or turned down, an update for its donors, a donor answering "not this time",
+// and a donor asking not to be contacted again. Those entries carry no donationId.
 //
 // Money above a bill can be carried to another bill of the same rescuer once the first bill's payout has been
 // recorded, so the amount is final. "carried" assigns it; "carry-disbursed" records its payout to the second clinic.
@@ -474,6 +474,18 @@ export class Ledger {
       return { type: 'optin', donorId, appealId };
     });
   }
+
+  /** A donor answers one appeal with "not this time". Recorded once per appeal: that ask is closed without a gift. */
+  skip(donorId, appealId) {
+    return this.#write((entries) => {
+      if (!donorId || !appealId) throw new Error('Unknown appeal.');
+      if (entries.some((e) => e.type === 'skipped' && e.appealId === appealId)) return null;
+      return { type: 'skipped', donorId, appealId };
+    });
+  }
+
+  /** Ids of the appeals whose donors answered "not this time". */
+  static skipped(entries) { return new Set(entries.filter((e) => e.type === 'skipped').map((e) => e.appealId)); }
 
   /** Ids of donors whose latest word is not to be contacted again. */
   static optedOut(entries) {

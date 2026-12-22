@@ -277,3 +277,29 @@ test('a month of asks is shared among the open bills in proportion to what each 
   assert.deepEqual(shareAsks(asked, []), []);
   assert.deepEqual(shareAsks([], bills), []);
 });
+
+test('the list does not depend on the order of the rows in the file, even where donors are tied', () => {
+  // Three donors with the very same history are tied under every ranking; one place is left for them.
+  const twin = (id) => ({ id, gifts: [{ month: today - 8, amount: 40 }, { month: today - 20, amount: 40 }] });
+  const file = [twin('B'), twin('C'), twin('A'), { id: 'big', gifts: [{ month: today - 6, amount: 500 }] }];
+  const opts = { todayMonth: today, typicalGift: 30, costPerAskSen: 0, budget: 2 };
+  for (const mode of ['blend', 'model', 'rule']) {
+    const asked = (list) => planAsks(model, list, { ...opts, mode }).filter((r) => r.decision === 'ask').map((r) => r.id);
+    assert.deepEqual(asked(file), ['big', 'A'], `${mode}: the tie goes to the first id`);
+    assert.deepEqual(asked([...file].reverse()), asked(file), `${mode}: the same list from the file read backwards`);
+  }
+  // Without a model there is no expected gift to break ties with: the id still does.
+  assert.deepEqual(planAsks(null, file, opts).filter((r) => r.decision === 'ask').map((r) => r.id), ['big', 'A']);
+});
+
+test('one donor, a budget of nought and a budget above the file are all answered', () => {
+  const one = [{ id: 'only', gifts: [{ month: today - 8, amount: 40 }] }];
+  const base = { todayMonth: today, typicalGift: 30, costPerAskSen: 0 };
+  assert.deepEqual(planAsks(model, one, { ...base, budget: 1 }).map((r) => r.decision), ['ask']);
+  assert.deepEqual(planAsks(model, one, { ...base, budget: 0 }).map((r) => r.decision), ['over_budget'], 'nobody is asked, and the row says why');
+  assert.deepEqual(planAsks(model, one, { ...base, budget: 1000 }).map((r) => r.decision), ['ask'], 'more places than people asks the people there are');
+  // Everyone has said no: an empty list to ask, with each row saying so.
+  const none = planAsks(model, [{ ...one[0], optedOut: true }, { id: 'x', gifts: one[0].gifts, consent: false }], { ...base, budget: 5 });
+  assert.deepEqual(none.map((r) => r.decision).sort(), ['no_consent', 'opted_out']);
+  assert.ok(none.every((r) => r.reason && r.expectedSen === undefined), 'people who may not be asked get a reason and no score');
+});

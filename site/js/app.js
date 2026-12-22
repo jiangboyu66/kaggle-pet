@@ -133,7 +133,7 @@ export const REPO = 'https://github.com/jiangboyu66/kaggle-pet';
  */
 export function frame(active, { donorView = false } = {}) {
   document.body.prepend(
-    h('div', { class: 'demo-banner', role: 'note' }, h('strong', {}, 'Demo. '), 'No real money moves. Payments are simulated; every donor, animal and clinic is fictional. Not affiliated with or operated by PetFinder.my.'),
+    h('div', { class: 'demo-banner', role: 'note' }, h('strong', {}, 'Independent demo · Simulated payments · No money moves. '), 'Every donor, animal and clinic is fictional. Not affiliated with or operated by PetFinder.my.'),
     h('header', { class: 'top' },
       donorView ? h('span', { class: 'brand' }, '🐾 Second Gift') : h('a', { class: 'brand', href: 'index.html' }, '🐾 Second Gift'),
       donorView ? h('span', { class: 'small muted' }, 'You are seeing what a donor sees. ', h('a', { href: 'index.html' }, 'Back to the fundraiser’s pages'))

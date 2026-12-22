@@ -502,3 +502,15 @@ test('whoever checks an invoice that was turned down before is told what happene
   await ledger.submitBill({ ...BILL, billId: 'b3', invoiceNo: 'INV-90' });
   assert.equal(ledger.registry().get('b3').turnedDownBefore, undefined);
 });
+
+test('“not this time” is recorded once per appeal and closes nothing else', async () => {
+  const ledger = new Ledger({ store: new MemoryStore(), secret: 's' });
+  const first = await ledger.skip('d1', 'ap1');
+  assert.equal(first.type, 'skipped');
+  assert.equal(await ledger.skip('d1', 'ap1'), null, 'a second tap adds nothing');
+  await ledger.skip('d1', 'ap2');
+  assert.deepEqual([...Ledger.skipped(ledger.entries())], ['ap1', 'ap2']);
+  assert.equal(Ledger.optedOut(ledger.entries()).size, 0, 'skipping one appeal is not asking never to be contacted');
+  await assert.rejects(() => ledger.skip('d1', ''), /Unknown appeal/);
+  assert.ok((await ledger.verify()).ok);
+});

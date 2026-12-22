@@ -19,7 +19,8 @@ const server = createServer(async (req, res) => {
 await new Promise((r) => server.listen(0, '127.0.0.1', r));
 const base = `http://127.0.0.1:${server.address().port}/`;
 const executablePath = process.env.CHROME ?? ['/usr/bin/google-chrome', '/usr/bin/chromium', '/usr/bin/chromium-browser'].find(existsSync);
-const browser = await chromium.launch({ executablePath, args: ['--no-sandbox'] });
+// The browser is set up as one in Malaysia would be, so that date boxes show the day first.
+const browser = await chromium.launch({ executablePath, args: ['--no-sandbox', '--lang=en-GB'], env: { ...process.env, LANG: 'en_GB.UTF-8', LANGUAGE: 'en_GB', LC_ALL: 'en_GB.UTF-8' } });
 const shots = process.env.SHOTS;
 let step = 0;
 const snap = async (page, name) => {
@@ -59,26 +60,44 @@ async function payAs(page, button, { wait = 2100 } = {}) {
 }
 
 try {
-  const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 }, deviceScaleFactor: Number(process.env.SHOT_SCALE ?? 1) }); // SHOT_SCALE=2 for pictures people will look at
+  const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 }, deviceScaleFactor: Number(process.env.SHOT_SCALE ?? 1), locale: 'en-GB' }); // SHOT_SCALE=2 for pictures people will look at
   const page = watch(await ctx.newPage());
 
-  // 1. Empty pages say what to do and show no placeholders.
-  for (const [path, text] of [['', 'No donors yet'], ['give.html', 'A donor reaches this page through a personal link'], ['ledger.html', 'The ledger is empty'], ['about.html', /ours, the model in this app/]]) {
+  // 1. A first visit needs no file and no reading: the made-up campaign is already there. The other pages say what to do.
+  for (const [path, text] of [['', /This demo starts with 120 made-up donors/], ['give.html', 'A donor reaches this page through a personal link'], ['ledger.html', 'The ledger is empty'], ['about.html', /ours, the model in this app/]]) {
     await page.goto(base + path);
     await page.getByText(text).first().waitFor();
-    await clean(page, `empty ${path || 'index.html'}`);
+    await clean(page, `first visit ${path || 'index.html'}`);
   }
+  await page.goto(base);
+  await page.getByText('Independent demo · Simulated payments · No money moves.').waitFor();   // on every page, in these words
+  await page.locator('table.plan tbody tr').first().waitFor();
+  assert.equal(await page.locator('.badge.ask').count(), 25, 'the list is there on the first visit, with the default of 25 asks');
+  assert.equal(await page.locator('#what-changed').count(), 0, 'nothing has been changed yet, so no change is reported');
+  await snap(page, 'first-visit');
+  // An emptied list says what to do, and stays empty on the next visit: the demo donors come back only when asked for.
+  await page.getByRole('button', { name: 'Clear' }).click();
+  await page.getByText('No donors yet').waitFor();
+  await clean(page, 'empty index.html');
+  await page.reload();
+  await page.getByText('No donors yet').waitFor();
 
   // 2. The demo file. The action button must be reachable without sideways scrolling at every common width.
-  await page.goto(base);
   await page.getByRole('button', { name: 'Load demo donor file' }).click();
-  await page.locator('tbody tr').first().waitFor();
+  await page.locator('table.plan tbody tr').first().waitFor();
   assert.equal(await page.locator('.badge.ask').count(), 25, 'default budget of 25 asks');
+  // Next to the list: what the one-line hand rule would have done with the same donors and the same number of asks.
+  assert.match(await page.locator('#rule-compare').innerText(), /The rule “largest past gift first” would ask \d+ of the same 25 people\./);
+  await page.locator('#rule-compare summary').click();
+  assert.equal(await page.locator('#rule-compare table.side tbody tr').count(), 25, 'the two lists side by side, place by place');
+  assert.ok(await page.locator('#rule-compare td.differs').count() >= 2, 'people only one of the two lists asks are marked');
+  await page.locator('#rule-compare summary').click();
   assert.equal(await page.getByLabel('Rank by').inputValue(), 'blend', 'the list starts on the ranking the notebook recommends');
   for (const width of [1920, 1440, 1439, 1280, 1101, 1100, 1024, 768, 390, 360]) {
     await page.setViewportSize({ width, height: 900 });
     await inView(page, page.getByRole('button', { name: 'Create appeal' }).first(), 'the first “Create appeal” button');
-    assert.ok(await page.evaluate(() => { const w = document.querySelector('.table-wrap'); return w.scrollWidth <= w.clientWidth; }), `the list fits without sideways scrolling at ${width}px`);
+    // Every table on the page, the folded-away comparison with the hand rule included.
+    assert.deepEqual(await page.evaluate(() => [...document.querySelectorAll('.table-wrap')].filter((w) => w.scrollWidth > w.clientWidth).map((w) => w.querySelector('table').className)), [], `the tables fit without sideways scrolling at ${width}px`);
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), `the page itself does not scroll sideways at ${width}px`);
   }
   await page.setViewportSize({ width: 1280, height: 900 });
@@ -95,10 +114,15 @@ try {
   await page.locator('#dd-error').getByText('Say whether this person has agreed to hear from you.').waitFor();   // consent is asked, never assumed
   await page.getByLabel('Yes', { exact: true }).check();
   await page.getByRole('button', { name: 'Save donor' }).click();
-  const row = page.locator('tbody tr', { hasText: 'Judge Test Donor' });
+  const row = page.locator('table.plan tbody tr', { hasText: 'Judge Test Donor' });
   await row.waitFor();
   await page.getByText(/Added Judge Test Donor\. Ranked \d+ of 121: Ask\./).waitFor();
   await row.locator('.badge.ask').waitFor();
+  // A new input changes the decision, and the page says for whom: who came onto the list, who left it and why.
+  const changed = () => page.locator('#what-changed').innerText();
+  assert.match(await changed(), /You added Judge Test Donor by hand\./);
+  assert.match(await changed(), /Now asked \(1\): Judge Test Donor \(place \d+ of 25\)/);
+  assert.match(await changed(), /No longer asked \(1\): .+\nWhy: Worth asking, but beyond the number of people you set for this month\./);
   assert.match(await row.innerText(), /RM 50/); // amount to ask for = last gift
   assert.match(await row.getAttribute('class'), /highlight/);
   await snap(page, 'donor-added');
@@ -107,7 +131,11 @@ try {
   const badges = (kind) => page.locator('.badge.' + kind).count();
   await page.getByLabel('How many people can you ask?').fill('5');
   await page.waitForFunction(() => document.querySelectorAll('.badge.ask').length === 5);
+  assert.match(await changed(), /You changed how many people you can ask from 25 to 5\.[\s\S]*No longer asked \(20\): .* and 14 others\nWhy: Worth asking, but beyond the number/);
+  assert.match(await page.locator('#rule-compare').innerText(), /would ask \d of the same 5 people/);
+  await snap(page, 'what-changed');
   await page.getByLabel('How many people can you ask?').fill('121');
+  await page.waitForFunction(() => /Now asked \(\d+\)/.test(document.querySelector('#what-changed')?.innerText ?? ''));
   await page.getByLabel('How will you reach them?').selectOption('whatsapp');
   assert.equal(await badges('not_worth_it'), 0, 'at the test-data response level a paid message pays for itself for everyone');
   await page.getByLabel('Gifts per 100 asks').fill('0.5');
@@ -158,7 +186,7 @@ try {
   await view(page, 'why');
   await snap(page, 'why');
   await page.locator('#detail-dialog').getByRole('button', { name: 'Close' }).click();
-  await page.locator('tbody tr', { hasText: 'Thank, don’t ask' }).first().getByRole('button').first().click(); // a donor with no ask: the dialog still reads well
+  await page.locator('table.plan tbody tr', { hasText: 'Thank, don’t ask' }).first().getByRole('button').first().click(); // a donor with no ask: the dialog still reads well
   await clean(page, 'why dialog for a donor who is not asked');
   await page.locator('#detail-dialog').getByRole('button', { name: 'Close' }).click();
   await row.getByRole('button', { name: 'Create appeal' }).click();
@@ -269,7 +297,7 @@ try {
 
   // 10. A bill is never over-paid. Kopi's bill is RM 180; the donor gives RM 100 twice.
   await page.goto(base);
-  const second = page.locator('tbody tr', { has: page.getByRole('button', { name: 'Create appeal' }) }).first();
+  const second = page.locator('table.plan tbody tr', { has: page.getByRole('button', { name: 'Create appeal' }) }).first();
   await second.getByRole('button', { name: 'Create appeal' }).click();
   await page.locator('#bill-pick').selectOption('bill-kopi');
   await page.getByRole('button', { name: 'Create link' }).click();
@@ -347,16 +375,16 @@ try {
   assert.equal(await page.locator('.badge.ask').count(), 2);
   await page.locator('#upload').setInputFiles({ name: 'cat.jpg', mimeType: 'image/jpeg', buffer: Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0, 1, 2, 3]) });
   await page.getByText(/Could not read “cat.jpg”\. This does not look like a text file/).waitFor();
-  assert.equal(await page.locator('tbody tr').count(), 3, 'a bad file leaves the current list untouched: two donors from the file and the one typed by hand');
+  assert.equal(await page.locator('table.plan tbody tr').count(), 3, 'a bad file leaves the current list untouched: two donors from the file and the one typed by hand');
   await clean(page, 'after uploads');
   // Column names as a Malaysian spreadsheet might have them, a consent column, and an exact repeat.
   await page.locator('#upload').setInputFiles({ name: 'derma.csv', mimeType: 'text/csv', buffer: Buffer.from('Nama Penderma,Tarikh Derma,Jumlah (RM),Izin\nAli,05/03/2025,40,ya\nAli,05/03/2025,40,ya\nSiti,11/04/2025,25,tidak\nMei,02/02/2025,60,\n') });
   await page.getByText(/Read 4 gifts from 3 donors, using “Nama Penderma” as the donor, “Tarikh Derma” as the date and “Jumlah \(RM\)” as the amount/).waitFor();
   await page.getByText('1 row repeats another row exactly').waitFor();
   await page.getByText('Column “Izin” was read as permission to contact. 1 donor says no and 1 donor has no clear yes. They will not be asked.').waitFor();
-  await page.locator('tbody tr', { hasText: 'Siti' }).locator('.badge.no_consent').waitFor();
-  await page.locator('tbody tr', { hasText: 'Mei' }).locator('.badge.no_consent').waitFor();   // an empty cell is not a yes
-  await page.locator('tbody tr', { hasText: 'Ali' }).locator('.badge.ask').waitFor();
+  await page.locator('table.plan tbody tr', { hasText: 'Siti' }).locator('.badge.no_consent').waitFor();
+  await page.locator('table.plan tbody tr', { hasText: 'Mei' }).locator('.badge.no_consent').waitFor();   // an empty cell is not a yes
+  await page.locator('table.plan tbody tr', { hasText: 'Ali' }).locator('.badge.ask').waitFor();
   // Column names nobody could guess: the page asks, and reads the file with the answer.
   await page.locator('#upload').setInputFiles({ name: 'export.csv', mimeType: 'text/csv', buffer: Buffer.from('c1,c2,c3\nZed,2025-03-05,40\nYan,2025-04-01,15\n') });
   await page.getByText('“export.csv” was read, but its column names were not recognised.').waitFor();
@@ -488,7 +516,7 @@ try {
   await page.goto(base);
   await page.getByRole('button', { name: 'Load demo donor file' }).click();
   await page.getByText('Kept the 1 donor you added by hand.').waitFor();
-  const third = page.locator('tbody tr', { has: page.getByRole('button', { name: 'Create appeal' }) }).first();
+  const third = page.locator('table.plan tbody tr', { has: page.getByRole('button', { name: 'Create appeal' }) }).first();
   const thirdRow = '#' + await third.getAttribute('id');
   await third.getByRole('button', { name: 'Create appeal' }).click();
   const comelId = await page.locator('#bill-pick option', { hasText: 'Comel' }).getAttribute('value');
@@ -534,6 +562,27 @@ try {
   await page.locator('#entries .badge.bill-verified').first().waitFor();
   await clean(page, 'ledger with a bill, a tip and an opt-out');
   await snap(page, 'ledger-with-bill');
+
+  // 16b. "Not this time": one tap closes this ask without a gift. It is on the ledger, and the fundraiser's list says so.
+  await page.goto(base);
+  const fourth = page.locator('table.plan tbody tr', { has: page.getByRole('button', { name: 'Create appeal' }) }).first();
+  const fourthRow = '#' + await fourth.getAttribute('id');
+  await fourth.getByRole('button', { name: 'Create appeal' }).click();
+  await page.getByRole('button', { name: 'Create link' }).click();
+  await page.getByText('Appeal link ready').waitFor();
+  const skipLink = (await page.locator('.linkbox').innerText()).trim();
+  await fresh(phone, skipLink);
+  await phone.getByRole('button', { name: 'Not this time' }).click();
+  await phone.getByText('You said “not this time”, and that is on record: nobody will remind you about this bill.').waitFor();
+  assert.equal(await phone.getByRole('button', { name: 'Not this time' }).count(), 0, 'it cannot be tapped twice');
+  await phone.getByRole('button', { name: 'Don’t ask me again' }).waitFor();          // the stronger wish is still on offer
+  await phone.locator('.amounts button').first().waitFor();                              // and the link still takes a gift
+  await clean(phone, 'donor page after “not this time”');
+  await page.reload();
+  await page.locator(fourthRow).locator('.badge.skipped').getByText('Said not this time').waitFor();
+  await page.goto(base + 'ledger.html');
+  assert.equal(await page.locator('#entries .badge.skipped').count(), 1);
+  await page.getByText(/answered an appeal with “not this time”/).waitFor();
 
   // 17. The whole month at once: a link for everyone to ask, shared among the open bills, and a file of messages to send.
   await page.goto(base);
@@ -615,10 +664,12 @@ try {
   await offline.close();
 
   // 20. Dates follow the clock where the person is. At 07:30 in Kuala Lumpur it is still yesterday in UTC.
-  const kl = await browser.newContext({ timezoneId: 'Asia/Kuala_Lumpur' });
+  const kl = await browser.newContext({ timezoneId: 'Asia/Kuala_Lumpur', locale: 'en-GB' });
   const p3 = watch(await kl.newPage());
   await p3.clock.setFixedTime(new Date('2026-12-22T23:30:00Z'));
   await p3.goto(base);
+  await p3.getByRole('button', { name: 'Clear' }).click();            // start from an empty list, so the places below are known
+  await p3.getByText('No donors yet').waitFor();
   await p3.getByRole('button', { name: 'Add a donor by hand' }).click();
   const dateBoxes = p3.locator('#dd-rows input[type=date]');
   assert.equal(await dateBoxes.first().getAttribute('max'), '2026-12-23', 'today is the 23rd in Kuala Lumpur');
@@ -631,7 +682,7 @@ try {
   assert.ok(await p3.locator('#donor-dialog').evaluate((d) => d.open), 'and the form stays open');
   await dateBoxes.first().fill('2024-06-01');
   await p3.getByRole('button', { name: 'Save donor' }).click();
-  await p3.locator('tbody tr', { hasText: 'Early Bird' }).getByText('14 mo ago').first().waitFor();
+  await p3.locator('table.plan tbody tr', { hasText: 'Early Bird' }).getByText('14 mo ago').first().waitFor();
   await p3.getByRole('button', { name: 'Add a donor by hand' }).click();
   await p3.getByLabel('Name or ID').fill('Gave Today');
   await dateBoxes.first().fill('2026-12-23');                         // a gift dated today is not "in the future"
@@ -644,8 +695,8 @@ try {
   await p3.getByLabel('No, or not sure').check();
   await p3.getByRole('button', { name: 'Save donor' }).click();
   await p3.getByText(/Added Not Sure\. Ranked \d of 3: No consent\. Nothing on file says this donor has agreed to be contacted\./).waitFor();
-  await p3.locator('tbody tr', { hasText: 'Not Sure' }).locator('.badge.no_consent').waitFor();
-  assert.equal(await p3.locator('tbody tr', { hasText: 'Not Sure' }).getByRole('button', { name: 'Create appeal' }).count(), 0);
+  await p3.locator('table.plan tbody tr', { hasText: 'Not Sure' }).locator('.badge.no_consent').waitFor();
+  assert.equal(await p3.locator('table.plan tbody tr', { hasText: 'Not Sure' }).getByRole('button', { name: 'Create appeal' }).count(), 0);
   await clean(p3, 'dates in Kuala Lumpur before 08:00');
   await kl.close();
 

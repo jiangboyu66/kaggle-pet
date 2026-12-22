@@ -156,7 +156,7 @@ function renderReview() {
 }
 
 // ---------- the ledger itself ----------
-const STEP = { pledged: 'pledged', paid: 'paid', allocated: 'assigned', disbursed: 'paid out', failed: 'not paid', refunded: 'refunded', review: 'flagged', optout: 'opt-out', optin: 'opt-in', carried: 'carried over', 'carry-disbursed': 'paid out' };
+const STEP = { pledged: 'pledged', paid: 'paid', allocated: 'assigned', disbursed: 'paid out', failed: 'not paid', refunded: 'refunded', review: 'flagged', optout: 'opt-out', optin: 'opt-in', skipped: 'not this time', carried: 'carried over', 'carry-disbursed': 'paid out' };
 const BILL_STEP = { submitted: 'bill added', verified: 'bill verified', rejected: 'bill turned down', update: 'update' };
 
 function renderEntries() {
@@ -171,6 +171,7 @@ function renderEntries() {
     : e.type === 'carry-disbursed' ? `${rm(e.paidOutSen)} of carried-over money to ${e.payee}, ref ${e.payoutRef}`
     : e.type === 'optout' ? `donor ${e.donorId} asked not to be contacted again`
     : e.type === 'optin' ? `donor ${e.donorId} took that back: they may be contacted`
+    : e.type === 'skipped' ? `donor ${e.donorId} answered an appeal with “not this time”`
     : e.type === 'bill' ? (e.event === 'submitted' ? `${e.animal}: ${e.need}. ${rm(e.totalSen)} at ${e.clinic}, invoice ${e.invoiceNo}, from ${e.rescuer}`
       : e.event === 'verified' ? `${animal(e.billId)}’s bill, checked by ${e.by}` : e.event === 'rejected' ? `${animal(e.billId)}’s bill, by ${e.by}: ${e.reason}` : `${animal(e.billId)}: ${e.text}`)
     : e.resolvesSeq ? `answers entry #${e.resolvesSeq}: ${e.reason}` : e.reason ?? '';
