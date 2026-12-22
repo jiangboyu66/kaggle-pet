@@ -1,0 +1,12 @@
+# Never commit data: competition data must not be redistributed, and the external sets have their own terms.
+data/
+*.csv
+*.dta
+*.zip
+cup98*.txt
+valtargt.txt
+node_modules/
+dist/
+.env*
+__pycache__/
+.ipynb_checkpoints/
