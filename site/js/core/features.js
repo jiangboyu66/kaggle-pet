@@ -1,5 +1,5 @@
 // Turns a gift log into the 20 numbers the model uses.
-// Mirrors features_from_gift_log() in notebook/second_gift_model.py; tests/features.test.mjs checks both agree.
+// Mirrors features_from_gift_log() in notebook/second_gift_model.py; tests/model.test.mjs checks that both agree.
 
 export const FEATURES = [
   'recency_m', 'tenure_m', 'n_gifts', 'total', 'avg', 'last', 'max', 'min', 'last_vs_avg',
