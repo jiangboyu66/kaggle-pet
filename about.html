@@ -6,6 +6,19 @@
 <title>Second Gift: how it works</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 100 100%27%3E%3Ctext y=%27.9em%27 font-size=%2790%27%3E🐾%3C/text%3E%3C/svg%3E">
 <link rel="stylesheet" href="css/style.css">
+<!-- Every module this page needs, so the browser fetches them together and not one import at a time. tests/pages.test.mjs keeps the list true. -->
+<link rel="modulepreload" href="config.js">
+<link rel="modulepreload" href="js/app.js">
+<link rel="modulepreload" href="js/core/abuse-sim.js">
+<link rel="modulepreload" href="js/core/crypto.js">
+<link rel="modulepreload" href="js/core/features.js">
+<link rel="modulepreload" href="js/core/guard.js">
+<link rel="modulepreload" href="js/core/ledger.js">
+<link rel="modulepreload" href="js/core/model.js">
+<link rel="modulepreload" href="js/core/payments.js">
+<link rel="modulepreload" href="js/core/rules.js">
+<link rel="modulepreload" href="js/demo.js">
+<link rel="modulepreload" href="js/remote.js">
 </head>
 <body>
 <main style="max-width:780px">
