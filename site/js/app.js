@@ -41,7 +41,7 @@ export const store = {
 
 export const todayMonth = () => monthIndex(new Date());
 export const deviceId = () => { let id = store.get('device'); if (!id) { id = randomId('dev'); store.set('device', id); } return id; };
-export const settings = () => ({ channel: 'email', budget: 25, preset: 'billplz_basic', mode: 'model', typicalGift: null, responsePer100: null, ...store.get('settings', {}) });
+export const settings = () => ({ channel: 'email', budget: 25, preset: 'billplz_basic', mode: 'blend', typicalGift: null, responsePer100: null, ...store.get('settings', {}) });
 export const preset = () => FEE_PRESETS[settings().preset] ?? FEE_PRESETS.billplz_basic;
 
 const ledgerStore = { read: () => store.get('ledger', []), append(entry) { store.set('ledger', [...store.get('ledger', []), entry]); } };

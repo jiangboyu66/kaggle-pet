@@ -20,14 +20,25 @@
 
   <section class="card">
     <h2>What the model does, and how it was tested</h2>
-    <p>The model has two small parts: the chance that a donor gives if asked now, and the size of the gift if they do. Donors are ranked by chance × size. It uses 20 numbers computed from the gift log and runs in your browser.</p>
-    <p>We tested it on real donations: 191,779 lapsed donors of a US national veterans' organisation (KDD Cup 1998). The model was fitted on half and scored on the other half, which it had never seen.</p>
+    <p>The model has two small parts: the chance that a donor gives if asked now, and the size of the gift if they do. Chance × size is the money one ask is expected to bring in. It uses 20 numbers computed from the gift log and runs in your browser.</p>
+    <p>The list is ordered by two things together: where a donor stands on the model's estimate, and where they stand on the simplest rule a fundraiser would use, “largest past gift first”. The two tests below are why.</p>
+
+    <h3>Test 1: donors of the same charity, whom the model had not seen</h3>
+    <p>Real donations from 191,779 lapsed donors of a US national veterans' organisation (KDD Cup 1998). The model was fitted on half of them and scored on the other half.</p>
     <div id="validation"><p class="muted">Loading the results…</p></div>
-    <p>Three things we learned and built in:</p>
+
+    <h3>Test 2: a different charity</h3>
+    <p>Real donations from 50,083 past donors of a US civil-liberties nonprofit (Karlan and List, 2007). The model was not fitted on any of them. Their file has fewer details, so this test uses a smaller version of the model.</p>
+    <div id="second"><p class="muted">Loading the results…</p></div>
+
+    <p>What we learned and built in:</p>
     <ul>
-      <li><strong>Ranking by “most likely to give” does not work.</strong> It raised no more than picking people at random, because people who give often give little.</li>
+      <li><strong>A model fitted on one charity should not be trusted alone on another.</strong> That is test 2. So the app ranks by the model and the hand rule together, and the hand rule alone is one click away.</li>
+      <li><strong>Ranking by “most likely to give” is not enough.</strong> On the first charity it raised no more than picking people at random, because people who give often give little. On the second it beat random but raised about a third less than “largest past gift first” at the top of the list.</li>
+      <li><strong>How many people answer differs from charity to charity.</strong> <span id="level-note">The second charity's donors answered far less often than the model expected.</span> So you can enter your own “gifts per 100 asks”, and after 100 asks the app offers to set it from your own results.</li>
+      <li><strong>One shelter cannot test a ranking on its own results.</strong> Gifts are too rare. With 5,000 asks our check confirms a ranking that really is better only about one time in six. It needs 10,000 asks or more, which is a platform-sized file. The app says so.</li>
       <li><strong>A bigger model was not worth it.</strong> Gradient boosting on the same inputs was no better beyond noise. A version with 470 columns scored higher only by using US census fields no shelter has. We removed both.</li>
-      <li><strong>Matching grants help, but cannot be aimed.</strong> In a randomised experiment on 50,083 donors (Karlan and List, 2007) a match offer raised the response rate. A model to pick who should get the match did not beat chance, so we do not ship one.</li>
+      <li><strong>Matching grants help, but cannot be aimed.</strong> In the randomised experiment behind test 2, a match offer raised the response rate. A model to pick who should get the match did not beat chance, so we do not ship one.</li>
     </ul>
     <p>The full analysis is in the Kaggle notebook attached to our write-up.</p>
   </section>
@@ -69,7 +80,8 @@
   <section class="card">
     <h2>Limits</h2>
     <ul>
-      <li>The test data is American and from 1997. We have not tested this with Malaysian donors.</li>
+      <li>Both test charities are American, and their appeals were letters sent in 1997 and 2005. We have not tested this with Malaysian donors.</li>
+      <li>The second charity's file allowed only a smaller version of the model to be tested there. The idea of ranking by model and rule together came after we had seen both files; only the balance between the two was set blind. A third charity would be the real test.</li>
       <li>The model was tested on donors whose last gift was 4 to 27 months ago. Outside that window the app shows a warning.</li>
       <li>Amounts are rescaled so a group's typical gift lines up with the typical gift in the test data. That is an assumption.</li>
       <li>Contacting past donors is subject to local law on personal data and fundraising. A group should take local advice before using this with real donors.</li>
@@ -81,16 +93,34 @@ import { frame, h, $, fill, loadModel } from './js/app.js';
 frame('about.html');
 loadModel().then((m) => {
   const v = m.validation, t = v.per_1000_asks_top20;
+  const usd = (x) => (x < 0 ? '−$' : '$') + Math.abs(x).toLocaleString('en');
   const names = Object.keys(t).filter((k) => !/470|9 features|Boosting, 20/.test(k));
   const max = Math.max(...names.map((k) => t[k].dollars));
   fill($('#validation'),
     h('p', {}, `US dollars raised per 1,000 asks on ${v.holdout_donors.toLocaleString('en')} unseen donors, when asking the top 20% (95% interval in brackets):`),
-    h('div', { class: 'table-wrap' }, h('table', {}, h('tbody', {}, names.map((k) => h('tr', {},
-      h('td', { style: /ours/.test(k) ? 'font-weight:700' : null }, k.replace(' (ours)', ' (ours, the one in this app)')),
-      h('td', { class: 'num' }, '$' + t[k].dollars.toLocaleString('en')), h('td', { class: 'num muted' }, `[${t[k].lo.toLocaleString('en')}, ${t[k].hi.toLocaleString('en')}]`),
-      h('td', { style: 'width:40%' }, h('div', { class: 'progress', 'aria-hidden': 'true' }, h('span', { style: `width:${(100 * t[k].dollars / max).toFixed(0)}%;background:${/ours/.test(k) ? 'var(--accent)' : '#9aa3af'}` })))))))),
-    h('p', {}, `Against the best hand rule the model raised $${v.ours_minus_best_rule_top20.dollars} more per 1,000 asks (95% interval $${v.ours_minus_best_rule_top20.lo} to $${v.ours_minus_best_rule_top20.hi}). That is a real but modest gain. The app lets you switch to the hand rule at any time.`));
-}).catch(() => fill($('#validation'), h('p', { class: 'note warn' }, 'The results could not be loaded. They are in the notebook.')));
+    h('div', { class: 'table-wrap' }, h('table', { class: 'compare' }, h('tbody', {}, names.map((k) => h('tr', {},
+      h('td', { class: 'name', style: /ours/.test(k) ? 'font-weight:700' : null }, k.replace(' (ours)', ' (ours, the model in this app)')),
+      h('td', { class: 'num' }, usd(t[k].dollars)), h('td', { class: 'num muted' }, `[${t[k].lo.toLocaleString('en')}, ${t[k].hi.toLocaleString('en')}]`),
+      h('td', { class: 'bar', style: 'width:40%' }, h('div', { class: 'progress', 'aria-hidden': 'true' }, h('span', { style: `width:${(100 * t[k].dollars / max).toFixed(0)}%;background:${/ours/.test(k) ? 'var(--accent)' : '#9aa3af'}` })))))))),
+    h('p', {}, `Against the best hand rule the model raised ${usd(v.ours_minus_best_rule_top20.dollars)} more per 1,000 asks (95% interval ${usd(v.ours_minus_best_rule_top20.lo)} to ${usd(v.ours_minus_best_rule_top20.hi)}). That is a real but modest gain, on donors of the same charity.`));
+
+  // Test 2 and the ranking the app uses. Every sentence below is worked out from the numbers, not written by hand.
+  const word = (d) => (d.hi < 0 ? '▼ clearly lower' : d.lo > 0 ? '▲ clearly higher' : '≈ no clear difference');
+  const tests = v.blend.tests, second = tests.filter((x) => !/KDD/.test(x.test)), first = tests.filter((x) => /KDD/.test(x.test));
+  const count = (rows, key, test) => rows.filter((x) => test(x[key])).length;
+  const aloneWorse = count(second, 'model_minus_rule', (d) => d.hi < 0), bothWorse = count(tests, 'blend_minus_rule', (d) => d.hi < 0), bothBetter = count(tests, 'blend_minus_rule', (d) => d.lo > 0);
+  const cell = (dollars, d) => h('td', { class: 'num' }, usd(dollars), h('br'), h('span', { class: 'small muted' }, word(d)));
+  fill($('#second'),
+    h('p', {}, 'US dollars raised per 1,000 asks on half of these donors (the other half was used to set the balance between model and rule). Under each figure: how it compares with the hand rule, by a 95% interval.'),
+    h('div', { class: 'table-wrap' }, h('table', { class: 'compare' },
+      h('thead', {}, h('tr', {}, ['Asked', 'Hand rule (largest past gift first)', 'Model alone', 'Model and hand rule together (this app)'].map((x, i) => h('th', { class: i ? 'num' : null }, x)))),
+      h('tbody', {}, second.map((x) => h('tr', {}, h('td', {}, `top ${Math.round(100 * x.share)}%`), h('td', { class: 'num' }, usd(x.rule)), cell(x.model, x.model_minus_rule), cell(x.blend, x.blend_minus_rule)))))),
+    h('p', {}, `On this second charity the model alone raised clearly less than the hand rule in ${aloneWorse} of ${second.length} list sizes. `,
+      bothWorse === 0 ? `Used together with the rule it was never clearly worse than the rule, on either charity, and clearly better in ${bothBetter} of the ${tests.length} comparisons` : `Used together with the rule it was clearly worse in ${bothWorse} and clearly better in ${bothBetter} of the ${tests.length} comparisons across both charities`,
+      ` (on the first charity: clearly better at ${count(first, 'blend_minus_rule', (d) => d.lo > 0)} of ${first.length} list sizes). That is the order this app uses.`));
+  const ratio = v.second_organisation?.level_ratio;
+  if (ratio) $('#level-note').textContent = `The second charity's donors answered at ${Math.round(100 * ratio)}% of the rate the model expected.`;
+}).catch(() => { for (const id of ['#validation', '#second']) fill($(id), h('p', { class: 'note warn' }, 'The results could not be loaded. They are in the notebook.')); });
 </script>
 <noscript><p style="padding:1rem">This page needs JavaScript to show the results table.</p></noscript>
 </body>

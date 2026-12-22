@@ -59,7 +59,7 @@ try {
   const page = watch(await ctx.newPage());
 
   // 1. Empty pages say what to do and show no placeholders.
-  for (const [path, text] of [['', 'No donors yet'], ['give.html', 'A donor reaches this page through a personal link'], ['ledger.html', 'The ledger is empty'], ['about.html', /ours, the one in this app/]]) {
+  for (const [path, text] of [['', 'No donors yet'], ['give.html', 'A donor reaches this page through a personal link'], ['ledger.html', 'The ledger is empty'], ['about.html', /ours, the model in this app/]]) {
     await page.goto(base + path);
     await page.getByText(text).first().waitFor();
     await clean(page, `empty ${path || 'index.html'}`);
@@ -70,6 +70,7 @@ try {
   await page.getByRole('button', { name: 'Load demo donor file' }).click();
   await page.locator('tbody tr').first().waitFor();
   assert.equal(await page.locator('.badge.ask').count(), 25, 'default budget of 25 asks');
+  assert.equal(await page.getByLabel('Rank by').inputValue(), 'blend', 'the list starts on the ranking the notebook recommends');
   for (const width of [1920, 1440, 1280, 1024, 768, 390, 360]) {
     await page.setViewportSize({ width, height: 900 });
     await inView(page, page.getByRole('button', { name: 'Create appeal' }).first(), 'the first “Create appeal” button');
@@ -107,9 +108,13 @@ try {
   await page.waitForFunction(() => document.querySelectorAll('.badge.not_worth_it').length === 0);
   await page.getByLabel('Gifts per 100 asks').fill('');
   await page.getByLabel('Rank by').selectOption('rule');
-  await page.getByText('Ranked by the hand rule').waitFor();
+  await page.getByText('Ranked by the hand rule:').waitFor();
+  await page.getByText('Ranking check: the list is ranked by the hand rule itself').waitFor();
   await clean(page, 'hand rule');
   await page.getByLabel('Rank by').selectOption('model');
+  await page.getByText(/Ranking check: compares the ranking in use with the hand rule .* once 10,000 asks/).waitFor();
+  await clean(page, 'model alone');
+  await page.getByLabel('Rank by').selectOption('blend');
   await page.getByLabel('How many people can you ask?').fill('');   // empty input must not break the page
   await page.waitForFunction(() => document.querySelectorAll('.badge.ask').length === 0);
   await clean(page, 'empty budget');
@@ -119,6 +124,7 @@ try {
   // 5. Why this donor, then an appeal link.
   await row.getByRole('button', { name: 'Judge Test Donor' }).click();
   await page.getByText('Chance of a gift if asked now').waitFor();
+  await page.getByText('The list is ordered by two things together').waitFor();
   await clean(page, 'why dialog');
   await snap(page, 'why');
   await page.locator('#detail-dialog').getByRole('button', { name: 'Close' }).click();
@@ -267,7 +273,21 @@ try {
 
   // 14. About page shows the validation table from the model file.
   await page.goto(base + 'about.html');
-  await page.getByText(/ours, the one in this app/).waitFor();
+  await page.getByText(/ours, the model in this app/).waitFor();
+  // Test 2: the second charity, with the model alone clearly behind the hand rule and the app's ranking not behind.
+  const secondTest = page.locator('#second');
+  await secondTest.getByText('Model and hand rule together (this app)').waitFor();
+  assert.equal(await secondTest.locator('tbody tr').count(), 4);
+  assert.match(await secondTest.locator('tbody tr').first().innerText(), /top 10%[\s\S]*▼ clearly lower[\s\S]*≈ no clear difference/);
+  await secondTest.getByText(/never clearly worse than the rule, on either charity/).waitFor();
+  await page.getByText(/answered at \d+% of the rate the model expected/).waitFor();
+  for (const width of [1280, 390, 360]) {
+    await page.setViewportSize({ width, height: 900 });
+    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), `the about page does not scroll sideways at ${width}px`);
+    assert.ok(await page.evaluate(() => [...document.querySelectorAll('main .table-wrap')].every((w) => w.scrollWidth <= w.clientWidth)), `every table on the about page fits at ${width}px`);
+    if (shots) await page.screenshot({ path: `${shots}/about-${width}.png`, fullPage: true });
+  }
+  await page.setViewportSize({ width: 1280, height: 900 });
   await clean(page, 'about');
   await snap(page, 'about');
 

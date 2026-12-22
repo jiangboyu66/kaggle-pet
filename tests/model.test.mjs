@@ -2,7 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { FEATURES, featuresFromGiftLog, monthIndex } from '../site/js/core/features.js';
-import { checkModel, scoreFeatures, scoreDonor, median } from '../site/js/core/model.js';
+import { checkModel, scoreFeatures, scoreDonor, median, blendScores } from '../site/js/core/model.js';
+import { modelBeatsRule, LEVEL_PRIOR_GIFTS, LEVEL_MIN_ASKS, RANKING_MIN_ASKS } from '../site/js/core/rules.js';
 
 const read = (p) => JSON.parse(readFileSync(new URL(p, import.meta.url)));
 const model = checkModel(read('../site/model/model.json'));
@@ -29,6 +30,24 @@ test('feature builder matches the notebook on 200 synthetic gift logs', () => {
     got.forEach((v, i) => assert.ok(close(v, f.features[i]), `${FEATURES[i]}: ${v} vs ${f.features[i]}`));
   }
   assert.ok(withFeatures > 150);
+});
+
+test('blended ranking and ranking check match the notebook on samples of real outcomes', () => {
+  const fixtures = read('./fixtures/ranking_fixtures.json');
+  assert.ok(fixtures.length >= 4);
+  const verdicts = { ahead: 'model_ahead', behind: 'rule_ahead', unclear: 'no_clear_difference' };
+  for (const f of fixtures) {
+    const blended = blendScores(f.model, f.rule, f.weight);
+    blended.forEach((v, i) => assert.ok(close(v, f.blended[i], 1e-12), `blend ${v} vs ${f.blended[i]}`));
+    const got = modelBeatsRule(f.in_use.map((score, i) => ({ modelScore: score, ruleScore: f.rule[i], gift: f.gift[i] })), { minAsks: 0 });
+    assert.equal(got.verdict, verdicts[f.check.verdict]);
+    for (const key of ['diff', 'lo', 'hi']) assert.ok(close(got[key], f.check[key]), `${key}: ${got[key]} vs ${f.check[key]}`);
+  }
+});
+
+test('the app uses the blend weight and the self-check settings the notebook chose', () => {
+  assert.ok(model.blend_weight > 0 && model.blend_weight < 1, 'the notebook chose a real blend, not one ranking alone');
+  assert.deepEqual({ level_prior_gifts: LEVEL_PRIOR_GIFTS, level_min_asks: LEVEL_MIN_ASKS, ranking_min_asks: RANKING_MIN_ASKS }, model.self_check);
 });
 
 test('monthIndex reads common date formats and rejects nonsense', () => {

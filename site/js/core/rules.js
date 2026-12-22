@@ -1,6 +1,6 @@
 // Hand-written rules. None of these is a model, and the interface says so wherever they are shown.
 // Money is in sen (1 ringgit = 100 sen) so sums never pick up rounding errors.
-import { scoreDonor, ruleScore } from './model.js';
+import { scoreDonor, ruleScore, blendScores } from './model.js';
 
 /**
  * Published prices, read from each provider's own pricing page on 2026-12-21. Check them before going live.
@@ -74,8 +74,11 @@ export function askLadder(lastGiftSen) {
  *
  * @param {object} model   parsed model.json, or null to use the hand rule
  * @param {{id:string, gifts:{month:number, amount:number}[]}[]} donors  amounts in ringgit
- * @param {{todayMonth:number, typicalGift:number, costPerAskSen:number, budget:number, preset?:object, mode?:'model'|'rule',
- *   responseRate?:number}} opts
+ * @param {{todayMonth:number, typicalGift:number, costPerAskSen:number, budget:number, preset?:object,
+ *   mode?:'blend'|'model'|'rule', responseRate?:number}} opts
+ *   mode: 'blend' (default) ranks by the model's estimate and the largest past gift together; 'model' by the model's
+ *   estimate after fees and message cost; 'rule' by the largest past gift alone. Without a model the mode is 'rule'.
+ *   In every mode with a model, a donor whose expected gift does not cover the message is skipped.
  *   responseRate: the share of past donors who give when asked, for this group and this channel (0.02 = 2 in 100).
  *   The model's chances are rescaled so that their average over the file equals it. Leave it out to keep the level
  *   the model learned from the test data. Rescaling does not change the order of donors, only who is worth a paid message.
@@ -83,7 +86,7 @@ export function askLadder(lastGiftSen) {
  */
 export function planAsks(model, donors, opts) {
   const preset = opts.preset ?? FEE_PRESETS.billplz_basic;
-  const mode = model && opts.mode !== 'rule' ? 'model' : 'rule';
+  const mode = !model || opts.mode === 'rule' ? 'rule' : opts.mode === 'model' ? 'model' : 'blend';
   const rows = donors.map((donor) => {
     const past = donor.gifts.filter((g) => Number.isFinite(g.month) && g.amount > 0 && g.month <= opts.todayMonth);
     const lastAgo = past.length ? opts.todayMonth - Math.max(...past.map((g) => g.month)) : null;
@@ -112,12 +115,15 @@ export function planAsks(model, donors, opts) {
   }
 
   let asked = 0;
-  const ranked = rows.filter((r) => !r.settled).map((r) => ({ ...r, rank: mode === 'model' ? r.netSen : r.ruleScore })).sort((a, b) => b.rank - a.rank);
+  const open = rows.filter((r) => !r.settled);
+  const blended = mode === 'blend' ? blendScores(open.map((r) => r.expectedSen), open.map((r) => r.ruleScore), model.blend_weight ?? 0.5) : null;
+  const ranked = open.map((r, i) => ({ ...r, rank: mode === 'blend' ? blended[i] : mode === 'model' ? r.netSen : r.ruleScore }))
+    .sort((a, b) => b.rank - a.rank || (b.netSen ?? 0) - (a.netSen ?? 0));
   for (const row of ranked) {
     if (row.recency < TOO_RECENT_MONTHS) {
       row.decision = 'too_recent';
       row.reason = `Gave within the last ${TOO_RECENT_MONTHS} months. Thank them instead.`;
-    } else if (mode === 'model' && row.netSen <= 0) {
+    } else if (mode !== 'rule' && row.netSen <= 0) {
       row.decision = 'not_worth_it';
       row.reason = 'The expected gift after fees is below what this message costs to send.';
     } else if (asked >= opts.budget) {
@@ -125,7 +131,8 @@ export function planAsks(model, donors, opts) {
       row.reason = 'Worth asking, but outside this month\'s number of asks.';
     } else {
       row.decision = 'ask';
-      row.reason = mode === 'model' ? 'Expected gift after fees is above the cost of asking.' : 'Ranked by largest past gift (hand rule).';
+      row.reason = mode === 'blend' ? 'High on the model\'s estimate and on largest past gift together.'
+        : mode === 'model' ? 'Expected gift after fees is above the cost of asking.' : 'Ranked by largest past gift (hand rule).';
       asked += 1;
     }
   }
@@ -136,29 +143,43 @@ export function planAsks(model, donors, opts) {
     .sort((x, y) => group[x.decision] - group[y.decision] || x.order - y.order);
 }
 
+/** Below this many asks with a known outcome the ranking check stays silent. Chosen in the notebook (section 8). */
+export const RANKING_MIN_ASKS = 10000;
+
 /**
- * Compares the model's ranking with the hand rule's on a group's own past asks.
- * Each outcome: { modelScore, ruleScore, gift } where gift is what the ask brought in (0 if nothing).
+ * 1 for the k highest scores and 0 for the rest. Scores tied at the cut-off share the places that are left, which is
+ * what breaking ties at random gives on average. Mirrors top_weights() in the notebook.
+ */
+export function topWeights(scores, k) {
+  const cut = [...scores].sort((a, b) => b - a)[k - 1];
+  let above = 0, tied = 0;
+  for (const v of scores) { if (v > cut) above += 1; else if (v === cut) tied += 1; }
+  const part = (k - above) / tied;
+  return scores.map((v) => (v > cut ? 1 : v === cut ? part : 0));
+}
+
+/**
+ * Compares the ranking in use with the hand rule's on a group's own past asks.
+ * Each outcome: { modelScore, ruleScore, gift } where modelScore is the score the list was ordered by when the ask
+ * was made, ruleScore the hand rule's score, and gift what the ask brought in (0 if nothing).
  *
  * Takes the top `share` of the asks under each ranking and looks at the difference in money per ask, with a 95%
  * interval (paired difference, normal approximation). An ask picked by both rankings cancels out, so only the asks
  * on which the two disagree move the result.
  *
  * Verdicts: not_enough_data below `minAsks`; then model_ahead, rule_ahead or no_clear_difference.
- * The notebook measures how often each verdict comes up at different numbers of asks (section 9); that is where
- * the default for minAsks comes from.
+ * The notebook measures how often each verdict comes up at different numbers of asks (section 8); that is where
+ * the default for minAsks comes from. Mirrors ranking_check() in the notebook.
  */
-export function modelBeatsRule(outcomes, { share = 0.2, minAsks = 2000 } = {}) {
+export function modelBeatsRule(outcomes, { share = 0.2, minAsks = RANKING_MIN_ASKS } = {}) {
   const n = outcomes.length;
-  if (n < minAsks) return { verdict: 'not_enough_data', asks: n, needed: minAsks };
+  if (n < minAsks || n === 0) return { verdict: 'not_enough_data', asks: n, needed: minAsks };
   const k = Math.max(1, Math.floor(n * share));
-  const top = (key) => new Set(outcomes.map((o, i) => i).sort((a, b) => outcomes[b][key] - outcomes[a][key] || a - b).slice(0, k));
-  const byModel = top('modelScore'), byRule = top('ruleScore');
+  const byModel = topWeights(outcomes.map((o) => o.modelScore), k), byRule = topWeights(outcomes.map((o) => o.ruleScore), k);
   let sum = 0, sumSq = 0, model = 0, rule = 0;
   outcomes.forEach((o, i) => {
-    const m = byModel.has(i) ? 1 : 0, r = byRule.has(i) ? 1 : 0;
-    const d = o.gift * (m - r);
-    sum += d; sumSq += d * d; model += o.gift * m; rule += o.gift * r;
+    const d = o.gift * (byModel[i] - byRule[i]);
+    sum += d; sumSq += d * d; model += o.gift * byModel[i]; rule += o.gift * byRule[i];
   });
   const mean = sum / n;
   const half = (1.96 * Math.sqrt(Math.max(0, sumSq / n - mean * mean)) * Math.sqrt(n)) / k;
@@ -167,9 +188,9 @@ export function modelBeatsRule(outcomes, { share = 0.2, minAsks = 2000 } = {}) {
 }
 
 /** A group's own response level is offered as a setting once this many asks have an outcome. */
-export const LEVEL_MIN_ASKS = 50;
-/** Strength of the pull towards the test-data level, in gifts. Chosen in the notebook (section 9). */
-export const LEVEL_PRIOR_GIFTS = 2;
+export const LEVEL_MIN_ASKS = 100;
+/** Strength of the pull towards the test-data level, in gifts. Chosen in the notebook (section 8). */
+export const LEVEL_PRIOR_GIFTS = 0.5;
 
 /**
  * How a group's own results compare with what the model expected, as a level.

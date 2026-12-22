@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { askLadder, chooseRail, feeFor, giftToCover, planAsks, modelBeatsRule, responseLevel, FEE_PRESETS, MIN_ASK_SEN, LEVEL_PRIOR_GIFTS } from '../site/js/core/rules.js';
 import { signAppeal, readAppeal } from '../site/js/core/appeal.js';
+import { blendScores, shareRanks } from '../site/js/core/model.js';
 
 const model = JSON.parse(readFileSync(new URL('../site/model/model.json', import.meta.url)));
 const today = 2027 * 12 + 1;
@@ -35,7 +36,7 @@ test('ask ladder is ascending, distinct, rounded, and never below the minimum', 
 
 test('plan: recent donors are thanked, not asked; the budget is respected; rows are sorted', () => {
   const donors = [donor('recent', [1, 50]), donor('a', [14, 50], [26, 20]), donor('b', [18, 20]), donor('c', [15, 200], [30, 150]), donor('none')];
-  const plan = planAsks(model, donors, { todayMonth: today, typicalGift: 30, costPerAskSen: 0, budget: 2 });
+  const plan = planAsks(model, donors, { todayMonth: today, typicalGift: 30, costPerAskSen: 0, budget: 2, mode: 'model' });
   const by = Object.fromEntries(plan.map((r) => [r.id, r]));
   assert.equal(by.recent.decision, 'too_recent');
   assert.equal(by.none.decision, 'no_history');
@@ -54,6 +55,30 @@ test('plan: a high cost per ask removes donors whose expected gift does not cove
   assert.equal(free.filter((r) => r.decision === 'ask').length, 2);
   assert.equal(costly.find((r) => r.id === 'small').decision, 'not_worth_it');
   assert.equal(costly.find((r) => r.id === 'big').decision, 'ask');
+});
+
+test('plan: the default ranking blends the model with the largest past gift', () => {
+  // "big-once" has the largest gift but the model rates "steady" higher. Each tops one ranking.
+  const donors = [donor('steady', [13, 60], [19, 60], [25, 60], [31, 60]), donor('big-once', [26, 400]), donor('small', [20, 10]), donor('mid', [16, 30], [28, 30])];
+  const opts = { todayMonth: today, typicalGift: 30, costPerAskSen: 0, budget: 10 };
+  const blend = planAsks(model, donors, opts), byModel = planAsks(model, donors, { ...opts, mode: 'model' }), byRule = planAsks(model, donors, { ...opts, mode: 'rule' });
+  assert.deepEqual([blend[0].mode, byModel[0].mode, byRule[0].mode], ['blend', 'model', 'rule']);
+  assert.equal(byRule[0].id, 'big-once');
+  assert.equal(blend.at(-1).id, 'small', 'last on both rankings, so last in the blend');
+  const expected = blendScores(blend.map((r) => r.expectedSen), blend.map((r) => r.ruleScore), model.blend_weight ?? 0.5);
+  blend.forEach((r, i) => assert.ok(Math.abs(r.rank - expected[i]) < 1e-12));
+  assert.deepEqual(blend.map((r) => r.rank), [...blend.map((r) => r.rank)].sort((x, y) => y - x));
+  // The amounts shown do not depend on how the list is ordered.
+  for (const r of blend) assert.equal(r.expectedSen, byModel.find((m) => m.id === r.id).expectedSen);
+});
+
+test('share ranks: ties share a position, and the blend follows the notebook definition', () => {
+  assert.deepEqual(shareRanks([10, 30, 20]), [1 / 3, 1, 2 / 3]);
+  assert.deepEqual(shareRanks([5, 5, 5, 9]), [0.5, 0.5, 0.5, 1]);
+  assert.deepEqual(shareRanks([]), []);
+  assert.deepEqual(blendScores([1, 2], [2, 1], 0.5), [0.75, 0.75]);
+  assert.deepEqual(blendScores([1, 2], [2, 1], 1), [0.5, 1]);
+  assert.deepEqual(blendScores([1, 2], [2, 1], 0), [1, 0.5]);
 });
 
 test('plan: rule mode ranks by largest past gift and works without a model', () => {
@@ -109,19 +134,19 @@ test('model-versus-rule check: waits for enough asks, then says which is ahead, 
   let seed = 3;
   const random = () => ((seed = (seed * 1664525 + 1013904223) % 4294967296) / 4294967296);
   assert.equal(modelBeatsRule([]).verdict, 'not_enough_data');
-  assert.equal(modelBeatsRule(Array.from({ length: 1999 }, () => ({ modelScore: 1, ruleScore: 1, gift: 0 }))).needed, 2000);
+  assert.equal(modelBeatsRule(Array.from({ length: 9999 }, () => ({ modelScore: 1, ruleScore: 1, gift: 0 }))).needed, 10000);
   const make = (n, score) => Array.from({ length: n }, () => { const m = random(), r = random(); return { modelScore: m, ruleScore: r, gift: score(m, r) > 0.8 ? 5000 : 0 }; });
-  const modelGood = modelBeatsRule(make(6000, (m) => m));
+  const modelGood = modelBeatsRule(make(12000, (m) => m));
   assert.equal(modelGood.verdict, 'model_ahead');
   assert.ok(modelGood.lo > 0 && modelGood.model > modelGood.rule);
-  const ruleGood = modelBeatsRule(make(6000, (m, r) => r));
+  const ruleGood = modelBeatsRule(make(12000, (m, r) => r));
   assert.equal(ruleGood.verdict, 'rule_ahead');
   assert.ok(ruleGood.hi < 0);
-  const noise = modelBeatsRule(Array.from({ length: 6000 }, () => ({ modelScore: random(), ruleScore: random(), gift: random() > 0.95 ? 5000 : 0 })));
+  const noise = modelBeatsRule(Array.from({ length: 12000 }, () => ({ modelScore: random(), ruleScore: random(), gift: random() > 0.95 ? 5000 : 0 })));
   assert.equal(noise.verdict, 'no_clear_difference');
   assert.ok(noise.lo <= 0 && noise.hi >= 0);
   // Two rankings that pick the same people cannot differ.
-  const same = modelBeatsRule(Array.from({ length: 3000 }, (_, i) => ({ modelScore: i, ruleScore: i, gift: i % 7 === 0 ? 2000 : 0 })));
+  const same = modelBeatsRule(Array.from({ length: 3000 }, (_, i) => ({ modelScore: i, ruleScore: i, gift: i % 7 === 0 ? 2000 : 0 })), { minAsks: 2000 });
   assert.deepEqual([same.verdict, same.diff, same.lo, same.hi], ['no_clear_difference', 0, 0, 0]);
 });
 

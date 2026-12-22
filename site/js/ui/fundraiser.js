@@ -130,7 +130,7 @@ function render() {
     const { plan, opts, list } = currentPlan();
     const asked = plan.filter((r) => r.decision === 'ask');
     const skipped = plan.filter((r) => r.decision === 'not_worth_it').length;
-    const usingModel = plan[0]?.mode === 'model';
+    const usingModel = plan.length > 0 && plan[0].mode !== 'rule'; // the model's estimates are in play, alone or blended
     const sum = (f) => asked.reduce((t, r) => t + (f(r) || 0), 0);
     const expected = sum((r) => r.expectedSen), fees = sum((r) => r.expectedSen * r.rail.feeShare), sendCost = asked.length * opts.costPerAskSen;
     const auto = plan[0]?.meanModelChance;
@@ -147,7 +147,7 @@ function render() {
     if (!list.length) return void fill(box, h('p', { class: 'muted' }, 'No donors yet. Load the demo file, upload a CSV, or add one donor by hand.'));
     const notes = [];
     if (modelError) notes.push(h('div', { class: 'note warn', role: 'status' }, 'The model could not be loaded, so the list is ranked by the hand rule (largest past gift first). ', h('button', { class: 'link', onclick: init }, 'Try again')));
-    if (!usingModel && !modelError) notes.push(h('div', { class: 'note info' }, 'Ranked by the hand rule: largest past gift first. No expected amounts are shown because the rule does not estimate them.'));
+    if (list.length && !usingModel && !modelError) notes.push(h('div', { class: 'note info' }, 'Ranked by the hand rule: largest past gift first. No expected amounts are shown because the rule does not estimate them.'));
     const dupes = findDuplicateDonors(list);
     if (dupes.length) notes.push(h('div', { class: 'note warn' }, `${dupes.length} donor${dupes.length > 1 ? 's look' : ' looks'} like a repeat of another row (same name and gifts), for example ${dupes[0].join(' and ')}. Check before asking twice.`));
     const outside = asked.filter((r) => r.outsideTestedRange).length;
@@ -187,7 +187,11 @@ function selfCheck(plan) {
   }
   const asks = appeals();
   const level = responseLevel(asks.filter((a) => a.modelChance != null).map((a) => ({ modelChance: a.modelChance, gave: paidBy[a.appealId] > 0 })));
-  const rank = modelBeatsRule(asks.filter((a) => a.modelScore != null).map((a) => ({ modelScore: a.modelScore, ruleScore: a.ruleScore, gift: paidBy[a.appealId] ?? 0 })));
+  // Only appeals made under the ranking now in use: scores from different rankings cannot be compared with each other.
+  // `modelScore` is the field appeals saved by an earlier version carry; they were ranked by the model alone.
+  const mode = plan[0]?.mode;
+  const scoreOf = (a) => ((a.rankMode ?? (a.modelScore != null ? 'model' : null)) === mode ? a.rankScore ?? a.modelScore ?? null : null);
+  const rank = modelBeatsRule(asks.filter((a) => scoreOf(a) != null).map((a) => ({ modelScore: scoreOf(a), ruleScore: a.ruleScore, gift: paidBy[a.appealId] ?? 0 })));
   const plural = (n, word) => `${n.toLocaleString('en')} ${word}${n === 1 ? '' : 's'}`;
   const mean = plan[0]?.meanModelChance;
 
@@ -202,17 +206,18 @@ function selfCheck(plan) {
   }
 
   const money = (sen) => rm(Math.round(sen));
-  const rankLine = rank.verdict === 'not_enough_data'
-    ? `Ranking check: compares the model with the hand rule on your own results once ${rank.needed.toLocaleString('en')} asks have an outcome. Fewer than that cannot tell them apart.`
-    : rank.verdict === 'model_ahead' ? `Ranking check on ${plural(rank.asks, 'ask')}: the model’s top fifth brought in ${money(rank.diff)} more per ask than the hand rule’s (95% interval ${money(rank.lo)} to ${money(rank.hi)}). Keep the model.`
-    : rank.verdict === 'rule_ahead' ? `Ranking check on ${plural(rank.asks, 'ask')}: the hand rule’s top fifth brought in ${money(-rank.diff)} more per ask than the model’s (95% interval ${money(-rank.hi)} to ${money(-rank.lo)}). Switch “Rank by” to the hand rule.`
-    : `Ranking check on ${plural(rank.asks, 'ask')}: no clear difference between the model and the hand rule (95% interval ${money(rank.lo)} to ${money(rank.hi)} per ask).`;
+  const rankLine = mode === 'rule' ? 'Ranking check: the list is ranked by the hand rule itself, so there is nothing to compare it with.'
+    : rank.verdict === 'not_enough_data'
+    ? `Ranking check: compares the ranking in use with the hand rule on your own results once ${rank.needed.toLocaleString('en')} asks have an outcome. With fewer, gifts are too rare to tell two rankings apart; this check is for a platform-sized file.`
+    : rank.verdict === 'model_ahead' ? `Ranking check on ${plural(rank.asks, 'ask')}: the top fifth under the ranking in use brought in ${money(rank.diff)} more per ask than the hand rule’s top fifth (95% interval ${money(rank.lo)} to ${money(rank.hi)}). Keep it.`
+    : rank.verdict === 'rule_ahead' ? `Ranking check on ${plural(rank.asks, 'ask')}: the hand rule’s top fifth brought in ${money(-rank.diff)} more per ask than the ranking in use (95% interval ${money(-rank.hi)} to ${money(-rank.lo)}). Switch “Rank by” to the hand rule.`
+    : `Ranking check on ${plural(rank.asks, 'ask')}: no clear difference between the ranking in use and the hand rule (95% interval ${money(rank.lo)} to ${money(rank.hi)} per ask).`;
   return h('div', { id: 'self-check', class: 'small ' + (rank.verdict === 'rule_ahead' ? 'note warn' : 'muted') },
     h('p', {}, h('strong', {}, 'Checks on your own results. '), levelLine), h('p', {}, rankLine));
 }
 
 function showDetail(r) {
-  const f = r.features, usingModel = r.mode === 'model';
+  const f = r.features, usingModel = r.mode !== 'rule';
   fill($('#detail'),
     h('h2', { id: 'dt-title' }, r.name ?? r.id),
     h('p', {}, h('span', { class: 'badge ' + r.decision }, DECISION[r.decision]), ' ', r.reason),
@@ -225,7 +230,9 @@ function showDetail(r) {
       r.rail.options.filter((o) => o.id !== r.rail.id).map((o) => `${o.name} would cost ${rm(o.feeSen)}`).join('; '), '.') : null,
     usingModel && r.responseScale !== 1 && f ? h('p', { class: 'small muted' }, `The chance is the model’s ${pct(r.modelChance)} rescaled to your setting of ${settings().responsePer100} gifts per 100 asks.`) : null,
     usingModel && r.outsideTestedRange ? h('div', { class: 'note warn' }, 'This donor’s last gift is outside the 4 to 27 month window the model was tested on.') : null,
-    usingModel ? h('p', { class: 'small muted' }, 'People who give often tend to give little. The model ranks by expected money, not by the chance alone.') : null,
+    usingModel ? h('p', { class: 'small muted' }, r.mode === 'blend'
+      ? 'The list is ordered by two things together: the model’s expected gift and the donor’s largest past gift. On real donations from two organisations, using both was never worse than either alone.'
+      : 'People who give often tend to give little. The model ranks by expected money, not by the chance alone.') : null,
     h('div', { class: 'row', style: 'justify-content:flex-end' }, h('button', { onclick: () => $('#detail-dialog').close() }, 'Close')));
   $('#detail-dialog').showModal();
 }
@@ -249,7 +256,7 @@ function createAppeal(r) {
       try {
         const verdict = withLimiter((lim) => assessAppeal({ donorId: r.id, fundraiserId: 'demo-fundraiser', now: Date.now() }, lim));
         if (verdict.action !== 'allow') return void fill(out, h('div', { class: 'note bad', role: 'alert' }, verdict.reasons.join(' ')));
-        const a = { appealId: randomId('ap'), donorId: r.id, donorName: r.name, billId: pick.value, ladder: r.ladder, createdAt: Date.now(), modelScore: r.expectedSen ?? null, modelChance: r.modelChance ?? null, ruleScore: r.ruleScore };
+        const a = { appealId: randomId('ap'), donorId: r.id, donorName: r.name, billId: pick.value, ladder: r.ladder, createdAt: Date.now(), rankMode: r.mode, rankScore: r.mode === 'rule' ? null : r.rank, modelChance: r.modelChance ?? null, ruleScore: r.ruleScore };
         a.token = await signAppeal({ appealId: a.appealId, donorId: a.donorId, billId: a.billId, ladder: a.ladder, expires: Date.now() + 30 * 86_400_000 }, DEMO_SECRET);
         store.set('appeals', [a, ...appeals()]);
         fill(choose);

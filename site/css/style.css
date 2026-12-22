@@ -40,6 +40,13 @@ th, td { text-align:left; padding:.45rem .55rem; border-bottom:1px solid var(--l
 th { font-size:.8rem; text-transform:uppercase; letter-spacing:.03em; color:var(--muted); }
 td.num, th.num { text-align:right; font-variant-numeric:tabular-nums; }
 td.wrap { white-space:normal; min-width:14rem; }
+table.compare th, table.compare td { white-space:normal; }
+table.compare th { text-transform:none; letter-spacing:0; font-size:.85rem; }
+table.compare td:first-child, table.compare th:first-child { white-space:nowrap; }
+table.compare td.name { white-space:normal; }
+table.compare td.num { white-space:nowrap; }
+table.compare td.num .small { white-space:normal; }
+@media (max-width:640px) { table.compare td.bar { display:none; } table.compare th, table.compare td { padding:.4rem .3rem; } }
 .badge { display:inline-block; padding:.1rem .5rem; border-radius:999px; font-size:.8rem; font-weight:600; background:#eee; }
 .badge.ask, .badge.paid, .badge.allocated, .badge.disbursed { background:var(--ok-bg); color:var(--ok); }
 .badge.over_budget, .badge.pledged, .badge.too_recent { background:var(--warn-bg); color:var(--warn); }
