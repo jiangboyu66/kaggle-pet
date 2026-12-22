@@ -72,12 +72,13 @@ const snap = async (page, name) => {
   await page.evaluate(() => new Promise((r) => { scrollTo(0, 0); requestAnimationFrame(() => requestAnimationFrame(r)); }));
 };
 const errors = [];
+let answered = 0; // calls from the pages that the server answered (the browser's own permission requests before them are not seen here)
 // A refusal the test provokes on purpose (401, 409, 429) is logged by the browser as a failed resource; that is the
 // point of those steps. What is never expected: a script error, any other console error, or a 5xx from the server.
 const watch = (page) => {
   page.on('pageerror', (e) => errors.push(String(e)));
   page.on('console', (m) => { if (m.type() === 'error' && !/^Failed to load resource/.test(m.text())) errors.push(m.text()); });
-  page.on('response', (r) => { if (r.url().startsWith(api) && r.status() >= 500) errors.push(`${r.status()} from ${r.request().method()} ${r.url()}`); });
+  page.on('response', (r) => { if (!r.url().startsWith(api)) return; answered += 1; if (r.status() >= 500) errors.push(`${r.status()} from ${r.request().method()} ${r.url()}`); });
   return page;
 };
 async function clean(page, where) {
@@ -103,7 +104,7 @@ try {
   const pocket = await device({ width: 390, height: 844 }), phone = watch(await pocket.newPage());
 
   // 1. Looking costs the server nothing: the list is ranked in the browser, and no demo space exists until it is needed.
-  const spacesBefore = (await call('GET', '/api/health')).json.usedToday.spaces;
+  const usedBefore = (await call('GET', '/api/health')).json.usedToday, spacesBefore = usedBefore.spaces;
   await page.goto(base);
   await page.locator('table.plan tbody tr').first().waitFor();
   assert.equal(await page.locator('.badge.ask').count(), 25);
@@ -252,10 +253,50 @@ try {
   await page.locator('#server-down').getByText('Not connected.').waitFor();
   await page.getByText('The ledger could not be loaded from the server, so nothing is shown here.').waitFor();
   await clean(page, 'ledger page with the server away');
+
+  // 10b. With the server away the visitor may carry on in the browser-only demo. It is offered, not done for them;
+  //      it is another ledger, kept in this browser; every page says so; and one click goes back to the server.
+  await page.goto(base + 'index.html');
+  assert.equal(await page.locator('#without-server').count(), 0, 'nothing switches by itself');
+  await page.locator('#server-down').getByRole('button', { name: 'use the browser-only demo for now' }).click();
+  await page.locator('#without-server').getByText('Browser-only demo.').waitFor();
+  await page.locator('#mode-line').getByText(/^Browser-only mode, chosen on this device until \d\d:\d\d because the server did not answer/).waitFor();
+  await page.getByText('This demo keeps its data in your browser only.').waitFor();
+  assert.equal(await page.locator('#server-down').count(), 0);
+  assert.equal(await page.locator('.badge.ask').count(), 25, 'the demo campaign is there, ranked by the same model');
+  const aside = page.locator('table.plan tbody tr', { has: page.getByRole('button', { name: 'Create appeal' }) }).first();
+  await aside.getByRole('button', { name: 'Create appeal' }).click();
+  await page.getByRole('button', { name: 'Create link' }).click();
+  await page.getByText('Appeal link ready').waitFor();
+  const asideLink = (await page.locator('.linkbox').innerText()).trim();
+  await page.locator('#detail-dialog').getByRole('button', { name: 'Close' }).click();
+  await snap(page, 'without-server');
+  const tab = watch(await desk.newPage());                                // the same browser: that is where this ledger is
+  await tab.goto(asideLink);
+  await tab.getByRole('button', { name: /^Give RM / }).waitFor();
+  await tab.waitForTimeout(1200);
+  await tab.getByRole('button', { name: /^Give RM / }).click();
+  await tab.getByRole('button', { name: 'Simulate: payment succeeded' }).click();
+  await tab.getByText(/^Assigned to .*’s bill/).waitFor();
+  await tab.getByText('In this demo the ledger is kept in this browser', { exact: false }).waitFor();
+  await clean(tab, 'donor page of the browser-only demo, with a server configured');
+  // A link the server signed does not open here, and the page says why and how to get back.
+  await tab.goto('about:blank'); await tab.goto(link2);
+  await tab.getByText('This browser is set to the browser-only demo, where a link that the server signed does not work.').waitFor();
+  await tab.close();
+  await page.goto(base + 'ledger.html');
+  await page.locator('#without-server').waitFor();
+  await page.locator('#entries .badge.paid').first().waitFor();
+  assert.ok(await page.evaluate(() => Object.keys(localStorage).some((k) => k.startsWith('second-gift:v1:'))), 'the browser-only demo keeps its own data, apart from the server’s');
+  const held = (await call('GET', `/api/spaces/${mine.id}/entries`, { key: mine.adminKey })).json.entries.length;
+  await clean(page, 'ledger page of the browser-only demo, with a server configured');
+
   await mend(desk); await mend(pocket);
-  await page.reload();
+  await page.locator('#without-server').getByRole('button', { name: 'Try the server again' }).click();
   await page.locator('#entries .badge.skipped').waitFor();
   assert.equal(await page.locator('#server-down').count(), 0, 'and all is back when the server is');
+  assert.equal(await page.locator('#without-server').count(), 0);
+  assert.equal((await call('GET', `/api/spaces/${mine.id}/entries`, { key: mine.adminKey })).json.entries.length, held, 'what was done in the browser-only demo never reached the server’s ledger');
 
   // 11. The connection drops in the middle of a payment, before the bank heard of it: the page claims nothing,
   //     and "Check again" finds the checkout still open.
@@ -302,6 +343,8 @@ try {
   await phone.getByRole('alert').getByText('This link belongs to a demo space that no longer exists.').waitFor();
 
   assert.deepEqual(errors, [], 'no script errors on any page');
+  const usedAfter = (await call('GET', '/api/health')).json.usedToday;
+  console.log(`the pages made ${answered} calls that the server answered; by the server’s own count this run wrote ${usedAfter.writes - usedBefore.writes} database rows and started ${usedAfter.spaces - usedBefore.spaces} demo space(s)`);
   console.log('e2e (server mode): all steps passed');
 } catch (err) {
   if (errors.length) console.error('Errors the pages reported:\n  ' + errors.join('\n  '));
