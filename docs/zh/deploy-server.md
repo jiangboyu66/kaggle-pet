@@ -32,11 +32,13 @@ npx wrangler login
 
 **3. 部署**
 
+先确认命令提示符的结尾是 `\server>`，也就是你在 `kaggle-pet` 里面的 `server` 目录中。然后运行：
+
 ```powershell
 npx wrangler deploy
 ```
 
-第一次部署时它可能会问两件事：是否为这个项目新建数据库（答是），以及给你的账号起一个 `workers.dev` 子域名（随便起，之后会出现在网址里）。结束时它会打印一行网址，以 `https://second-gift.` 开头，以 `.workers.dev` 结尾，中间那一段是你账号的子域名。**把这一整行复制下来**，后面两步都要用。
+第一次部署时它可能会问两件事：是否为这个项目新建数据库（答是），以及给你的账号起一个 `workers.dev` 子域名。问子域名时**只输入一个名字**（小写字母、数字、连字符，例如你的 GitHub 用户名），不要输入 `https://` 或整个网址，其余部分由 Cloudflare 自动拼上。这个名字之后会出现在网址里。结束时它会打印一行网址，以 `https://second-gift.` 开头，以 `.workers.dev` 结尾，中间那一段是你账号的子域名。**把这一整行复制下来**，后面两步都要用。
 
 `https://second-gift.workers.dev`（中间没有子域名）不是任何人的服务器。找不到那一行时有两个办法：
 
@@ -76,6 +78,7 @@ node scripts/check-server.mjs https://second-gift.你的子域名.workers.dev
 
 **如果卡住：** 把终端里的原文贴给我。常见情况：
 
+- 第 3 步它问 “What do you want to name your Worker” 或 “What framework is your application using”：你不在 `server` 目录里。部署工具在没有配置文件的目录里会想把整个目录当成一个新网站来建。按 Ctrl+C 取消，`cd` 进 `server` 目录再运行。按 Cloudflare 的文档，它在你确认之前不会改动任何文件。
 - 第 5 步显示 `Could not reach … (ENOTFOUND)`：网址不对，最常见的是少了中间的子域名。按第 3 步的办法找到完整网址。子域名是刚起的话，也可能要等几分钟才生效。
 - 第 5 步显示 `answered …, but not as a Second Gift server`：网址指向了别的东西，对照第 3 步的那一行。
 - 第 5 步显示 `error 1010`：Cloudflare 把这个脚本当成了机器人。浏览器不受影响，把原文贴给我。

@@ -46,7 +46,13 @@ npx wrangler deploy     # creates the Worker and its database, and prints the se
 deploy to an account of your own, delete the `database_id` line first.** The first deploy then creates a D1 database
 for the `DB` binding and writes its id into `wrangler.jsonc`. Keep that change: commit it, so that later deploys use
 the same database. The id is an identifier, not a secret.
-If your account has no `workers.dev` subdomain yet, Wrangler asks you to choose one.
+If your account has no `workers.dev` subdomain yet, Wrangler asks you to choose one: type one name only (lower-case
+letters, digits, hyphens), not an address.
+
+Run these commands inside `server/`. Started anywhere else, `wrangler deploy` finds no configuration and offers to
+set the folder up as a new project: it asks what to name your Worker and which framework you use. If you see those
+questions, cancel with Ctrl+C and change into `server/` first. According to Cloudflare's documentation it changes no
+file before you confirm.
 
 Then give the server its signing secret: any random text of 32 characters or more. Generate one and paste it when
 asked. It is stored by Cloudflare, encrypted, and never appears in this repository.
