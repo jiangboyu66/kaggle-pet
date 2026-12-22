@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Second Gift: ledger and rescuer view</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 100 100%27%3E%3Ctext y=%27.9em%27 font-size=%2790%27%3E🐾%3C/text%3E%3C/svg%3E">
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<main>
+  <h1>Where the money went</h1>
+  <p class="muted">What a rescuer and the collecting organisation see. Every step is a new line in an append-only ledger; nothing is edited or deleted.</p>
+  <section aria-labelledby="h-bills"><h2 id="h-bills">Vet bills</h2><div id="bills"></div></section>
+  <section class="card" aria-labelledby="h-review"><h2 id="h-review">Waiting for a person to check</h2><div id="review"></div></section>
+  <section class="card" aria-labelledby="h-ledger">
+    <h2 id="h-ledger">Ledger</h2>
+    <div class="row"><button id="verify" class="primary">Verify the chain</button><button id="tamper">Test: edit an old entry</button><span id="verify-out" role="status"></span></div>
+    <div id="entries" style="margin-top:.6rem"></div>
+  </section>
+</main>
+<script type="module" src="js/ui/ledger-view.js"></script>
+<noscript><p style="padding:1rem">This demo needs JavaScript.</p></noscript>
+</body>
+</html>
