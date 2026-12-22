@@ -301,6 +301,7 @@ try {
   await click(desk, desk.loc.getByLabel('Yes', { exact: true }), { rest: 0.4 });       // consent is asked, never assumed
   const mine = desk.loc.locator('table.plan tbody tr', { hasText: 'Sofia T.' });
   await click(desk, desk.loc.getByRole('button', { name: 'Save donor' }), { after: () => mine.waitFor(), rest: 0.5 });
+  assert.match(await desk.loc.locator('#log-status').innerText(), /^Added Sofia T\. Ranked \d+ of 121: Ask\./, 'a name that ends in a full stop is not given a second one');
   const rowText = (await mine.innerText()).replace(/\s+/g, ' ');
   assert.match(rowText, /Ask/, 'the new donor is on the list to ask: ' + rowText);
   assert.match(rowText, /RM 50\b/, 'and is asked for RM 50: ' + rowText);

@@ -219,7 +219,7 @@ function setupDonorDialog() {
     if (at >= shown) shown = at + 1;
     const where = `Ranked ${at + 1} of ${plan.length}: ${DECISION[row.decision]}.`;
     const hint = row.decision === 'over_budget' ? ' Raise “How many people can you ask?” to include them.' : row.decision === 'ask' ? '' : ' ' + row.reason;
-    fill($('#log-status'), h('div', { class: 'note ok' }, `Added ${name}. ${where}${hint} Their row is highlighted below.`));
+    fill($('#log-status'), h('div', { class: 'note ok' }, `Added ${name}${name.endsWith('.') ? '' : '.'} ${where}${hint} Their row is highlighted below.`));
     lastAction = `You added ${name} by hand.`;
     render();
     document.getElementById('row-' + id)?.scrollIntoView({ block: 'center' });

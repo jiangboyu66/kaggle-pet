@@ -696,12 +696,12 @@ try {
   await p3.getByText(/Added Gave Today\. Ranked 2 of 2: Thank, don’t ask\. Gave today\./).waitFor();
   // Someone whose consent is not known is kept on the list and never asked.
   await p3.getByRole('button', { name: 'Add a donor by hand' }).click();
-  await p3.getByLabel('Name or ID').fill('Not Sure');
+  await p3.getByLabel('Name or ID').fill('Not Sure N.');                // a name that ends in a full stop is not given a second one
   await p3.getByLabel('No, or not sure').check();
   await p3.getByRole('button', { name: 'Save donor' }).click();
-  await p3.getByText(/Added Not Sure\. Ranked \d of 3: No consent\. Nothing on file says this donor has agreed to be contacted\./).waitFor();
-  await p3.locator('table.plan tbody tr', { hasText: 'Not Sure' }).locator('.badge.no_consent').waitFor();
-  assert.equal(await p3.locator('table.plan tbody tr', { hasText: 'Not Sure' }).getByRole('button', { name: 'Create appeal' }).count(), 0);
+  await p3.getByText(/Added Not Sure N\. Ranked \d of 3: No consent\. Nothing on file says this donor has agreed to be contacted\./).waitFor();
+  await p3.locator('table.plan tbody tr', { hasText: 'Not Sure N.' }).locator('.badge.no_consent').waitFor();
+  assert.equal(await p3.locator('table.plan tbody tr', { hasText: 'Not Sure N.' }).getByRole('button', { name: 'Create appeal' }).count(), 0);
   await clean(p3, 'dates in Kuala Lumpur before 08:00');
   await kl.close();
 

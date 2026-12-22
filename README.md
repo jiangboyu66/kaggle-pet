@@ -78,13 +78,14 @@ Needs Node 22.13 or newer. The site has no build step.
 
 ```sh
 npm install        # only needed for the browser tests and the film
-npm test           # 130 unit tests: notebook-to-JavaScript parity, the ledger, the rules, the server against an in-memory database
+npm test           # 135 unit tests: notebook-to-JavaScript parity, the ledger, the rules, the server against an in-memory database, the pages' module lists
 npm run serve      # http://localhost:8080, browser-only mode
 npm run e2e        # a real browser drives the whole flow in browser-only mode
 npm run e2e:server # the same against the server in Cloudflare's local runtime, fundraiser and donor on separate devices (needs `npm install` in server/)
                    # with API=<server> SITE=<site>, it drives a deployed pair instead
 node scripts/abuse-sim.mjs      # bots and simulated donors against the abuse checks
 node scripts/measure-server.mjs # requests and database rows one donor visit costs the server (needs `npm install` in server/)
+node scripts/measure-phone.mjs  # how long the donor's page takes in Chrome with a slowed processor and a held-back network
 node scripts/monitor.mjs        # is the public demo up, is it this code, does its server answer, how much of the day's allowance is used
 node scripts/make-media.mjs     # rebuilds the cover from the model file (and screenshots from a test run)
 npm run film -- out             # films the product as it runs: out/walkthrough.mp4 with captions (needs ffmpeg)
