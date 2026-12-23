@@ -193,9 +193,16 @@ async function path() {
   assert.match(await row.innerText(), /RM 50/); // amount to ask for = last gift
   assert.match(await row.getAttribute('class'), /highlight/);
   await snap(page, 'donor-added');
+  await lookAt(page, 'Cards');
+  await page.locator('.donor-card.marked', { hasText: 'Judge Test Donor' }).waitFor();
+  await snap(page, 'donor-added-as-card');
+  await lookAt(page, 'Table');
+  await page.getByRole('button', { name: 'Show all 121 donors' }).click();   // the other form starts from the top again
 
   // 4. Changing the inputs changes the plan.
   const badges = (kind) => page.locator('.badge.' + kind).count();
+  await question(page, 'people');
+  await view(page, 'question');
   await people(page, 5);
   await page.waitForFunction(() => document.querySelectorAll('.badge.ask').length === 5);
   assert.match(await changed(), /You changed how many people you can ask from 25 to 5\. No longer asked: 20 .* and 14 others Worth asking, but beyond the number/);

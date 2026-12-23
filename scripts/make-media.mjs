@@ -91,14 +91,15 @@ try {
     // [picture from the test run, file to write, width of that page in CSS pixels, height to keep in CSS pixels (all of it when absent), CSS pixels to skip at the top]
     const wanted = [
       ['-first-visit.png', 'screenshot-1-first-page.jpg', 1280, 1348],
-      ['-donor-added.png', 'screenshot-2-who-to-ask.jpg', 1280, 1604, 1876],
+      ['-donor-added-as-card.png', 'screenshot-2-who-to-ask.jpg', 1280, 2456, 2236],
       ['view-why.png', 'screenshot-3-why-this-donor.jpg', 1280],
-      ['-bill-waiting.png', 'screenshot-4-bill-being-checked.jpg', 1280, 1030],
+      ['-bill-waiting.png', 'screenshot-4-bill-being-checked.jpg', 1280, 1490],
       ['-donor-page.png', 'screenshot-5-donor-page.jpg', 390, 1545],
-      ['-receipt.png', 'screenshot-6-receipt.jpg', 390, 2335],
+      ['-receipt.png', 'screenshot-6-receipt.jpg', 390, 2310],
       ['-ledger-paid-out.png', 'screenshot-7-ledger.jpg', 1280, 2680],
-      ['-month-prepared.png', 'screenshot-8-month-of-appeals.jpg', 1280, 1012, 1930],
-      ['-about.png', 'screenshot-9-validation.jpg', 1280, 1478, 1430],
+      ['-month-prepared.png', 'screenshot-8-month-of-appeals.jpg', 1280, 1560, 2150],
+      ['-about.png', 'screenshot-9-validation.jpg', 1280, 1800, 1650],
+      ['view-question.png', 'screenshot-10-four-short-steps.jpg', 1280],
     ];
     for (const [from, to, cssWidth, keep, skip = 0] of wanted) {
       const data = (await readFile(find(from))).toString('base64');

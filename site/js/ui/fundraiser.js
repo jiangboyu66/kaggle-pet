@@ -782,10 +782,10 @@ async function makeLinks(pairs, open) {
         + (n < ids.length ? ` ${plural(ids.length - n, 'link was', 'links were')} already opened by a donor and ${ids.length - n === 1 ? 'stays' : 'stay'}.` : '')));
     } catch (err) { fail(err); }
   } }, `Take these ${plural(ids.length, 'link')} back`);
-  fill(bulkStatus, h('div', { class: 'note ' + (refused ? 'warn' : 'ok') },
+  fill(bulkStatus, h('div', { class: 'note act ' + (refused ? 'warn' : 'ok') }, h('span', {},
     made.length ? `Made ${plural(made.length, 'appeal link')}: ${splitWords(made, open)}. Each bill gets asks in proportion to what it still needs.` : 'No link was made.',
     refused ? ` ${plural(pairs.length - made.length, 'was', 'were')} refused: ${refused}` : '',
-    made.length ? [' Download the list to send them. Not sending them after all? ', undo] : null));
+    made.length ? ' Download the list to send them. Not sending them after all?' : null), made.length ? undo : null));
 }
 
 // ---------- ways into this page ----------

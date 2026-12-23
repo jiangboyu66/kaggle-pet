@@ -170,10 +170,13 @@ async function click(view, locator, { rest = 0.6, after, ...how } = {}) {
   await stage.evaluate(() => { document.body.dataset.ring = '1'; }); await shot(0.14);
   await stage.evaluate(() => { delete document.body.dataset.ring; });
   await locator.click();
+  await away();
   if (after) await after();
   await settle(view);
   await shot(rest);
 }
+/** The browser's own mouse waits on the caption band, outside the pages: otherwise it would open the menu it happens to rest on. */
+const away = () => stage.mouse.move(W / 2, H - 20);
 async function type(view, locator, text) {
   const box = await reveal(view, locator);
   await moveTo(box.x + Math.min(box.width - 16, 70), box.y + box.height / 2);
@@ -217,6 +220,7 @@ async function clickTwice(view, locator, { rest = 0.6, after, ...how } = {}) {
     await stage.evaluate(() => { delete document.body.dataset.ring; }); await shot(0.08);
   }
   await locator.dblclick();
+  await away();
   if (after) await after();
   await settle(view);
   await shot(rest);
@@ -231,7 +235,7 @@ try {
   await stage.evaluate((how) => { document.querySelector('#end-how').textContent = how; },
     PUBLIC ? `This recording was made by a script that clicks through the public demo at the address above, as it was on ${new Date().toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'Asia/Kuala_Lumpur' })}.`
       : 'This recording was made by a script that clicks through the real pages, served from a local copy of the files behind the live demo.');
-  const rows = desk.loc.locator('table.plan tbody tr');
+  const cards = desk.loc.locator('.donor-card'), flat = (text) => text.replace(/\s+/g, ' ').trim();
 
   // Before the film starts, and not shown: a rescuer puts one vet bill on file, through the same form a visitor uses.
   // The film then shows the part that protects donors, a second person checking it.
@@ -267,8 +271,10 @@ try {
   await desk.loc.getByRole('button', { name: 'Put the bill on file' }).click();
   await desk.loc.getByText('The bill is on file.').waitFor();
   await desk.frame().goto(base);
-  await rows.first().waitFor();
-  assert.equal(await rows.locator('.badge.ask').count(), 25, 'the page opens on the made-up campaign with 25 people to ask');
+  await cards.first().waitFor();
+  assert.equal(await desk.loc.locator('#stat-asked b').innerText(), '25', 'the page opens on the made-up campaign with 25 people to ask');
+  await away();
+  await settle(desk);
   await place(at.x, at.y);
 
   scene(1, 'The problem, and who pays');
@@ -282,62 +288,68 @@ try {
   await click(desk, desk.loc.getByRole('link', { name: 'All bills' }), { after: () => desk.loc.locator('.verify', { hasText: 'Comel' }).waitFor(), rest: 0.3, margin: 20 });
   const waiting = desk.loc.locator('.verify', { hasText: 'Comel' });
   await reveal(desk, waiting, { margin: 40 });
-  for (const box of await waiting.getByRole('checkbox').all()) await click(desk, box, { rest: 0.12 });
+  for (const box of await waiting.locator('label:has(input[type=checkbox])').all()) await click(desk, box, { rest: 0.12, dx: 0.08 });
   await type(desk, waiting.getByLabel('Checked by'), 'Officer Lim');
-  const comelCard = desk.loc.locator('#bills .card', { hasText: 'Comel' });
-  await click(desk, waiting.getByRole('button', { name: 'Verify: open for gifts' }), { after: () => comelCard.getByText(/checked by Officer Lim on /).waitFor(), rest: 0.4 });
+  const comelCard = desk.loc.locator('#bills .bill', { hasText: 'Comel' });
+  await click(desk, waiting.getByRole('button', { name: 'Verify: open for gifts' }), { after: () => comelCard.getByText(/Checked by Officer Lim on /).waitFor(), rest: 0.4 });
   await say('The money goes to the clinic, never to a person.');
-  await point(desk, comelCard.getByText(/checked by Officer Lim on /), { rest: 0.8, dx: 0.3 });
+  await point(desk, comelCard.getByText(/Checked by Officer Lim on /), { rest: 0.8, dx: 0.3 });
   await point(desk, desk.loc.locator('.page-head').getByText(/The money is paid to the clinic, never to a person\./), { rest: 1.2, dx: 0.55, dy: 0.8, margin: 30 });
 
   scene(2, 'A new input changes the decision');
-  await click(desk, desk.loc.locator('header.top').getByRole('link', { name: 'Who to ask' }), { after: () => rows.first().waitFor(), rest: 0.2, margin: 20 });
+  await click(desk, desk.loc.locator('header.top').getByRole('link', { name: 'Who to ask' }), { after: () => cards.first().waitFor(), rest: 0.2, margin: 20 });
   await say('From a gift log, a small model in the browser orders past donors by what one ask should bring in.');
-  await reveal(desk, rows.nth(2), { to: 0.6 });
-  await point(desk, desk.loc.locator('table.plan thead th', { hasText: /Expected/ }).first(), { rest: 1.2, margin: 30 });
+  await reveal(desk, cards.first(), { to: 0.5, margin: 24 });
+  await point(desk, cards.first().getByText('expected per ask'), { rest: 1.3, dx: 0.4, margin: 24 });
   await say('Here is a donor it has never seen: three gifts, the last fourteen months ago.');
+  await click(desk, desk.loc.locator('#chip-log'), { rest: 0.35, margin: 60 });       // the first of the four short steps
   await click(desk, desk.loc.getByRole('button', { name: 'Add a donor by hand' }), { rest: 0.4, margin: 30 });
-  await type(desk, desk.loc.getByLabel('Name or ID'), 'Sofia T.');
-  await point(desk, desk.loc.locator('#dd-rows input[type=date]').last(), { rest: 0.9 });
-  await click(desk, desk.loc.getByLabel('Yes', { exact: true }), { rest: 0.4 });       // consent is asked, never assumed
-  const mine = desk.loc.locator('table.plan tbody tr', { hasText: 'Sofia T.' });
-  await click(desk, desk.loc.getByRole('button', { name: 'Save donor' }), { after: () => mine.waitFor(), rest: 0.5 });
+  await type(desk, desk.loc.getByLabel('Name or ID', { exact: true }), 'Sofia T.');
+  await point(desk, desk.loc.locator('#dd-rows input[type=date]').last(), { rest: 0.8 });
+  await click(desk, desk.loc.getByLabel('Yes', { exact: true }), { rest: 0.35 });      // consent is asked, never assumed
+  const mine = desk.loc.locator('.donor-card.marked', { hasText: 'Sofia T.' });
+  await click(desk, desk.loc.getByRole('button', { name: 'Save donor' }), { after: () => mine.waitFor(), rest: 0.4 });
   assert.match(await desk.loc.locator('#log-status').innerText(), /^Added Sofia T\. Ranked \d+ of 121: Ask\./, 'a name that ends in a full stop is not given a second one');
-  const rowText = (await mine.innerText()).replace(/\s+/g, ' ');
-  assert.match(rowText, /Ask/, 'the new donor is on the list to ask: ' + rowText);
-  assert.match(rowText, /RM 50\b/, 'and is asked for RM 50: ' + rowText);
-  assert.match(rowText, /14 mo ago/, 'fourteen months after the last gift: ' + rowText);
+  const cardText = flat(await mine.innerText());
+  assert.match(cardText, /^Place \d+ Sofia T\. /, 'the new donor has a place on the list to ask: ' + cardText);
+  assert.match(cardText, /since the last gift 14 months/, 'fourteen months after the last gift: ' + cardText);
+  assert.match(cardText, /Ask for RM 50 for \w+’s bill Create appeal/, 'and is asked for RM 50: ' + cardText);
   const changed = desk.loc.locator('#what-changed');
-  assert.match((await changed.locator('#now-asked').innerText()).replace(/\s+/g, ' '), /Now asked \(1\): Sofia T\./, 'the page says the new donor is now asked');
-  assert.match((await changed.locator('.left-list').innerText()).replace(/\s+/g, ' '), /No longer asked \(1\): .+ Why: Worth asking, but beyond the number of people you set/, 'and who made room, with the reason');
+  assert.match(flat(await changed.locator('#now-asked').innerText()), /^Now asked: 1 Sofia T\. place \d+ of 25$/, 'the page says the new donor is now asked');
+  assert.match(flat(await changed.locator('.left-list').innerText()), /^No longer asked: 1 .+ Worth asking, but beyond the number of people you set/, 'and who made room, with the reason');
   await say('She is asked, for fifty ringgit. The page says who left the list, and why.');
-  await point(desk, mine.locator('.badge.ask'), { rest: 0.6 });
-  await point(desk, changed.locator('#now-asked'), { rest: 1.0, dx: 0.2, margin: 40 });
-  await point(desk, changed.locator('.left-list'), { rest: 1.4, dx: 0.2, margin: 40 });
-  await say('Next to it: what the one-line hand rule would do with the same donors.');
+  await point(desk, mine.locator('.ask-for'), { rest: 1.1, margin: 40 });
+  await reveal(desk, changed, { to: 0.45, margin: 60 });
+  await point(desk, changed.locator('#now-asked .person').first(), { rest: 0.8, margin: 40 });
+  await point(desk, changed.locator('.left-list .small').first(), { rest: 1.2, dx: 0.35, margin: 40 });
+  await say('People who said no, or never said yes, are set aside.');
+  const setAside = desk.loc.locator('#leave .why-no_consent');
+  assert.match(flat(await setAside.locator('h4').innerText()), /^Said no to being contacted, or never said yes · [1-9]\d*$/, 'the demo file has people who did not agree to be contacted');
+  await reveal(desk, setAside, { to: 0.35, margin: 40 });
+  await point(desk, setAside.locator('h4'), { rest: 1.1, dx: 0.2, margin: 40 });
+  await say('Below them: what the one-line hand rule would do with the same donors.');
   const beside = desk.loc.locator('#rule-compare');
-  assert.match((await beside.innerText()).replace(/\s+/g, ' '), /The rule “largest past gift first” would ask \d+ of the same 25 people\. This list asks .+ instead of the rule’s /, 'the hand rule’s choice is shown next to the app’s, and the two differ');
-  await point(desk, beside, { rest: 1.9, dx: 0.3, dy: 0.3, margin: 40 });
+  assert.match(flat(await beside.innerText()), /The rule “largest past gift first” would ask \d+ of the same 25 people\. This list asks .+ instead of the rule’s /, 'the hand rule’s choice is shown next to the app’s, and the two differ');
+  await point(desk, beside, { rest: 1.7, dx: 0.4, dy: 0.45, margin: 40 });
   await say('Change how many people you can ask, and it says who is no longer asked.');
   const budget = desk.loc.locator('#budget');
-  await point(desk, budget, { rest: 0.3, margin: 60 });
+  await click(desk, desk.loc.locator('#chip-people'), { after: () => budget.waitFor(), rest: 0.3, margin: 60 });
+  await point(desk, budget, { rest: 0.2, margin: 40 });
   await budget.click();
   await budget.fill('15');           // one change, so the page compares 25 people with 15
-  await settle(desk); await shot(0.6);
-  assert.match((await changed.innerText()).replace(/\s+/g, ' '), /from 25 to 15\. No longer asked \(10\): /, 'ten people leave the list when 25 asks become 15');
+  await away();
+  await settle(desk); await shot(0.5);
+  assert.match(flat(await desk.loc.locator('#so-far').innerText()), /^15 people to ask out of 121, .+ That is 10 fewer than before\.$/, 'the effect is said beside the question');
+  await click(desk, desk.loc.getByRole('link', { name: 'See the list' }), { rest: 0.2, margin: 20 });
+  assert.match(flat(await changed.innerText()), /from 25 to 15\. No longer asked: 10 /, 'ten people leave the list when 25 asks become 15');
   assert.ok(await mine.getByRole('button', { name: 'Create appeal' }).count(), 'and the new donor is still asked');
-  await point(desk, changed.locator('.left-list').first(), { rest: 1.4, dx: 0.25, margin: 40 });
-  await say('People who said no, or never said yes, are set aside.');
-  const setAside = desk.loc.locator('#rest .tally.no_consent');
-  assert.match(await setAside.innerText(), /^[1-9]\d* said no, or never said yes$/, 'the demo file has people who did not agree to be contacted');
-  await point(desk, setAside, { rest: 1.4 });
+  await reveal(desk, changed, { to: 0.45, margin: 60 });
+  await point(desk, changed.locator('.left-list .person').nth(2), { rest: 1.2, margin: 40 });
 
   scene(3, 'A simulated payment, recorded once');
   await say(inMode.appeal);
-  await click(desk, mine.getByRole('button', { name: 'Create appeal' }), { rest: 0.4 });
-  await point(desk, desk.loc.locator('#bill-pick'), { rest: 0.3 });
-  await desk.loc.locator('#bill-pick').selectOption('bill-milo');
-  await shot(0.5);
+  await click(desk, mine.getByRole('button', { name: 'Create appeal' }), { rest: 0.4, margin: 40 });
+  await click(desk, desk.loc.locator('#bill-pick .answer', { hasText: 'Milo' }), { rest: 0.4, dx: 0.3 });
   await click(desk, desk.loc.getByRole('button', { name: 'Create link' }), { after: () => desk.loc.getByText('Appeal link ready').waitFor(), rest: 0.5 });
   await point(desk, desk.loc.locator('.msgbox'), { rest: 1.4, dx: 0.3 });
   const message = (await desk.loc.locator('.msgbox').innerText()).trim();
@@ -377,16 +389,20 @@ try {
   await mode('desk');
   await place(at.x = 900, at.y = 300);
   await say(inMode.ledger);
-  await reveal(desk, desk.loc.locator('#entries tbody tr').first(), { to: 0.55 });
+  const gift = desk.loc.locator('#gifts .gift').first();
+  await reveal(desk, gift, { to: 0.45, margin: 40 });
+  assert.match(flat(await gift.innerText()), /^RM 50 Sofia T\. for Milo Promised .+ Paid .+ Assigned .+ With the clinic next$/, 'the gift is a card with its four steps');
+  await point(desk, gift.locator('.stages'), { rest: 0.9, dx: 0.6, dy: 0.3, margin: 40 });
+  await click(desk, desk.loc.getByRole('button', { name: 'Line by line' }), { after: () => desk.loc.locator('#entries tbody tr').first().waitFor(), rest: 0.5, margin: 60 });
   const steps = await desk.loc.locator('#entries tbody .badge').allInnerTexts();
   assert.equal(steps.filter((t) => t === 'pledged').length, 1, 'four clicks made one pledge: ' + steps.join(', '));
   assert.equal(steps.filter((t) => t === 'paid').length, 1, 'and one payment: ' + steps.join(', '));
-  hold(0.6);
-  await click(desk, desk.loc.getByRole('button', { name: 'Verify the chain' }), { after: () => desk.loc.getByText(/All \d+ entries check out\./).waitFor(), rest: 1.0 });
+  await point(desk, desk.loc.locator('#entries tbody tr').nth(1), { rest: 0.7, dx: 0.22, to: 0.4, margin: 120 });
+  await click(desk, desk.loc.getByRole('button', { name: 'Verify the chain' }), { after: () => desk.loc.getByText(/All \d+ entries check out\./).waitFor(), rest: 0.9, margin: 60 });
   await say('The payout goes to the clinic, never above the bill.');
-  await reveal(desk, miloCard, { margin: 40 });
-  await click(desk, miloCard.getByRole('button', { name: /Record payout of RM 49\.25 to the clinic/ }), { after: () => desk.loc.locator('#entries .badge', { hasText: 'paid out' }).first().waitFor(), rest: 0.6 });
-  await point(desk, miloCard.getByText('paid to the clinic', { exact: true }), { rest: 1.3 });
+  await reveal(desk, miloCard, { margin: 24, to: 0.6 });
+  await click(desk, miloCard.getByRole('button', { name: /Record payout of RM 49\.25 to the clinic/ }), { after: () => desk.loc.locator('#entries .badge', { hasText: 'paid out' }).first().waitFor(), rest: 0.5, margin: 40 });
+  await point(desk, miloCard.getByText('paid to the clinic', { exact: true }), { rest: 1.2, margin: 40 });
 
   scene(4, 'Does the model help?');
   await chart('value_per_1000_asks.png', 'From the Kaggle notebook, section 4. Real donations: 96,367 lapsed donors the model had not seen.');

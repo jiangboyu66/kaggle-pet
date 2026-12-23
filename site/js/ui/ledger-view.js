@@ -236,8 +236,8 @@ function renderTamper() {
   if (serverMode) return;
   const t = store.get(TAMPER);
   $('#tamper').disabled = !!t;
-  fill($('#tamper-note'), t ? h('div', { class: 'note warn', role: 'status' },
-    `Test edit in place: the stored amount of entry #${t.original.seq} was changed from ${rm(t.original.amountSen)} to ${rm(t.original.amountSen * 10)} without going through the ledger. “Verify the chain” reports it, and no payout can be recorded until it is undone. `,
+  fill($('#tamper-note'), t ? h('div', { class: 'note act warn', role: 'status' }, h('span', {},
+    `Test edit in place: the stored amount of entry #${t.original.seq} was changed from ${rm(t.original.amountSen)} to ${rm(t.original.amountSen * 10)} without going through the ledger. “Verify the chain” reports it, and no payout can be recorded until it is undone.`),
     h('button', { onclick: undoTamper }, 'Undo the test edit')) : null);
 }
 async function tamper() {
