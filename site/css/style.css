@@ -61,7 +61,9 @@ input, select, button, textarea { font:inherit; }
 input[type=text], input[type=number], input[type=date], select, textarea { padding:.45rem .6rem; border:1px solid var(--control); border-radius:8px; background:#fff; color:var(--text); min-height:40px; max-width:100%; transition:border-color .12s, box-shadow .12s; }
 input[type=text]:hover, input[type=number]:hover, input[type=date]:hover, select:hover, textarea:hover { border-color:var(--control-hover); }
 input::placeholder, textarea::placeholder { color:#767676; }
+input[type=text], input[type=number], input[type=date], select { height:40px; }
 textarea { width:100%; resize:vertical; }
+.working::before { content:""; display:inline-block; width:.5em; height:.5em; margin-right:.5em; border-radius:50%; background:currentColor; vertical-align:.08em; }
 input:focus-visible, select:focus-visible, textarea:focus-visible, button:focus-visible, a:focus-visible, summary:focus-visible { outline:2px solid var(--focus); outline-offset:2px; }
 input[type=text]:focus-visible, input[type=number]:focus-visible, input[type=date]:focus-visible, select:focus-visible, textarea:focus-visible { border-color:var(--focus); box-shadow:0 0 0 4px rgba(22,104,220,.12); }
 input[type=checkbox], input[type=radio] { accent-color:var(--ink); }
@@ -234,8 +236,9 @@ ol.tracker li span { display:block; }
   ol.tracker li { animation:sg-enter .4s var(--ease) backwards; }
   ol.tracker li:nth-child(2) { animation-delay:70ms; } ol.tracker li:nth-child(3) { animation-delay:140ms; } ol.tracker li:nth-child(4) { animation-delay:210ms; } ol.tracker li:nth-child(n+5) { animation-delay:280ms; }
   #mode-line.live::before { animation:sg-breathe 2.4s ease-out infinite; }
-  /* Work in progress breathes. Opacity only, which a browser can animate apart from the page's own code. */
-  .skeleton, .working { animation:sg-pulse 1.8s ease-in-out infinite; }
+  /* Work in progress breathes: the placeholder bars, and a dot before the words. The words themselves stay at full strength.
+     Opacity only, which a browser can animate apart from the page's own code. */
+  .skeleton, .working::before { animation:sg-pulse 1.8s ease-in-out infinite; }
 }
 @media (forced-colors:active) { header.top .brand::before { forced-color-adjust:none; } }
 @media print { .demo-banner, header.top nav, footer button, main::before { display:none; } body { background:#fff; } }
