@@ -9,8 +9,10 @@ export const plural = (n, one, many = one + 's') => `${n.toLocaleString('en')} $
 /** Moves the figures in `el` from one set to another in a little over half a second. `words` turns the figures into text. */
 function roll(el, from, to, words) {
   cancelAnimationFrame(el.frame);
-  const start = performance.now(), last = words(...to);
+  const last = words(...to);
+  let start;   // the time of the first frame: it can lie before performance.now(), and a figure must not start below its old value
   const draw = (now) => {
+    start ??= now;
     const t = Math.min(1, (now - start) / 650), ease = 1 - (1 - t) ** 3;
     el.textContent = t < 1 ? words(...to.map((v, i) => Math.round((from[i] ?? 0) + (v - (from[i] ?? 0)) * ease))) : last;
     if (t < 1) el.frame = requestAnimationFrame(draw);

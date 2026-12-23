@@ -146,7 +146,7 @@ details > summary:hover { color:var(--ink); }
 .thumb.mini { width:40px; height:40px; border-radius:10px; } .thumb.mini.art { padding:4px; }
 .card-art { display:block; width:100%; max-width:340px; height:auto; margin:0 auto; border-radius:18px; box-shadow:0 0 0 1px var(--line); }
 .greeting { font-weight:600; color:var(--ink); margin:.2rem 0 .8rem; }
-.optout { text-align:center; margin:1.2rem 0 0; }
+p.optout { text-align:center; margin:1.2rem 0 0; }
 .raised { margin:.7rem 0 0; color:var(--muted); } .raised b { font:800 1.7rem/1.1 var(--display); letter-spacing:-.02em; color:var(--ink); } .raised span { color:var(--ink); font-weight:600; }
 #bill-head .progress { margin-top:1.1rem; }
 @media (min-width:960px) {

@@ -366,11 +366,11 @@ function render() {
   } catch (err) { fail(err); }
 }
 
-/** An amount of money, or a range, short enough for a large figure: whole ringgit, with sen only while the sum is small. */
+/** An amount of money, or a range, short enough for a large figure: whole ringgit, with sen only while the sum is small. The space does not break, so a long range parts at its dash. */
 function money(...sen) {
   const small = Math.max(...sen) < 1000, one = (v) => (small ? (v / 100).toFixed(2) : Math.round(v / 100).toLocaleString('en-MY'));
   const words = [...new Set(sen.map(one))];
-  return 'RM ' + words.join('–');
+  return 'RM\u00a0' + words.join('–');
 }
 /** What the asks are expected to bring in and to cost, in sen: one figure, or the low and the high end. */
 function moneyNow() {

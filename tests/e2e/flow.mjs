@@ -170,7 +170,7 @@ async function path() {
   await page.setViewportSize({ width: 1280, height: 900 });
   await clean(page, 'who to ask');
   // With no figure of their own, people see a range between the two test organisations, not the most favourable level.
-  assert.match(await page.locator('#stat-expected').innerText(), /^RM [\d.,]+–[\d.,]+\n/);
+  assert.match(await page.locator('#stat-expected').innerText(), /^RM\s[\d.,]+–[\d.,]+\n/);
   await snap(page, 'who-to-ask');
 
   // 3. A donor nobody has seen: typed in by hand. With the values the form starts with, they make this month's list.
@@ -245,7 +245,7 @@ async function path() {
   await page.getByText(/The median gift in this file is RM [\d.]+\. With a typical gift of RM 9,000 the model reads every donor as a very small giver/).waitFor();
   await page.getByLabel('Typical gift (RM)').fill('');
   await page.getByLabel('Gifts per 100 asks').fill('2');
-  assert.match(await page.locator('#stat-expected').innerText(), /^RM [\d.,]+\nexpected from these asks\nat your figure of 2 gifts per 100 asks/);
+  assert.match(await page.locator('#stat-expected').innerText(), /^RM\s[\d.,]+\nexpected from these asks\nat your figure of 2 gifts per 100 asks/);
   await page.getByLabel('Gifts per 100 asks').fill('');
 
   // 5. Why this donor, then an appeal link.
