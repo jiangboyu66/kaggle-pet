@@ -68,7 +68,7 @@ const shots = process.env.SHOTS;
 let step = 0;
 const snap = async (page, name) => {
   if (!shots) return;
-  await page.evaluate(() => document.fonts.ready);   // the heading font, which the donor's page asks for late
+  await page.evaluate(() => { scrollTo(0, 0); return document.fonts.ready; });   // from the top, where the header belongs, and with the heading font, which the donor's page asks for late
   await page.screenshot({ path: `${shots}/s${String(++step).padStart(2, '0')}-${name}.png`, fullPage: true, animations: 'disabled' });
   await page.evaluate(() => new Promise((r) => { scrollTo(0, 0); requestAnimationFrame(() => requestAnimationFrame(r)); }));
 };
@@ -92,13 +92,16 @@ const siteNamesServer = DEPLOYED ? await fetch(`${base}config.js?e2e=${Date.now(
 if (DEPLOYED) console.log(siteNamesServer ? `${base} names ${DEPLOYED} in its own config.js: the pages run as a visitor gets them` : `${base} does not name ${DEPLOYED} yet: config.js is answered by this test, in its own browsers only`);
 /** A browser of its own, pointed at the server by the file a deployment changes: config.js. */
 async function device(viewport) {
-  const ctx = await browser.newContext({ viewport, locale: 'en-GB', timezoneId: 'Asia/Kuala_Lumpur', deviceScaleFactor: Number(process.env.SHOT_SCALE ?? 1) }); // the clock of a visitor in Malaysia
+  const ctx = await browser.newContext({ viewport, locale: 'en-GB', timezoneId: 'Asia/Kuala_Lumpur', reducedMotion: 'reduce', deviceScaleFactor: Number(process.env.SHOT_SCALE ?? 1) }); // the clock of a visitor in Malaysia
   if (!siteNamesServer) await ctx.route('**/config.js', (route) => route.fulfill({ contentType: 'text/javascript', body: `export const API_BASE = '${api}';` }));
   return ctx;
 }
 const cut = (ctx) => ctx.route(api + '/**', (route) => route.abort());
 const mend = (ctx) => ctx.unroute(api + '/**');
 const POLL = 9_000; // a page asks the server for news every 5 seconds
+/** The list or the ledger in one of its two forms: cards for looking, lines for checking. Each mode of the demo remembers its own choice. */
+const lookAt = (page, form) => page.locator('.switch').getByRole('button', { name: form, exact: true }).click();
+const flat = (text) => text.replace(/\s+/g, ' ').trim();
 
 try {
   const desk = await device({ width: 1280, height: 900 }), page = watch(await desk.newPage());
@@ -107,6 +110,8 @@ try {
   // 1. Looking costs the server nothing: the list is ranked in the browser, and no demo space exists until it is needed.
   const usedBefore = (await call('GET', '/api/health')).json.usedToday, spacesBefore = usedBefore.spaces;
   await page.goto(base);
+  await page.locator('.donor-card').first().waitFor();
+  await lookAt(page, 'Table');
   await page.locator('table.plan tbody tr').first().waitFor();
   assert.equal(await page.locator('.badge.ask').count(), 25);
   await page.getByText('Server mode: links are signed and payments are recorded by a server. Your demo space is started with your first action.').waitFor();
@@ -119,8 +124,7 @@ try {
   const donorName = (await firstAsk.getByRole('button').first().innerText()).trim();
   const row = page.locator('table.plan tbody tr', { has: page.getByRole('button', { name: donorName, exact: true }) }); // the same person, whatever the list says about them later
   await row.getByRole('button', { name: 'Create appeal' }).click();
-  const billChoice = await page.locator('#bill-pick option:checked').innerText();
-  const animal = billChoice.split(' ')[0];
+  const animal = (await page.locator('#bill-pick label:has(input:checked)').innerText()).split(':')[0];   // the bill the month's plan gives this donor
   await page.getByRole('button', { name: 'Create link' }).click();
   await page.getByText('Appeal link ready').waitFor();
   await page.getByText('The link works on any device. Open it on a phone, and this page shows the gift within a few seconds.').waitFor();
@@ -169,11 +173,15 @@ try {
   await snap(phone, 'safeguards');
 
   // 5. The fundraiser's open page hears of the gift from the server, with no reload: this donor is now thanked, not asked.
-  await page.getByText('Response level: 1 appeal made in this browser. 1 has ended in a gift.').waitFor({ timeout: POLL });
-  await row.locator('.badge.too_recent').waitFor();
+  await page.getByText('1 appeal made in this browser. 1 has ended in a gift.').waitFor({ timeout: POLL });
+  await row.locator('.badge.paid').getByText(`Gave ${charged}`).waitFor();
 
   // 6. The ledger page reads the server's ledger, checks every fingerprint in the browser, and records the payout.
   await page.goto(base + 'ledger.html');
+  const gift = page.locator('#gifts .gift');
+  await gift.waitFor();
+  assert.match(flat(await gift.innerText()), new RegExp(`^${charged.replace('.', '\\.')} .+ for ${animal} Promised .+ Paid .+ Assigned .+ With the clinic next$`), 'the gift’s own card, with the steps the server recorded');
+  await lookAt(page, 'Line by line');
   await page.locator('#entries tbody tr').nth(2).waitFor();
   assert.equal(await page.locator('#entries tbody tr').count(), 3);
   await page.getByRole('button', { name: 'Verify the chain' }).click();
@@ -191,7 +199,10 @@ try {
   assert.equal(await page.getByText('All 3 entries check out.').count(), 0, 'a check of three lines is not left standing beside four');
   await page.getByRole('button', { name: 'Verify the chain' }).click();
   await page.getByText('All 4 entries check out.').waitFor();
+  await lookAt(page, 'By gift');
+  assert.match(flat(await gift.innerText()), / With the clinic \d.+$/, 'the last step now has its date');
   await snap(page, 'ledger-paid-out');
+  await lookAt(page, 'Line by line');
   // The donor's page, still open on the other device, follows the payout without a reload.
   await phone.getByText(/^Paid to Klinik Haiwan Contoh/).waitFor({ timeout: POLL });
 
@@ -269,6 +280,7 @@ try {
   await page.locator('#mode-line').getByText(/^Browser-only mode, chosen on this device until \d\d:\d\d because the server did not answer/).waitFor();
   await page.getByText('This demo keeps its data in your browser only.').waitFor();
   assert.equal(await page.locator('#server-down').count(), 0);
+  await lookAt(page, 'Table');
   assert.equal(await page.locator('.badge.ask').count(), 25, 'the demo campaign is there, ranked by the same model');
   const aside = page.locator('table.plan tbody tr', { has: page.getByRole('button', { name: 'Create appeal' }) }).first();
   await aside.getByRole('button', { name: 'Create appeal' }).click();
@@ -292,6 +304,7 @@ try {
   await tab.close();
   await page.goto(base + 'ledger.html');
   await page.locator('#without-server').waitFor();
+  await lookAt(page, 'Line by line');
   await page.locator('#entries .badge.paid').first().waitFor();
   assert.ok(await page.evaluate(() => Object.keys(localStorage).some((k) => k.startsWith('second-gift:v1:'))), 'the browser-only demo keeps its own data, apart from the server’s');
   const held = (await call('GET', `/api/spaces/${mine.id}/entries`, { key: mine.adminKey })).json.entries.length;

@@ -4,8 +4,9 @@
 // These tests keep those lists true: a module added to the code and not to a page fails here.
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import { existsSync } from 'node:fs';
-import { readFile } from 'node:fs/promises';
+import { readFile, readdir } from 'node:fs/promises';
 import { dirname, join, normalize } from 'node:path';
 
 const ROOT = new URL('../site/', import.meta.url).pathname;
@@ -51,29 +52,37 @@ test('the import chains are short enough to be worth flattening, and are flatten
   }
 });
 
-// The look: one web font for headings, kept in the site itself, and one mark drawn by the stylesheet.
-test('every page fetches the heading font the stylesheet names, and the font is in the site with its licence', async () => {
+// The look: one web font for headings and one for the text of the desk pages, both kept in the site itself, and one mark drawn by the stylesheet.
+test('every page fetches the fonts the stylesheet names, and the fonts are in the site with their licences', async () => {
   const css = await read('css/style.css');
   const fonts = [...css.matchAll(/url\("\.\.\/(fonts\/[^"]+\.woff2)"\)/g)].map((m) => m[1]);
-  assert.equal(fonts.length, 1, 'the stylesheet names one font file');
-  const bytes = await readFile(join(ROOT, fonts[0]));
-  assert.equal(bytes.subarray(0, 4).toString('latin1'), 'wOF2', 'the file is a WOFF2 font');
-  assert.ok(bytes.length < 20_000, `the font is a small subset (${bytes.length} bytes)`);
-  assert.match(await read('fonts/Geist-OFL.txt'), /SIL Open Font License, Version 1\.1/, 'the licence travels with the font');
+  assert.deepEqual(fonts, ['fonts/bitter-800-latin.woff2', 'fonts/inter-latin.woff2'], 'the heading font, then the text font');
+  const [heading, text] = fonts, ask = (font) => `<link rel="preload" href="${font}" as="font" type="font/woff2" crossorigin>`;
+  for (const [font, most, licence, owner] of [[heading, 16_000, 'Bitter', /The Bitter Project Authors/], [text, 26_000, 'Inter', /The Inter Project Authors/]]) {
+    const bytes = await readFile(join(ROOT, font)), words = await read(`fonts/${licence}-OFL.txt`);
+    assert.equal(bytes.subarray(0, 4).toString('latin1'), 'wOF2', `${font} is a WOFF2 font`);
+    assert.ok(bytes.length < most, `${font} is a small subset (${bytes.length} bytes)`);
+    assert.match(words, /SIL Open Font License, Version 1\.1/, 'the licence travels with the font');
+    assert.match(words, owner);
+  }
   assert.ok(!/https?:\/\/(?!www\.w3\.org\/2000\/svg)/.test(css), 'the stylesheet fetches nothing from another site');
   for (const page of PAGES) {
     const html = await read(page);
+    assert.ok(html.includes(ask(heading)), `${page} asks for the heading font, so a heading does not change face after it is shown`);
     if (page === 'give.html') {
       // The donor's page is the one opened on slow phones, and it shows no heading until its code has run. So the font is
       // asked for after that code, not before it. Measured on the public demo (slowed processor, 400 kbit/s): asked for
       // first, the font put the Give button 0.4 s later; not asked for until a heading was drawn, it was still on its
       // way when the page was already usable, so the heading would change face in front of the donor.
-      assert.ok(html.includes(`<link rel="preload" href="${fonts[0]}" as="font" type="font/woff2" crossorigin>`), 'the donor page asks for the font');
       assert.ok(html.indexOf('rel="preload"') > html.lastIndexOf('rel="modulepreload"'), 'the donor page asks for the font after the code it needs to work');
+      // Its text stays in the phone's own font, so the second font is never fetched there.
+      assert.ok(html.includes('<body class="donor">') && !html.includes(text), 'the donor page does not ask for the text font');
+      assert.match(css, /body:not\(\.donor\) \{ --sans:"Inter"/, 'the text font is named for the other pages only');
+      assert.match(css, /\n {2}--sans:system-ui,/, 'and the default is the device’s own font');
       continue;
     }
-    assert.ok(html.includes(`<link rel="preload" href="${fonts[0]}" as="font" type="font/woff2" crossorigin>`), `${page} preloads the font, so a heading does not change face after it is shown`);
-    assert.ok(html.indexOf('rel="preload"') < html.indexOf('rel="stylesheet"'), `${page}: the font is asked for before the stylesheet`);
+    assert.ok(html.includes(ask(text)), `${page} asks for the text font`);
+    assert.ok(html.lastIndexOf('rel="preload"') < html.indexOf('rel="stylesheet"'), `${page}: the fonts are asked for before the stylesheet`);
   }
 });
 
@@ -107,7 +116,7 @@ test("the donor page paints its opening line from styles of its own, which are t
   for (const [mineHas, sheetHas] of [
     [`background:${token('bg')}`, 'background:' + token('bg')], [`color:${token('text')}`, 'color:' + token('text')],
     [squeeze(`font:16px/1.5 ${token('sans')}`), squeeze(`font:16px/1.5 ${token('sans')}`)],
-    ['max-width:520px', 'main.narrow{max-width:520px}'], ['padding:1.25rem1rem1rem', 'padding:1.25rem1rem1rem'],
+    ['max-width:520px;margin:0auto;padding:1.25rem1rem1rem', 'main.narrow{max-width:520px;margin:0auto;padding:1.25rem1rem1rem;}'.replace(';}', '}')],
     ['margin:.4em0.8em', 'p{margin:.4em0.8em}'], [`color:${token('muted')}`, `.muted{color:${token('muted')}}`], ['*{box-sizing:border-box}', '*{box-sizing:border-box}'],
   ]) { assert.ok(mine.includes(mineHas), `the page's own styles say ${mineHas}`); assert.ok(all.includes(sheetHas), `and the stylesheet says ${sheetHas}`); }
 });
@@ -122,8 +131,43 @@ test('every kind of animal a bill can be has a drawn portrait in the site, and t
     assert.ok(bytes.length < 12_000, `img/${kind}.webp stays small (${bytes.length} bytes)`);
   }
   for (const m of (await read('js/demo.js')).matchAll(/kind: '([a-z]+)'/g)) assert.ok(kinds.includes(m[1]), `the demo bill kind “${m[1]}” has a portrait`);
-  for (const m of (await read('index.html')).matchAll(/<img src="(img\/[^"]+)"/g)) assert.ok(existsSync(join(ROOT, m[1])), `the first page shows ${m[1]}, which exists`);
   assert.match(await read('img/LICENSE-fluentui-emoji.txt'), /MIT License/, 'the licence of the drawings is beside them');
   assert.match(await read('css/LICENSE-lucide.txt'), /ISC License/, 'the licence of the icons is beside the stylesheet that carries them');
-  assert.match(await read('css/LICENSE-pawpath.txt'), /MIT License[\s\S]+Yixuan/, 'the notice of the project whose palette the stylesheet uses is beside it');
+});
+
+/** Width and height of a WebP picture, from its first bytes (a lossy file, or one with an extended header). */
+function sizeOfWebp(b) {
+  const kind = b.subarray(12, 16).toString('latin1');
+  if (kind === 'VP8 ') return [b.readUInt16LE(26) & 0x3fff, b.readUInt16LE(28) & 0x3fff];
+  if (kind === 'VP8X') return [b.readUIntLE(24, 3) + 1, b.readUIntLE(27, 3) + 1];
+  throw new Error('not a WebP file this test can read: ' + kind);
+}
+// The photographs: public domain (CC0) only, kept in the site itself, each traceable to the page it came from.
+test('every photograph in the site is small, in use, and listed with its source, its licence and its checksum', async () => {
+  const files = (await readdir(join(ROOT, 'img/photos'))).sort(), list = await readFile(new URL('../docs/third-party.md', import.meta.url), 'utf8');
+  assert.ok(files.length >= 8, 'the folder was read');
+  const app = await read('js/app.js'), named = new Set();
+  for (const page of PAGES) {
+    for (const [tag, src] of (await read(page)).matchAll(/<img [^>]*src="(img\/photos\/[^"]+)"[^>]*>/g)) {
+      named.add(src.slice('img/photos/'.length));
+      const [, w, hgt] = tag.match(/width="(\d+)" height="(\d+)"/) ?? [];
+      assert.deepEqual([Number(w), Number(hgt)], sizeOfWebp(await readFile(join(ROOT, src))), `${page}: the size written beside ${src} is the size of the file, so nothing jumps when it arrives`);
+    }
+  }
+  const bills = app.match(/const DEMO_PHOTOS = \{([^}]+)\}/)[1];
+  for (const [, bill, photo] of bills.matchAll(/'([\w-]+)': \['(\w+)', \d+\]/g)) {
+    named.add(photo + '.webp');
+    assert.ok((await read('js/demo.js')).includes(`'${bill}'`), `${bill} is a bill of the demo`);
+  }
+  assert.deepEqual([...named].sort(), files, 'the pages and the demo bills show every photograph in the folder, and none that is missing');
+  for (const file of files) {
+    const bytes = await readFile(join(ROOT, 'img/photos', file)), row = list.split('\n').find((line) => line.includes(`\`${file}\``)) ?? '';
+    assert.equal(bytes.subarray(0, 4).toString('latin1') + bytes.subarray(8, 12).toString('latin1'), 'RIFFWEBP', `${file} is a WebP picture`);
+    assert.ok(bytes.length < 90_000, `${file} stays small (${bytes.length} bytes)`);
+    assert.match(row, /https:\/\/wordpress\.org\/photos\/photo\/[0-9a-f]+\//, `docs/third-party.md names the page ${file} came from`);
+    assert.ok(row.includes(createHash('sha256').update(bytes).digest('hex')), `docs/third-party.md holds the checksum of ${file}`);
+  }
+  assert.match(list, /CC0/, 'and the licence');
+  // A photo that somebody uploads must never end up in the picture a donor can download. The browser test looks at the file itself.
+  assert.match(await read('js/ui/give.js'), /pic\.src = b\.stock \? b\.photo : b\.art;/, 'the downloadable card holds one of these photographs or a drawing');
 });

@@ -8,19 +8,21 @@ Entry for the Kaggle hackathon [PetFinder.my - AI Fur Good](https://www.kaggle.c
 - **Notebook (analysis and model):** [`notebook/second_gift_model.ipynb`](notebook/second_gift_model.ipynb)
 - **Write-up:** [`docs/writeup.md`](docs/writeup.md)
 - **Server (optional):** [`server/`](server/README.md)
-- **Tests on GitHub's machines:** [![Tests](https://github.com/jiangboyu66/kaggle-pet/actions/workflows/tests.yml/badge.svg)](https://github.com/jiangboyu66/kaggle-pet/actions/workflows/tests.yml) on every push; an [hourly watch](.github/workflows/monitor.yml) on the public demo and its server
+- **Tests on GitHub's machines:** [![Tests](https://github.com/jiangboyu66/kaggle-pet/actions/workflows/tests.yml/badge.svg)](https://github.com/jiangboyu66/kaggle-pet/actions/workflows/tests.yml) on every push; a [scheduled watch](.github/workflows/monitor.yml) on the public demo and its server
 
-**Independent demo · Simulated payments · No money moves.** The donors are synthetic, and the animals, rescuers and clinics are fictional. This project is not affiliated with or operated by PetFinder.my. It is an evaluation prototype: no rescue group has used it and no Malaysian donor has been asked.
+**Independent demo · Simulated payments · No money moves.** The donors are synthetic, and the animals' stories, the rescuers and the clinics are fictional; the photographs are public-domain stock pictures. This project is not affiliated with or operated by PetFinder.my. It is an evaluation prototype: no rescue group has used it and no Malaysian donor has been asked.
+
+[![The first page: two photographs with the questions the product answers, and the vet bills that need help](docs/media/screenshot-1-first-page.jpg)](https://jiangboyu66.github.io/kaggle-pet/)
 
 ## What it does
 
 1. **A rescuer adds a vet bill:** the animal, the clinic, the invoice number and the amount. It takes no gifts until a second person has checked it.
-2. **A fundraiser loads the gift log** the organisation already has: donor, date, amount. Column names in English or Malay are recognised. The page opens on a made-up campaign, so there is something to try at once; every change of a setting says who is now asked, who no longer is and why, next to what the hand rule alone would do.
+2. **A fundraiser loads the gift log** the organisation already has: donor, date, amount. Column names in English or Malay are recognised. The page opens on a made-up campaign, so there is something to try at once. Four short steps, one question at a time, set how the list is built; every change says who is now asked, who no longer is and why, and what the hand rule alone would do. The people to ask are shown as cards or as a table.
 3. **A small model, running in the browser,** estimates the money one ask would bring in from each past donor (chance of a gift × size of the gift). The list is ordered by that estimate and by the hand rule “largest past gift first” together.
 4. **Fixed rules set people aside:** anyone who gave in the last 90 days, has been silent for over three years, opted out, did not agree to be contacted, or would not repay a paid message. Other fixed rules suggest an amount around the donor’s last gift and the payment method with the lowest fee.
 5. **The app writes the appeals:** a signed personal link and a short message per donor, one at a time or the whole month as a CSV for the organisation’s own sending tool.
 6. **The donor pays** through a simulated checkout, can add RM 2 for the platform, can say “not this time” or “don’t ask me again”, and can follow the gift afterwards.
-7. **An append-only ledger records each step:** promised, paid, assigned to the bill, paid out to the clinic, refunded. A clinic is never paid more than its bill.
+7. **An append-only ledger records each step:** promised, paid, assigned to the bill, paid out to the clinic, refunded. The page shows it gift by gift or line by line. A clinic is never paid more than its bill.
 
 ## Two modes
 
@@ -30,7 +32,7 @@ Two lines in [`site/config.js`](site/config.js) decide where the ledger lives: t
 - **Browser-only mode** (any copy that is not the public site: your own machine, a fork). The ledger, the signing key and the simulated bank are in the visitor's browser. Nothing can go down and nothing costs anything, but a page that holds the key could forge anything, so the safeguards are a demonstration.
 - **If the server gives no answer**, the pages say "Not connected" and show nothing as recorded. From that note a visitor can choose the browser-only demo for the next 12 hours; every page then says which demo it is, and one click goes back.
 
-The server is deployed on Cloudflare's free plan, at `https://second-gift.second-gift.workers.dev`, and answers the public site only. It is tested three ways: unit tests against an in-memory database; a real browser on two devices against Cloudflare's local runtime; and, on 23 December 2026, the same two-device browser test through the public pages against the deployed server (every step passes; on the version deployed now, 1.0.2, nine runs out of nine, and 20 of 20 checks of `scripts/check-server.mjs`). Its Billplz adapter has **not been run against Billplz's real sandbox**.
+The server is deployed on Cloudflare's free plan, at `https://second-gift.second-gift.workers.dev`, and answers the public site only. It is tested three ways: unit tests against an in-memory database; a real browser on two devices against Cloudflare's local runtime; and, on 23 and 24 December 2026, the same two-device browser test through the public pages against the deployed server (every step passes; on the version deployed now, 1.0.2, seventeen runs out of seventeen, and 20 of 20 checks of `scripts/check-server.mjs`). Its Billplz adapter has **not been run against Billplz's real sandbox**.
 
 ## Does the model work?
 
@@ -78,7 +80,7 @@ Needs Node 22.13 or newer. The site has no build step.
 
 ```sh
 npm install        # only needed for the browser tests and the film
-npm test           # 139 unit tests: notebook-to-JavaScript parity, the ledger, the rules, the server against an in-memory database, the pages' module lists
+npm test           # 145 unit tests: notebook-to-JavaScript parity, the ledger, the rules, the server against an in-memory database, the pages' module lists, the watch
 npm run serve      # http://localhost:8080, browser-only mode
 npm run e2e        # a real browser drives the whole flow in browser-only mode
 npm run e2e:server # the same against the server in Cloudflare's local runtime, fundraiser and donor on separate devices (needs `npm install` in server/)
@@ -102,12 +104,12 @@ To rebuild the model, run the notebook; it downloads the two public datasets it 
 | `site/` | The static site. `index.html` (who to ask), `give.html` (donor), `ledger.html` (bills, checking and ledger), `about.html` |
 | `site/js/core/` | Logic with no page code: features, scoring, rules, signed links, payment interface, ledger, abuse checks, CSV reader |
 | `site/model/model.json` | The model, exactly as exported by the notebook |
-| `site/css/style.css`, `site/fonts/`, `site/img/` | The look: one hand-written stylesheet with fifteen Lucide icons inside it (ISC), one heading font (Geist Bold, SIL Open Font License, a 9 KB subset) and seven drawn animals (Fluent Emoji, MIT), all served from the site itself. The palette follows PawPath (MIT). No library, no font service. `docs/third-party.md` names each source and its licence |
+| `site/css/`, `site/fonts/`, `site/img/` | The look: two hand-written stylesheets (`style.css` for every page, `desk.css` for the organisation's three) with twenty-one Lucide icons inside them (ISC), two fonts (Bitter for headings, Inter for text, both SIL Open Font License, 34 KB together), fifteen public-domain photographs (CC0) and seven drawn animals for bills without a photograph (Fluent Emoji, MIT), all served from the site itself. No library, no font service. `docs/third-party.md` names each source and its licence |
 | `site/config.js` | Where the ledger lives: the public site's address and the server's. Any other copy of the pages runs in browser-only mode |
 | `server/` | The optional server: a Cloudflare Worker and D1 database that sign links, verify payment events and keep the ledger. It imports `site/js/core/` |
 | `notebook/` | The analysis. `.py` is the source (jupytext); `.ipynb` is the executed copy |
 | `tests/` | Unit tests, parity fixtures and the two browser tests |
-| `.github/workflows/` | What GitHub runs: the unit tests and the browser-only flow on every push, and `scripts/monitor.mjs` every hour |
+| `.github/workflows/` | What GitHub runs: the unit tests and the browser-only flow on every push, and `scripts/monitor.mjs` on a schedule (set to every hour; GitHub keeps only some of the slots) |
 | `scripts/` | Publishing, the abuse simulation, the server check and measurement, the watch on the public demo, and the scripts that make the cover, the screenshots and the walkthrough film from the running product |
 | `docs/` | Write-up, architecture decisions, unit economics, third-party data and licences, handover notes, video script and a note on where AI tools were used |
 | `PROJECT.md` | Working log of decisions and open questions (in Chinese) |

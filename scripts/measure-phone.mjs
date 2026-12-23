@@ -43,9 +43,9 @@ try {
   // The fundraiser makes one link, at full speed.
   const desk = await ctx.newPage();
   await desk.goto(base);
-  await desk.locator('table.plan tbody tr').first().waitFor();
+  await desk.locator('.donor-card').first().waitFor();
   const mode = await desk.locator('#mode-line').innerText();
-  await desk.locator('table.plan tbody tr', { has: desk.getByRole('button', { name: 'Create appeal' }) }).first().getByRole('button', { name: 'Create appeal' }).click();
+  await desk.locator('.donor-card').getByRole('button', { name: 'Create appeal' }).first().click();
   await desk.getByRole('button', { name: 'Create link' }).click();
   await desk.getByText('Appeal link ready').waitFor();
   const link = (await desk.locator('.linkbox').innerText()).trim();
@@ -89,7 +89,7 @@ try {
   // Leave nothing behind: in server mode this also removes the demo space from the server.
   desk.on('dialog', (d) => d.accept());
   await desk.getByRole('button', { name: 'Reset the demo' }).click();
-  await desk.locator('table.plan tbody tr').first().waitFor();
+  await desk.locator('.donor-card').first().waitFor();
 } catch (err) {
   failed = true;
   console.error(String(err?.message ?? err).split('\n').slice(0, 6).join('\n'));

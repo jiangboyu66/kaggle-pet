@@ -9,17 +9,24 @@ import { greetingName } from '../core/appeal.js';
 import { Ledger } from '../core/ledger.js';
 import { randomId } from '../core/crypto.js';
 import { demoDonors } from '../demo.js';
+import { deskMenu } from './menu.js';
+import { shelf } from './shelf.js';
+import { calm, circles, face, plural, switcher } from './parts.js';
+import { answers, quiz, tick } from './quiz.js';
+import { DECISION, donorCard, donorName, lastGift, monthName, outcome } from './donor-cards.js';
 
-frame('index.html');
-const FIRST_ROWS = 150, MORE_ROWS = 500, MAX_GIFT_ROWS = 60, DAY = 86_400_000;
-let model = null, modelError = null, shown = FIRST_ROWS, highlightId = null;
+frame('index.html', { menu: deskMenu('index.html') });
+// How much of a long list is drawn at once: cards in a row, cards or names after "See all", and lines of the table. More come on request.
+const IN_ROW = 12, MORE_CARDS = 24, FIRST_ROWS = 30, NEXT_FEW = 5, ASKS_SHOWN = 150, MORE_ROWS = 500, MAX_GIFT_ROWS = 60, DAY = 86_400_000;
+let model = null, modelError = null, highlightId = null;
+let tab = 'all', query = '', cardsShown = MORE_CARDS, rowsShown = FIRST_ROWS;   // which donors are shown, and how many of them
+let seen = null;   // the plan now on the page, and what is drawn from it
 const problems = {}; // what is wrong with a setting the person typed, by setting
 // What the person's last change did to the list of people to ask. Kept for this visit only.
 let before = null, lastAction = null, change = null;
 const COMPARE_UP_TO = 20000;   // above this many donors the second ranking is not worked out on every redraw
 const MODE_WORDS = { blend: 'the model and the largest gift together', model: 'the model alone', rule: 'the hand rule alone' };
-const DECISION = { ask: 'Ask', over_budget: 'Later', not_worth_it: 'Skip', long_lapsed: 'Lapsed too long', too_recent: 'Thank, don\u2019t ask', opted_out: 'Do not contact', no_consent: 'No consent', no_history: 'No history' };
-const MONTH_NAMES = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+const PEOPLE = [10, 25, 50, 100];   // quick answers to "How many people can you ask this month?"
 
 const donors = () => store.get('donors', []);
 const appeals = () => store.get('appeals', []);
@@ -39,9 +46,6 @@ const save = (patch) => {
   store.set('settings', { ...old, ...patch });
   render();
 };
-const plural = (n, one, many = one + 's') => `${n.toLocaleString('en')} ${n === 1 ? one : many}`;
-const monthName = (index) => { const y = Math.floor((index - 1) / 12); return `${MONTH_NAMES[index - y * 12 - 1]} ${y}`; };
-
 /** A donor whose row says nothing about consent: no consent column in the file. Old demo donors are made up, and count as agreed. */
 const consentUnsaid = (d) => d.consent === undefined && !d.synthetic;
 
@@ -81,7 +85,8 @@ function setDonors(list, message, extra) {
   const ok = store.set('donors', [...kept, ...list.filter((d) => !ids.has(d.id))]);
   fill($('#log-status'), h('div', { class: 'note ' + (ok ? 'ok' : 'warn') }, message, kept.length ? ` Kept the ${plural(kept.length, 'donor')} you added by hand.` : null,
     ok ? null : ' This file is too large to keep after you close the page.'), extra);
-  shown = FIRST_ROWS;
+  tab = 'all'; query = $('#find').value = ''; cardsShown = MORE_CARDS; rowsShown = FIRST_ROWS;
+  fill(bulkStatus);
   render();
 }
 
@@ -100,19 +105,24 @@ function numberSetting(id, name, { min, max, whole = false, empty, label }) {
   };
 }
 
+const asking = quiz($('#quiz'));
+/** What a provider takes for each way to pay, in one line. */
+const feeWords = (rails) => Object.entries(rails).map(([id, r]) => `${RAIL_SHORT[id]} ${[r.pct ? pct(r.pct) : null, r.flat ? rm(r.flat) : null].filter(Boolean).join(' + ')}`).join(', ');
+
 function setupControls() {
   const s = settings();
-  fill($('#channel'), Object.entries(CHANNELS).map(([id, c]) => h('option', { value: id }, `${c.label}: ${c.costSen ? rm(c.costSen) + ' each' : 'free'}`)));
-  fill($('#preset'), Object.entries(FEE_PRESETS).map(([id, p]) => h('option', { value: id }, p.label)));
-  $('#channel').value = s.channel; $('#preset').value = s.preset; $('#mode').value = s.mode; $('#budget').value = s.budget;
+  answers($('#budget-picks'), 'budget-pick', PEOPLE.map((n) => [n, n]), s.budget, (n) => { delete problems.budget; $('#budget').value = n; save({ budget: n }); });
+  answers($('#channel'), 'channel', Object.entries(CHANNELS).map(([id, c]) => [id, c.label, c.costSen ? `${rm(c.costSen)} for each message` : 'free']), s.channel, (v) => save({ channel: v }));
+  answers($('#preset'), 'preset', Object.entries(FEE_PRESETS).map(([id, p]) => [id, p.label, feeWords(p.rails)]), s.preset, (v) => save({ preset: v }));
+  answers($('#mode'), 'mode', [['blend', 'Model and largest gift together', 'recommended'], ['model', 'Model alone', 'expected gift'], ['rule', 'Largest past gift first', 'a hand rule, no model']], s.mode, (v) => save({ mode: v }));
+  $('#budget').value = s.budget;
   if (s.typicalGift) $('#typical').value = s.typicalGift;
   if (s.responsePer100) $('#response').value = s.responsePer100;
-  $('#channel').onchange = (e) => save({ channel: e.target.value });
-  $('#preset').onchange = (e) => save({ preset: e.target.value });
-  $('#mode').onchange = (e) => save({ mode: e.target.value });
   numberSetting('#budget', 'budget', { min: 0, max: 100000, whole: true, empty: 0, label: 'How many people' });
   numberSetting('#typical', 'typicalGift', { min: 1, max: 10000, empty: null, label: 'Typical gift' });
   numberSetting('#response', 'responsePer100', { min: 0.01, max: 100, empty: null, label: 'Gifts per 100 asks' });
+  $('#change-answers').onclick = () => openQuestion('people');
+  $('#find').oninput = (e) => { query = e.target.value.trim(); cardsShown = MORE_CARDS; rowsShown = FIRST_ROWS; drawPeople(true); };
   $('#load-demo').onclick = () => loadDemo();
   $('#clear-donors').onclick = () => { highlightId = null; setDonors([], 'Gift log cleared.'); };
   $('#upload-btn').onclick = () => $('#upload').click();
@@ -143,7 +153,7 @@ function readGiftLog(name, text, columns) {
     r.repeatedRows ? h('div', { class: 'note warn' }, `${plural(r.repeatedRows, 'row repeats', 'rows repeat')} another row exactly (same donor, date and amount). They were kept. If they are double entries, remove them from the file and load it again.`) : null,
     r.columns.consent
       ? h('div', { class: 'note info' }, `Column “${r.columns.consent}” was read as permission to contact. ${consentLine}`)
-      : h('div', { class: 'note warn' }, 'This file has no column for permission to contact, so the app cannot tell who agreed. Nobody from it is asked until you confirm, under “Who to ask”, that they did. Or add a column named “consent” with yes or no and load the file again.'),
+      : h('div', { class: 'note warn' }, 'This file has no column for permission to contact, so the app cannot tell who agreed. Nobody from it is asked until you confirm, above the list, that they did. Or add a column named “consent” with yes or no and load the file again.'),
   ];
   highlightId = null;
   setDonors(r.donors, `Read ${plural(r.rows, 'gift')} from ${plural(r.donors.length, 'donor')}, using “${r.columns.who}” as the donor, “${r.columns.when}” as the date and “${r.columns.amount}” as the amount.${order}${skipped}`, extra);
@@ -216,13 +226,13 @@ function setupDonorDialog() {
     store.set('donors', [{ id, name, gifts, manual: true, consent: agreed === 'yes' ? true : null }, ...donors()]);
     const { plan } = currentPlan();
     const at = plan.findIndex((r) => r.id === id), row = plan[at];
-    if (at >= shown) shown = at + 1;
+    tab = 'all'; query = $('#find').value = ''; rowsShown = Math.max(rowsShown, at + 1);
     const where = `Ranked ${at + 1} of ${plan.length}: ${DECISION[row.decision]}.`;
-    const hint = row.decision === 'over_budget' ? ' Raise “How many people can you ask?” to include them.' : row.decision === 'ask' ? '' : ' ' + row.reason;
-    fill($('#log-status'), h('div', { class: 'note ok' }, `Added ${name}${name.endsWith('.') ? '' : '.'} ${where}${hint} Their row is highlighted below.`));
+    const hint = row.decision === 'over_budget' ? ' Raise “How many people can you ask this month?” to include them.' : row.decision === 'ask' ? '' : ' ' + row.reason;
+    fill($('#log-status'), h('div', { class: 'note ok' }, `Added ${name}${name.endsWith('.') ? '' : '.'} ${where}${hint} Their place in the list is marked in yellow.`));
     lastAction = `You added ${name} by hand.`;
     render();
-    document.getElementById('row-' + id)?.scrollIntoView({ block: 'center' });
+    document.getElementById('row-' + id)?.scrollIntoView({ block: 'center', inline: 'center' });
   };
 }
 
@@ -230,7 +240,7 @@ function setupDonorDialog() {
 function loadDemo(firstVisit = false) {
   highlightId = null;
   const list = demoDonors(todayMonth()), no = list.filter((d) => d.consent === false).length, unclear = list.filter((d) => d.consent === null).length;
-  setDonors(list, `${firstVisit ? `This demo starts with ${list.length} made-up donors, so there is something to try straight away. Change a setting or add a donor to see who is asked.` : `Loaded ${list.length} synthetic donors. They are made up, for trying the flow.`} Like a real file with a consent column, ${plural(no, 'donor says', 'donors say')} no to being contacted and ${plural(unclear, 'has', 'have')} no clear yes: they are set aside.`);
+  setDonors(list, `${firstVisit ? `${list.length} made-up donors are on the list already, so there is something to try straight away.` : `Loaded ${list.length} synthetic donors. They are made up, for trying the flow.`} As in a real file, ${plural(no, 'donor says', 'donors say')} no to being contacted and ${plural(unclear, 'has', 'have')} no clear yes: they are left alone.`);
 }
 
 // ---------- what a change did, and what the hand rule would do ----------
@@ -251,6 +261,9 @@ function noteChange(plan) {
   lastAction = null;
 }
 
+/** A few people as names with their round signs, and how many more there are. */
+const nameList = (rows, most = 6) => h('ul', { class: 'names' }, rows.slice(0, most).map((r) => donorName(r, showDetail)), rows.length > most ? h('li', { class: 'person more' }, `and ${plural(rows.length - most, 'other')}`) : null);
+
 function changePanel() {
   if (!change) return null;
   const { action, added, removed, places, place } = change;
@@ -258,12 +271,11 @@ function changePanel() {
   const why = new Map();
   for (const r of removed) { if (!why.has(r.decision)) why.set(r.decision, []); why.get(r.decision).push(r); }
   return h('div', { class: 'note info', id: 'what-changed', role: 'status' },
-    h('p', {}, h('strong', {}, 'What that changed. '), action),
-    !added.length && !removed.length ? h('p', {}, 'The same people are asked as before.') : null,
-    // Names can end in a full stop ("Siti E."), so the lines around them carry none of their own.
-    added.length ? h('p', { id: 'now-asked' }, h('strong', {}, `Now asked (${added.length}): `), namesOf(added),
-      added.length <= 3 ? h('span', { class: 'muted' }, ` (${added.map((r) => `place ${place.get(r.id)} of ${places}`).join(', ')})`) : null) : null,
-    [...why.values()].map((rows) => h('p', { class: 'left-list' }, h('strong', {}, `No longer asked (${rows.length}): `), namesOf(rows), h('br'), h('span', { class: 'muted' }, 'Why: ' + rows[0].reason))));
+    h('p', {}, h('strong', {}, 'What that changed. '), action, !added.length && !removed.length ? ' The same people are asked as before.' : null),
+    added.length || removed.length ? h('div', { class: 'moves' },
+      added.length ? h('div', { id: 'now-asked' }, h('p', {}, h('strong', {}, `Now asked: ${added.length}`)), nameList(added),
+        added.length <= 3 ? h('p', { class: 'small' }, added.map((r) => `place ${place.get(r.id)} of ${places}`).join(', ')) : null) : null,
+      [...why.values()].map((rows) => h('div', { class: 'left-list' }, h('p', {}, h('strong', {}, `No longer asked: ${rows.length}`)), nameList(rows), h('p', { class: 'small' }, rows[0].reason)))) : null);
 }
 
 /** The same donors under the hand rule alone, next to the list in use. */
@@ -275,8 +287,8 @@ function rulePanel(asked, list, opts, mode) {
   const same = asked.length - onlyMine.length;
   const name = (r, other) => (r ? h('td', { class: other.has(r.id) ? null : 'differs' }, r.name ?? r.id, other.has(r.id) ? null : h('span', { class: 'rule-tag' }, 'only here')) : h('td', {}, ''));
   const rows = Math.min(Math.max(asked.length, rule.length), 50);
-  return h('div', { id: 'rule-compare', class: 'small' },
-    h('p', {}, h('strong', {}, 'Next to the hand rule. '), `The rule “largest past gift first” would ask ${same} of the same ${plural(asked.length, 'person', 'people')}.`,
+  return h('div', { class: 'card', id: 'rule-compare' }, h('h3', {}, 'Next to the hand rule'),
+    h('p', {}, `The rule “largest past gift first” would ask ${same} of the same ${plural(asked.length, 'person', 'people')}.`,
       // Names can end in a full stop, so no sentence here ends on one.
       onlyMine.length ? ` This list asks ${namesOf(onlyMine, 4)} instead of the rule’s ${namesOf(onlyRule, 4)}: ` : ' The two lists are the same people: ',
       h('a', { href: 'about.html#second' }, 'which did better in the tests')),
@@ -312,44 +324,110 @@ function openBills() {
   return allBills().filter((b) => b.status === 'verified').map((b) => ({ ...b, leftSen: b.totalSen - (totals[b.id]?.countedSen ?? 0) })).filter((b) => b.leftSen > 0);
 }
 
+// ---------- the bills these gifts pay ----------
+const updateShelf = shelf($('#need'), $('.shelf-nav'));
+let needDrawn = '';
+/** The open bills as photo cards, and a last card for adding one. Drawn again only when something on them changed. */
+function renderNeed() {
+  const bills = openBills(), now = JSON.stringify(bills.map((b) => [b.id, b.leftSen]));
+  if (now === needDrawn) return;
+  needDrawn = now;
+  fill($('#need'), bills.map((b) => {
+    const raised = b.totalSen - b.leftSen;
+    return h('li', {}, h('a', { class: 'pet', href: 'ledger.html#card-' + b.id },
+      h('span', { class: 'photo' }, h('img', { class: b.photo ? null : 'art', src: b.photo ?? b.art, alt: '', width: 800, height: 600 }), h('span', { class: 'kind' }, b.kind[0].toUpperCase() + b.kind.slice(1))),
+      h('span', { class: 'words' }, h('b', {}, b.animal), h('span', { class: 'need' }, b.need),
+        h('span', { class: 'progress', 'aria-hidden': 'true' }, h('span', { style: `width:${((100 * raised) / b.totalSen).toFixed(1)}%` })),
+        h('span', { class: 'sum' }, h('span', {}, h('strong', {}, rm(raised)), ' raised'), h('span', {}, `of ${rm(b.totalSen)}`)))));
+  }), h('li', {}, h('a', { class: 'pet add', href: 'ledger.html#add' }, h('b', {}, bills.length ? 'Another animal, another bill' : 'Every bill on file is covered'),
+    h('p', {}, 'Put a vet bill on file. It takes gifts once someone else has checked it with the clinic.'), h('span', { class: 'pill sun go' }, 'Add a vet bill'))));
+  updateShelf();
+}
+
+// ---------- who to ask: everything under the questions ----------
+/** Which part of the list a donor belongs to. Somebody with a link is "asked", wherever they rank now: their answer is what the fundraiser waits for. */
+const groupOf = (r) => (seen.askOf.has(r.id) ? 'asked' : r.decision === 'ask' ? 'ask' : r.decision === 'over_budget' ? 'later' : 'leave');
+const TABS = [['all', 'Everyone'], ['ask', 'To ask'], ['asked', 'Asked'], ['later', 'Later'], ['leave', 'Leave alone']];
+const LEAVE = [['not_worth_it', 'A message would cost more than it brings in'], ['too_recent', 'Gave in the last 90 days: thank them'], ['no_consent', 'Said no to being contacted, or never said yes'], ['opted_out', 'Asked not to be contacted again'], ['long_lapsed', 'Silent for more than three years'], ['no_history', 'No gift on file']];
+const COUNT = ['', 'this person', 'these two', 'these three'];
+
 function render() {
   try {
-    const { plan, opts, list, typical } = currentPlan();
-    const s = settings();
+    renderNeed();
+    const { plan, opts, list, typical } = currentPlan(), s = settings();
     noteChange(plan);
-    const asked = plan.filter((r) => r.decision === 'ask');
-    const skipped = plan.filter((r) => r.decision === 'not_worth_it').length;
-    const hasModel = !!model, mode = plan[0]?.mode ?? (hasModel ? s.mode : 'rule');
-    const sum = (f) => asked.reduce((t, r) => t + (f(r) || 0), 0);
-    const expected = sum((r) => r.expectedSen), fees = sum((r) => r.expectedSen * r.rail.feeShare), sendCost = asked.length * opts.costPerAskSen;
-    const auto = plan[0]?.meanModelChance;
-    $('#response').placeholder = auto ? `auto: ${(100 * auto).toFixed(1)}` : 'auto';
-    // With no figure of their own, people see a range: donors of the second test organisation answered at a fraction
-    // of the level the model learned from the first, and nothing says which of the two a new group resembles.
-    const lowLevel = model?.validation?.second_organisation?.level_ratio;
-    const range = !s.responsePer100 && lowLevel > 0 && lowLevel < 1;
-    const states = askStates(), answered = states.filter((a) => a.giftSen > 0);
-    fill($('#summary'),
-      stat(list.length.toLocaleString('en'), 'donors on file'),
-      stat(asked.length.toLocaleString('en'), 'to ask this month'),
-      !hasModel ? stat('–', 'expected gifts (needs the model)')
-        : range ? stat(`${rm(Math.round(expected * lowLevel))} to ${rm(Math.round(expected))}`, 'expected from these asks. The low end is the response of the second organisation in the tests, the high end the first. Your own figure goes in “Gifts per 100 asks”.', 'expected')
-        : stat(rm(Math.round(expected)), `expected from these asks, at your figure of ${s.responsePer100} gifts per 100 asks`, 'expected'),
-      hasModel ? stat(range ? `${rm(Math.round(fees * lowLevel + sendCost))} to ${rm(Math.round(fees + sendCost))}` : rm(Math.round(fees + sendCost)), 'payment fees and message cost') : null,
-      hasModel && skipped ? stat(skipped.toLocaleString('en'), 'skipped: a message would cost more than it brings in') : null,
-      stat(rm(Math.round(typical.value * 100)), { set: 'typical gift (set by you)', file: 'typical gift (median of this file)', default: 'typical gift (a placeholder until a gift log is loaded)' }[typical.source]),
-      states.length ? stat(`${answered.length} of ${states.length}`, `appeals answered with a gift so far, ${rm(answered.reduce((t, a) => t + a.giftSen, 0))} in all`) : null);
+    const asked = plan.filter((r) => r.decision === 'ask'), states = askStates(), askOf = new Map(states.map((a) => [a.donorId, a]).reverse());
+    const todo = asked.filter((r) => !askOf.has(r.id)), open = openBills(), bills = allBills();
+    // The bill each person's gift would go to: the one of their link or, before there is one, the one the split below would give them.
+    const billOf = new Map([...(open.length ? shareOut(todo, asked, askOf, open) : []).map(([r, b]) => [r.id, b]), ...[...askOf].map(([id, a]) => [id, bills.find((b) => b.id === a.billId)])]);
+    seen = { plan, opts, list, typical, s, asked, states, askOf, todo, open, billOf, hasModel: !!model, mode: plan[0]?.mode ?? (model ? s.mode : 'rule') };
+    seen.money = moneyNow();
+    drawFigures(); drawAnswers(); drawSettingsNotes(); drawNotes(); drawBulk(); drawPeople(); drawChecks();
+  } catch (err) { fail(err); }
+}
 
-    const fileTypical = s.typicalGift > 0 ? fileMedianGift(list) : 0;
-    fill($('#settings-note'),
-      Object.values(problems).map((text) => h('div', { class: 'note bad', role: 'alert' }, text)),
-      fileTypical > 0 && (s.typicalGift > 5 * fileTypical || s.typicalGift < fileTypical / 5)
-        ? h('div', { class: 'note warn' }, `The median gift in this file is ${rm(Math.round(fileTypical * 100))}. With a typical gift of ${rm(Math.round(s.typicalGift * 100))} the model reads every donor as ${s.typicalGift > fileTypical ? 'a very small' : 'a very large'} giver. Clear the field to use the file’s own figure.`) : null,
-      s.responsePer100 > 20 ? h('div', { class: 'note warn' }, `${s.responsePer100} gifts per 100 asks is far above anything in the test data (2 to 7 per 100). The money figures below assume it is true.`) : null);
+/** An amount of money, or a range, short enough for a large figure: whole ringgit, with sen only while the sum is small. The space does not break, so a long range parts at its dash. */
+function money(...sen) {
+  const small = Math.max(...sen) < 1000, one = (v) => (small ? (v / 100).toFixed(2) : Math.round(v / 100).toLocaleString('en-MY'));
+  const words = [...new Set(sen.map(one))];
+  return 'RM\u00a0' + words.join('–');
+}
+/** What the asks are expected to bring in and to cost, in sen: one figure, or the low and the high end. */
+function moneyNow() {
+  const { asked, opts, s } = seen;
+  if (!seen.hasModel) return null;
+  const sum = (f) => asked.reduce((t, r) => t + (f(r) || 0), 0), expected = sum((r) => r.expectedSen), fees = sum((r) => r.expectedSen * r.rail.feeShare), send = asked.length * opts.costPerAskSen;
+  // With no figure of their own, people see a range: donors of the second test organisation answered at a fraction
+  // of the level the model learned from the first, and nothing says which of the two a new group resembles.
+  const low = model.validation?.second_organisation?.level_ratio, range = !s.responsePer100 && low > 0 && low < 1;
+  return { range, expected: (range ? [expected * low, expected] : [expected]).map(Math.round), costs: (range ? [fees * low + send, fees + send] : [fees + send]).map(Math.round) };
+}
 
-    const box = $('#plan');
-    if (!list.length) return void fill(box, h('p', { class: 'muted' }, 'No donors yet. Load the demo file, upload a CSV, or add one donor by hand.'));
-    const notes = [];
+function drawFigures() {
+  const { list, asked, s, money: m, plan } = seen, count = (n) => n.toLocaleString('en');
+  circles($('#summary'), [
+    { id: 'donors', icon: 'people', values: [list.length], words: count, label: 'donors on file' },
+    { id: 'asked', icon: 'ask', values: [asked.length], words: count, label: 'to ask this month' },
+    { id: 'expected', icon: 'coins', values: m ? m.expected : [0], words: m ? money : () => '–', label: ['expected from these asks', h('small', {}, !m ? 'needs the model, which could not be loaded'
+      : m.range ? 'from how the second organisation in our tests answered to how the first did' : `at your figure of ${s.responsePer100} gifts per 100 asks`)] },
+    m ? { id: 'costs', icon: 'fees', values: m.costs, words: money, label: ['payment fees and message cost', h('small', {}, `by ${CHANNELS[s.channel]?.short ?? s.channel}, ${FEE_PRESETS[s.preset]?.label ?? s.preset}`)] } : null,
+  ]);
+  const auto = plan[0]?.meanModelChance;
+  $('#response').placeholder = auto ? `auto: ${(100 * auto).toFixed(1)}` : 'auto';
+  $('#typical').placeholder = `auto: ${Math.round(typicalFromFile())}`;
+  tick($('#budget-picks'), s.budget); tick($('#channel'), s.channel); tick($('#preset'), s.preset); tick($('#mode'), s.mode);
+  const more = change ? change.added.length - change.removed.length : 0;
+  fill($('#so-far'), !list.length ? 'No donors yet.' : [h('strong', {}, plural(asked.length, 'person', 'people')), ` to ask out of ${count(list.length)}`, m ? [', ', h('strong', {}, money(...m.expected)), ' expected'] : null, '. ',
+    more ? `That is ${Math.abs(more)} ${more > 0 ? 'more' : 'fewer'} than before.` : change && change.added.length ? `${plural(change.added.length, 'name')} changed.` : null]);
+}
+const typicalFromFile = () => fileMedianGift(seen.list) || 30;
+
+/** What the list rests on, as small chips. Each leads back to its question. */
+function drawAnswers() {
+  const { list, s, typical } = seen, channel = CHANNELS[s.channel];
+  const chip = (id, question, words) => h('button', { type: 'button', id: 'chip-' + id, onclick: () => openQuestion(question) }, words);
+  redraw($('#answers'),
+    chip('log', 'log', `${plural(list.length, 'donor')}${list.length && list.every((d) => d.synthetic) ? ', all made up' : ''}`),
+    chip('people', 'people', `Up to ${plural(s.budget, 'person', 'people')}`),
+    chip('reach', 'reach', channel ? `${channel.label}, ${channel.costSen ? rm(channel.costSen) + ' each' : 'free'}` : s.channel),
+    chip('prices', 'prices', FEE_PRESETS[s.preset]?.label ?? s.preset),
+    chip('rank', 'rank', { blend: 'Model and largest gift', model: 'Model alone', rule: 'Largest past gift first' }[s.mode] ?? s.mode),
+    s.responsePer100 ? chip('figures', 'figures', `${s.responsePer100} gifts per 100 asks`) : null,
+    chip('typical', 'figures', `Typical gift ${rm(Math.round(typical.value * 100))}${{ set: ', set by you', file: '', default: ', a placeholder' }[typical.source]}`));
+}
+
+function drawSettingsNotes() {
+  const { s, list } = seen, fileTypical = s.typicalGift > 0 ? fileMedianGift(list) : 0;
+  fill($('#settings-note'),
+    Object.values(problems).map((text) => h('div', { class: 'note bad', role: 'alert' }, text)),
+    fileTypical > 0 && (s.typicalGift > 5 * fileTypical || s.typicalGift < fileTypical / 5)
+      ? h('div', { class: 'note warn' }, `The median gift in this file is ${rm(Math.round(fileTypical * 100))}. With a typical gift of ${rm(Math.round(s.typicalGift * 100))} the model reads every donor as ${s.typicalGift > fileTypical ? 'a very small' : 'a very large'} giver. Clear the field to use the file’s own figure.`) : null,
+    s.responsePer100 > 20 ? h('div', { class: 'note warn' }, `${s.responsePer100} gifts per 100 asks is far above anything in the test data (2 to 7 per 100). The money figures assume it is true.`) : null);
+}
+
+function drawNotes() {
+  const { list, asked, hasModel, mode, s } = seen, notes = [];
+  if (list.length) {
     if (modelError) notes.push(h('div', { class: 'note warn', role: 'status' }, 'The model could not be loaded, so the list is ranked by the hand rule (largest past gift first). ', h('button', { class: 'link', onclick: init }, 'Try again')));
     if (mode === 'rule' && !modelError) notes.push(h('div', { class: 'note info' }, 'Ranked by the hand rule: largest past gift first. ',
       hasModel ? 'The model’s estimates are still shown, and still decide who is not worth a paid message.' : 'No expected amounts are shown because the rule does not estimate them.'));
@@ -364,46 +442,142 @@ function render() {
     }
     const dupes = findDuplicateDonors(list);
     if (dupes.length) notes.push(h('div', { class: 'note warn' }, `${dupes.length} donor${dupes.length > 1 ? 's look' : ' looks'} like a repeat of another row (same name and gifts), for example ${dupes[0].join(' and ')}. Check before asking twice.`));
-    const outside = asked.filter((r) => r.outsideTestedRange).length;
-    if (hasModel && outside) notes.push(h('div', { class: 'note warn' }, `${outside} of the people to ask last gave under 4 or over 27 months ago. The model was only tested on donors in between, so treat their scores with care.`));
-    const above = asked.filter((r) => r.aboveTestedAmounts);
-    if (hasModel && above.length) notes.push(h('div', { class: 'note info' }, `${plural(above.length, 'person', 'people')} to ask ${above.length === 1 ? 'has' : 'have'} given more than ${rm(above[0].amountCapSen)} in one gift. The model was fitted on smaller gifts and counts anything larger as ${rm(above[0].amountCapSen)}, so it understates what they may give.`));
-
-    const rows = plan.slice(0, shown);
-    const askOf = new Map(states.map((a) => [a.donorId, a]).reverse());
-    const synthetic = list.some((d) => d.synthetic);
-    const cell = (name, label, ...content) => h('td', { class: 'c-' + name + (/chance|expected|last|largest|months|ask|^n$/.test(name) ? ' num' : ''), 'data-label': label }, content);
-    const ago = (r) => (r.daysAgo !== null && r.daysAgo < TOO_RECENT_DAYS ? `${r.daysAgo} d ago` : r.recency === undefined ? '–' : `${r.recency} mo ago`);
-    const badge = (r) => {
-      const a = askOf.get(r.id);
-      if (a?.skipped && !a.giftSen && r.decision === 'ask') return h('span', { class: 'badge skipped', title: 'This donor answered the appeal with “not this time”. Nobody reminds them about it.' }, 'Said not this time');
-      if (a && r.decision === 'ask') return h('span', { class: 'badge asked', title: 'An appeal link was made for this donor.' }, `Asked ${new Date(a.createdAt).toLocaleDateString('en-MY', { day: 'numeric', month: 'short' })}`);
-      return h('span', { class: 'badge ' + r.decision, title: r.reason }, DECISION[r.decision]);
-    };
-    fill(box, changePanel(), notes, rulePanel(asked, list, opts, mode), bulkBar(asked, askOf), h('div', { class: 'table-wrap' }, h('table', { class: 'plan' },
-      h('thead', {}, h('tr', {}, h('th', { class: 'num' }, '#'), h('th', {}, 'Donor', synthetic ? h('span', { class: 'rule-tag', title: 'Made-up people, for trying the flow' }, 'synthetic') : null), h('th', {}, 'Decision'),
-        h('th', { class: 'num' }, 'Chance'), h('th', { class: 'num' }, 'Expected'), h('th', { class: 'num c-largest' }, 'Largest gift'), h('th', { class: 'num' }, 'Last gift'), h('th', { class: 'num c-months' }, 'Last gave'),
-        h('th', { class: 'num' }, 'Ask for', ruleTag()), h('th', { class: 'c-rail' }, 'Pay by', ruleTag()), h('th', {}, h('span', { class: 'sr-only' }, 'Action')))),
-      h('tbody', {}, rows.map((r, i) => h('tr', { id: 'row-' + r.id, class: r.id === highlightId ? 'highlight' : null },
-        cell('n', null, i + 1),
-        cell('donor', null, h('button', { class: 'link', title: r.name ?? r.id, onclick: () => showDetail(r) }, r.name ?? r.id), r.name && r.name !== r.id ? h('span', { class: 'id' }, r.id) : null),
-        cell('decision', null, badge(r), hasModel && r.outsideTestedRange && r.decision === 'ask' ? h('span', { title: 'Outside the range the model was tested on' }, ' ⚠') : null),
-        cell('chance', 'Chance', r.chance !== undefined ? pct(r.chance) : '–'),
-        cell('expected', 'Expected', r.expectedSen !== undefined ? rm(Math.round(r.expectedSen)) : '–'),
-        cell('largest', 'Largest gift', r.largestGiftSen !== undefined ? rm(r.largestGiftSen) : '–'),
-        cell('last', 'Last gift', r.lastGiftSen !== undefined ? [rm(r.lastGiftSen), h('span', { class: 'when' }, ', ' + ago(r))] : '–'),
-        cell('months', 'Last gave', ago(r)),
-        cell('ask', 'Ask for', r.ladder ? rm(r.ladder[0]) : '–'),
-        cell('rail', 'Pay by', r.rail ? RAIL_SHORT[r.rail.id] : '–'),
-        cell('act', null, askOf.has(r.id) ? h('button', { onclick: () => createAppeal(r) }, 'See appeal') : r.decision === 'ask' ? h('button', { class: 'act', onclick: () => createAppeal(r) }, 'Create appeal') : null)))))),
-      plan.length > rows.length ? h('p', {}, h('button', { onclick: () => { shown += MORE_ROWS; render(); } }, `Show ${Math.min(MORE_ROWS, plan.length - rows.length).toLocaleString('en')} more`),
-        h('span', { class: 'small muted' }, ` Showing ${rows.length.toLocaleString('en')} of ${plan.length.toLocaleString('en')} donors, best first.`)) : null,
-      h('p', { class: 'small muted' }, 'Chance and expected gift come from the model. The amount to ask for, the payment method, and the rules about who is never asked (gave in the last 90 days, silent for over 3 years, opted out) are fixed rules. ', h('a', { href: 'about.html' }, 'How this was tested')),
-      selfCheck(plan, states));
-  } catch (err) { fail(err); }
+  }
+  redraw($('#notes'), list.length ? changePanel() : null, notes);
 }
-const stat = (value, label, id) => h('div', { class: 'stat', id: id ? 'stat-' + id : null }, h('b', {}, value), h('span', { class: 'small muted' }, label));
 
+/** Draws a box again and leaves the keyboard's place, and how far each row was moved, as they were. */
+function redraw(box, ...content) {
+  const focus = box.contains(document.activeElement) ? document.activeElement.id : '', moved = [...box.querySelectorAll('.track')].map((t) => [t.id, t.scrollLeft]);
+  fill(box, ...content);
+  for (const t of box.querySelectorAll('.track')) shelf(t, t.nextElementSibling);
+  for (const [id, x] of moved) if (x) document.getElementById(id)?.scrollTo({ left: x });
+  if (focus) document.getElementById(focus)?.focus({ preventScroll: true });
+}
+function pickTab(name) {
+  tab = name; cardsShown = MORE_CARDS; rowsShown = FIRST_ROWS;
+  if (query) query = $('#find').value = '';
+  drawPeople(true);
+  const bar = $('#finder').getBoundingClientRect();
+  if (bar.top < 0 || bar.top > innerHeight * 0.6) $('#finder').scrollIntoView({ block: 'start', behavior: calm() ? 'auto' : 'smooth' });
+}
+function pickView(name) { store.set('view', name); cardsShown = MORE_CARDS; rowsShown = FIRST_ROWS; drawPeople(true); }
+
+const card = ([r, place]) => donorCard(r, { place, bill: seen.billOf.get(r.id), appeal: seen.askOf.get(r.id), marked: r.id === highlightId, onWhy: showDetail, onAppeal: createAppeal });
+const bulk = h('div', { id: 'bulk' }), bulkStatus = h('div', { id: 'bulk-status', role: 'status' });
+
+/** The people themselves: as cards in groups, as cards that match a filter or a name, or as one table. `fresh` lets new cards arrive with a small movement. */
+function drawPeople(fresh = false) {
+  const { plan, list, askOf } = seen, view = store.get('view', 'cards'), box = $('#plan'), of = { all: plan.length, ask: 0, asked: 0, later: 0, leave: 0 };
+  $('#finder').hidden = !list.length;
+  if (!list.length) return void redraw(box, h('div', { class: 'empty' }, h('h3', {}, 'No donors yet'), h('p', {}, 'Load the demo file, upload a CSV, or add one donor by hand.'), h('button', { class: 'primary', onclick: () => openQuestion('log') }, 'Go to the gift log')));
+  for (const r of plan) of[groupOf(r)] += 1;
+  if (!of[tab]) tab = 'all';
+  redraw($('#tabs'), TABS.filter(([id]) => of[id]).map(([id, words]) => h('button', { type: 'button', id: 'tab-' + id, 'aria-pressed': String(id === tab && !query), onclick: () => pickTab(id) }, words, ' ', h('span', {}, of[id].toLocaleString('en')))));
+  redraw($('#views'), switcher('How to show them', [['cards', 'Cards', 'cards'], ['table', 'Table', 'rows']], view, pickView));
+
+  const places = plan.map((r, i) => [r, i + 1]), q = query.toLocaleLowerCase('en');
+  const found = q ? places.filter(([r]) => String(r.name ?? '').toLocaleLowerCase('en').includes(q) || String(r.id).toLocaleLowerCase('en').includes(q)) : tab === 'all' ? places : places.filter(([r]) => groupOf(r) === tab);
+  const said = q ? h('div', { class: 'group-head' }, h('h3', { id: 'found' }, found.length ? `${plural(found.length, 'donor matches', 'donors match')} “${query}”` : `Nobody matches “${query}”`), h('p', {}, found.length ? null : 'Try a part of the name, or the donor’s ID.')) : null;
+  const withBulk = !q && (tab === 'all' || tab === 'ask' || tab === 'asked') ? [bulk, bulkStatus] : null;
+  if (view === 'table') return void redraw(box, said, withBulk, found.length ? table(found, !q && tab === 'all') : null);
+  if (q || tab !== 'all') {
+    if (tab === 'leave' && !q) return void redraw(box, leaveAlone(found, cardsShown));
+    const shown = found.slice(0, cardsShown);
+    return void redraw(box, said, withBulk, h('ul', { class: 'people grid' + (fresh ? ' fresh' : ''), id: 'found-cards' }, shown.map(card)), moreCards(found.length));
+  }
+
+  const part = (name) => found.filter(([r]) => groupOf(r) === name), ask = part('ask'), first = ask.slice(0, 3), then = ask.slice(3), asked = part('asked'), later = part('later'), leave = part('leave');
+  const gave = [...askOf.values()].filter((a) => a.giftSen > 0);
+  redraw(box,
+    first.length ? rowOf('first', `Ask ${COUNT[first.length]} first`, 'The picture is the animal their gift would help.', first, { top: true }) : null,
+    bulk, bulkStatus,
+    asked.length ? rowOf('asked', 'Asked so far', `${gave.length} of ${plural(asked.length, 'person', 'people')} gave through their link${gave.length ? `, ${rm(gave.reduce((t, a) => t + a.giftSen, 0))} in all` : ''}. Nobody is reminded.`, asked) : null,
+    then.length ? rowOf('ask', 'Then these', 'Best prospects first. Each month’s money comes mostly from the top of the list.', then) : null,
+    later.length ? rowOf('later', 'Worth asking later', 'Next in line if you can write to more people, or when next month comes.', later) : null,
+    leave.length ? leaveAlone(leave, IN_ROW) : null);
+}
+/** A titled row of cards that scrolls sideways, with a last card that shows the whole group. */
+function rowOf(name, title, words, people, { top = false } = {}) {
+  const shown = people.slice(0, IN_ROW), marked = people.slice(IN_ROW).find(([r]) => r.id === highlightId);
+  if (marked) shown.push(marked);
+  return h('section', { class: 'group', 'aria-labelledby': 'g-' + name }, h('div', { class: 'group-head' }, h('h3', { id: 'g-' + name }, title), h('p', {}, words)),
+    h('ul', { class: 'track people' + (top ? ' top' : ''), id: 'row-of-' + name }, shown.map(card),
+      people.length > shown.length ? h('li', {}, h('button', { class: 'see-all', type: 'button', onclick: () => pickTab(name) }, `See all ${seen.plan.filter((r) => groupOf(r) === name).length.toLocaleString('en')}`)) : null),
+    h('div', { class: 'shelf-nav', hidden: true }, h('button', { class: 'round back', type: 'button', id: `back-${name}`, 'aria-label': `${title}: back` }), h('button', { class: 'round', type: 'button', id: `on-${name}`, 'aria-label': `${title}: more` })));
+}
+/** Everybody who is better left alone this month, by reason. They are names, not cards: there is nothing to do about them. */
+function leaveAlone(people, most) {
+  const line = { too_recent: lastGift, long_lapsed: lastGift };
+  return h('section', { class: 'group', id: 'leave', 'aria-labelledby': 'g-leave' }, h('div', { class: 'group-head' }, h('h3', { id: 'g-leave' }, 'Leave alone'), h('p', {}, 'Fixed rules, not the model, keep these people off the list.')),
+    h('div', { class: 'leave' }, LEAVE.map(([why, words]) => {
+      const rows = people.filter(([r]) => r.decision === why), left = rows.length - most;
+      return rows.length ? h('div', { class: 'why-' + why }, h('h4', {}, words, h('span', {}, `\u00a0·\u00a0${rows.length.toLocaleString('en')}`)), h('ul', { class: 'names' }, rows.slice(0, most).map(([r]) => donorName(r, showDetail, line[why]?.(r))),
+        left > 0 ? h('li', {}, h('button', { class: 'person more', type: 'button', onclick: () => { if (tab !== 'leave') pickTab('leave'); else { cardsShown += 200; drawPeople(); } } }, `and ${plural(left, 'other')}`)) : null)) : null;
+    })));
+}
+const moreCards = (all) => (all > cardsShown ? h('p', { class: 'more-line' }, h('button', { id: 'more-cards', type: 'button', onclick: () => { cardsShown += 2 * MORE_CARDS; drawPeople(); } }, `Show ${Math.min(all - cardsShown, 2 * MORE_CARDS)} more of ${all.toLocaleString('en')}`)) : null);
+
+/** The same people as one table. For the whole file it opens on the people to ask and a few after them; a line under it says why the others are not asked. */
+function table(people, whole) {
+  const { asked, askOf, hasModel, list } = seen;
+  // Under the top of the list stands everyone an appeal was made for, wherever they rank now.
+  const top = whole ? Math.max(rowsShown, Math.min(asked.length + NEXT_FEW, ASKS_SHOWN)) : Math.max(rowsShown, ASKS_SHOWN);
+  let kept = 0;
+  const rows = people.filter(([r], i) => i < top || (whole && askOf.has(r.id) && ++kept <= ASKS_SHOWN));
+  const synthetic = list.some((d) => d.synthetic);
+  const cell = (name, label, ...content) => h('td', { class: 'c-' + name + (/chance|expected|last|largest|months|ask|^n$/.test(name) ? ' num' : ''), 'data-label': label }, content);
+  const ago = (r) => (r.daysAgo !== null && r.daysAgo < TOO_RECENT_DAYS ? `${r.daysAgo} d ago` : r.recency === undefined ? '–' : `${r.recency} mo ago`);
+  const badge = (r) => {
+    const a = askOf.get(r.id), [words, look] = a ? outcome(a, r) : [];
+    return a ? h('span', { class: 'badge ' + (look === 'gave' ? 'paid' : look === 'quiet' ? 'skipped' : 'asked'), title: 'An appeal link was made for this donor.' }, words) : h('span', { class: 'badge ' + r.decision, title: r.reason }, DECISION[r.decision]);
+  };
+  return [h('div', { class: 'card' }, h('div', { class: 'table-wrap' }, h('table', { class: 'plan' },
+    h('thead', {}, h('tr', {}, h('th', { class: 'num' }, '#'), h('th', {}, 'Donor', synthetic ? h('span', { class: 'rule-tag', title: 'Made-up people, for trying the flow' }, 'synthetic') : null), h('th', {}, 'Decision'),
+      h('th', { class: 'num' }, 'Chance'), h('th', { class: 'num' }, 'Expected'), h('th', { class: 'num c-largest' }, 'Largest gift'), h('th', { class: 'num' }, 'Last gift'), h('th', { class: 'num c-months' }, 'Last gave'),
+      h('th', { class: 'num' }, 'Ask for', ruleTag()), h('th', { class: 'c-rail' }, 'Pay by', ruleTag()), h('th', {}, h('span', { class: 'sr-only' }, 'Action')))),
+    h('tbody', {}, rows.map(([r, place]) => h('tr', { id: 'row-' + r.id, class: r.id === highlightId ? 'highlight' : null },
+      cell('n', null, place),
+      cell('donor', null, h('div', { class: 'who' }, face(r), h('div', {}, h('button', { class: 'link', title: r.name ?? r.id, onclick: () => showDetail(r) }, r.name ?? r.id), r.name && r.name !== r.id ? h('span', { class: 'id' }, r.id) : null))),
+      cell('decision', null, badge(r), hasModel && r.outsideTestedRange && r.decision === 'ask' ? h('span', { title: 'Outside the range the model was tested on' }, ' ⚠') : null),
+      cell('chance', 'Chance', r.chance !== undefined ? pct(r.chance) : '–'),
+      cell('expected', 'Expected', r.expectedSen !== undefined ? rm(Math.round(r.expectedSen)) : '–'),
+      cell('largest', 'Largest gift', r.largestGiftSen !== undefined ? rm(r.largestGiftSen) : '–'),
+      cell('last', 'Last gift', r.lastGiftSen !== undefined ? [rm(r.lastGiftSen), ' ', h('span', { class: 'when' }, ago(r))] : '–'),
+      cell('months', 'Last gave', ago(r)),
+      cell('ask', 'Ask for', r.ladder ? rm(r.ladder[0]) : '–'),
+      cell('rail', 'Pay by', r.rail ? RAIL_SHORT[r.rail.id] : '–'),
+      cell('act', null, askOf.has(r.id) ? h('button', { onclick: () => createAppeal(r) }, 'See appeal') : r.decision === 'ask' ? h('button', { class: 'act', onclick: () => createAppeal(r) }, 'Create appeal') : null)))))),
+  restLine(people.map(([r]) => r), rows, top)),
+  h('p', { class: 'small muted', style: 'margin:0 0 2rem' }, 'Chance and expected gift come from the model. The amount to ask for, the payment method, and the rules about who is never asked (gave in the last 90 days, silent for over 3 years, opted out) are fixed rules. ', h('a', { href: 'about.html' }, 'How this was tested'))];
+}
+const REST = { ask: 'more to ask', over_budget: 'worth asking later', not_worth_it: 'not worth the message', long_lapsed: 'lapsed too long', too_recent: 'gave in the last 90 days', opted_out: 'asked not to be contacted', no_consent: 'said no, or never said yes', no_history: 'with no gift on file' };
+/** Under a table that shows only its top: how many donors are left out, for which reasons, and a button that shows them. */
+function restLine(plan, rows, top) {
+  const inView = new Set(rows.map(([r]) => r.id)), rest = plan.slice(top).filter((r) => !inView.has(r.id));
+  if (!rest.length) return null;
+  const why = new Map();
+  for (const r of rest) why.set(r.decision, (why.get(r.decision) ?? 0) + 1);
+  const all = rest.length <= MORE_ROWS;
+  return h('div', { class: 'rest', id: 'rest' },
+    h('p', {}, h('strong', {}, `${plural(rest.length, 'more donor', 'more donors')}, best first. `), [...why].flatMap(([d, n]) => [h('span', { class: 'tally ' + d }, h('b', {}, n.toLocaleString('en')), ' ' + REST[d]), ' '])),
+    h('button', { id: 'show-rest', onclick: () => {
+      rowsShown = top + MORE_ROWS; drawPeople();
+      document.querySelectorAll('table.plan tbody tr')[top]?.querySelector('button')?.focus({ preventScroll: true });   // the button is gone: a keyboard goes on from the first donor it revealed
+    } }, all ? `Show all ${plan.length.toLocaleString('en')} donors` : `Show ${MORE_ROWS} more`));
+}
+/** People whose scores deserve a second look: the tests say less about them. */
+function carePanel(asked) {
+  const outside = asked.filter((r) => r.outsideTestedRange), above = asked.filter((r) => r.aboveTestedAmounts);
+  if (!seen.hasModel || (!outside.length && !above.length)) return null;
+  return h('div', { class: 'card', id: 'take-care' }, h('h3', {}, 'Scores to take with care'),
+    outside.length ? [h('p', {}, `${plural(outside.length, 'person', 'people')} to ask last gave under 4 or over 27 months ago. The model was only tested on donors in between.`), nameList(outside, 4)] : null,
+    above.length ? [h('p', outside.length ? { style: 'margin-top:1rem' } : {}, `${plural(above.length, 'person', 'people')} to ask ${above.length === 1 ? 'has' : 'have'} given more than ${rm(above[0].amountCapSen)} in one gift. The model was fitted on smaller gifts and counts anything larger as that, so it understates what they may give.`), nameList(above, 4)] : null);
+}
+function drawChecks() {
+  const { asked, list, opts, mode, plan, states } = seen;
+  redraw($('#checks'), list.length ? [rulePanel(asked, list, opts, mode), carePanel(asked), selfCheck(plan, states)] : null);
+}
 /** What this group's own recorded asks say about the model: first the level of response, then the ranking. */
 function selfCheck(plan, states) {
   const closed = states.filter((a) => a.closed), open = states.length - closed.length;
@@ -415,7 +589,7 @@ function selfCheck(plan, states) {
   const rank = modelBeatsRule(closed.filter((a) => scoreOf(a) != null).map((a) => ({ modelScore: scoreOf(a), ruleScore: a.ruleScore, gift: a.giftSen })));
   const mean = plan[0]?.meanModelChance;
 
-  const levelLine = [`Response level: ${plural(states.length, 'appeal')} made in this browser. `,
+  const levelLine = [`${plural(states.length, 'appeal')} made in this browser. `,
     states.length ? `${plural(closed.filter((a) => a.giftSen > 0).length, 'has', 'have')} ended in a gift` + (open ? `, and ${plural(open, 'is', 'are')} still open. An open appeal is not counted as “no gift” until its link expires after ${APPEAL_DAYS} days.` : '.') : null];
   if (level.asks >= level.minAsks && mean) {
     const per100 = Math.max(0.01, Math.min(100, Math.round(1000 * level.smoothed * mean) / 10));
@@ -431,16 +605,16 @@ function selfCheck(plan, states) {
     : rank.verdict === 'not_enough_data'
     ? `Ranking check: compares the ranking in use with the hand rule on your own results once ${rank.needed.toLocaleString('en')} appeals have finished. With fewer, gifts are too rare to tell two rankings apart. Even then it can catch a ranking that does harm more easily than confirm one that helps, and it learns little if only the top of the list was ever asked. This check is for a platform-sized file.`
     : rank.verdict === 'model_ahead' ? `Ranking check on ${plural(rank.asks, 'ask')}: the top fifth under the ranking in use brought in ${money(rank.diff)} more per ask than the hand rule’s top fifth (95% interval ${money(rank.lo)} to ${money(rank.hi)}). Keep it.`
-    : rank.verdict === 'rule_ahead' ? `Ranking check on ${plural(rank.asks, 'ask')}: the hand rule’s top fifth brought in ${money(-rank.diff)} more per ask than the ranking in use (95% interval ${money(-rank.hi)} to ${money(-rank.lo)}). Switch “Rank by” to the hand rule.`
+    : rank.verdict === 'rule_ahead' ? `Ranking check on ${plural(rank.asks, 'ask')}: the hand rule’s top fifth brought in ${money(-rank.diff)} more per ask than the ranking in use (95% interval ${money(-rank.hi)} to ${money(-rank.lo)}). Under “Who should come first?”, choose the largest past gift.`
     : `Ranking check on ${plural(rank.asks, 'ask')}: no clear difference between the ranking in use and the hand rule (95% interval ${money(rank.lo)} to ${money(rank.hi)} per ask).`;
-  return h('div', { id: 'self-check', class: 'small ' + (rank.verdict === 'rule_ahead' ? 'note warn' : 'muted') },
-    h('p', {}, h('strong', {}, 'Checks on your own results. '), levelLine), h('p', {}, rankLine));
+  return h('div', { id: 'self-check', class: 'card' }, h('h3', {}, 'Checks on your own results'),
+    h('p', {}, levelLine), h('p', { class: rank.verdict === 'rule_ahead' ? 'note warn' : null }, rankLine));
 }
 
 function showDetail(r) {
   const f = r.features, scored = r.chance !== undefined;
   fill($('#detail'),
-    h('h2', { id: 'dt-title' }, r.name ?? r.id),
+    h('div', { class: 'detail-head' }, face(r), h('h2', { id: 'dt-title' }, r.name ?? r.id)),
     h('p', {}, h('span', { class: 'badge ' + r.decision }, DECISION[r.decision]), ' ', r.reason),
     f ? h('dl', { class: 'why' },
       [...(scored ? [['Chance of a gift if asked now', pct(r.chance)], ['Gift size if they give', rm(Math.round(r.sizeSen))], ['Expected gift (chance × size)', rm(Math.round(r.expectedSen))],
@@ -482,11 +656,30 @@ async function makeAppeal(r, bill) {
   return made.appeal;
 }
 
+/**
+ * "What a donor sees": opens the newest link that still leads to an open bill or, when there is none, makes one for the
+ * first person on the list. `passing` is for a visitor another page sent here only for this: the Back button then leads
+ * them to that page, not through this one.
+ */
+async function openExample(passing = false) {
+  let a;
+  try {
+    const { todo, open, billOf } = seen, first = todo[0];
+    a = appeals().find((x) => open.some((b) => b.id === x.billId)) ?? (first && open.length ? await makeAppeal(first, billOf.get(first.id) ?? open[0]) : null);
+  } catch { /* the donor page then says how a link is made */ }
+  const to = a ? appealUrl(a) : 'give.html';
+  if (passing) location.replace(to); else location.href = to;
+}
+$('#see-donor').onclick = (e) => { e.preventDefault(); openExample(); };
+
 function createAppeal(r) {
   try {
     const existing = appeals().find((a) => a.donorId === r.id);
     const open = openBills(), bills = allBills();
-    const pick = h('select', { id: 'bill-pick' }, open.map((b) => h('option', { value: b.id }, `${b.animal} (${b.kind}): ${b.need}. ${rm(b.leftSen)} of ${rm(b.totalSen)} still needed`)));
+    // The bill suggested on the donor's card is chosen already; another one is one click away.
+    let chosen = (seen.billOf.get(r.id) ?? open[0])?.id;
+    const pick = h('div', { class: 'answers', id: 'bill-pick', role: 'radiogroup', 'aria-labelledby': 'bill-pick-words' });
+    answers(pick, 'bill', open.map((b) => [b.id, `${b.animal}: ${b.need}`, `${rm(b.leftSen)} still needed`, h('img', { class: b.photo ? null : 'art', src: b.photo ?? b.art, alt: '', width: 80, height: 80 })]), chosen, (v) => { chosen = v; });
     const out = h('div', {});
     const show = (a) => {
       const url = appealUrl(a), bill = bills.find((b) => b.id === a.billId);
@@ -503,15 +696,15 @@ function createAppeal(r) {
     const make = h('button', { class: 'primary', onclick: async () => {
       make.disabled = true;
       try {
-        const a = await makeAppeal(r, open.find((b) => b.id === pick.value));
+        const a = await makeAppeal(r, open.find((b) => b.id === chosen));
         fill(choose);
         show(a); render();
       } catch (err) { fill(out, h('div', { class: 'note bad', role: 'alert' }, err.message)); make.disabled = false; }
     } }, 'Create link');
     const choose = h('div', {}, existing ? null : open.length
-      ? [h('label', { for: 'bill-pick' }, 'Which bill should this gift go to?'), pick, h('p', { class: 'small muted' }, 'The link is signed and tied to this donor and this bill. A donor is asked at most once every 30 days.'), make]
+      ? [h('p', { id: 'bill-pick-words', style: 'margin:0 0 .5rem' }, h('strong', {}, 'Which bill should this gift go to?')), pick, h('p', { class: 'small muted' }, 'The link is signed and tied to this donor and this bill. A donor is asked at most once every 30 days.'), make]
       : h('div', { class: 'note info' }, 'No verified bill needs money right now. Add one on the ', h('a', { href: 'ledger.html' }, 'Bills and ledger'), ' page, or use “Reset the demo” at the bottom of the page to start again.'));
-    fill($('#detail'), h('h2', { id: 'dt-title' }, 'Appeal for ' + (r.name ?? r.id)), choose, out,
+    fill($('#detail'), h('div', { class: 'detail-head' }, face(r), h('h2', { id: 'dt-title' }, 'Appeal for ' + (r.name ?? r.id))), choose, out,
       h('div', { class: 'row', style: 'justify-content:flex-end;margin-top:.8rem' }, h('button', { onclick: () => $('#detail-dialog').close() }, 'Close')));
     if (existing) show(existing);
     $('#detail-dialog').showModal();
@@ -534,62 +727,89 @@ function splitWords(pairs, open) {
 
 const csvCell = (v) => { const t = String(v ?? ''); return /[",\n]/.test(t) || /^[=+\-@]/.test(t) ? `"${(/^[=+\-@]/.test(t) ? '\'' : '') + t.replace(/"/g, '""')}"` : t; };
 
-/** One button for the whole month: a link for everyone marked "Ask", and a file with the messages to send. */
-function bulkBar(asked, askOf) {
-  if (!asked.length) return null;
-  const todo = asked.filter((r) => !askOf.has(r.id)), out = h('span', { class: 'small', role: 'status' });
-  const download = () => {
-    const bills = allBills();
-    const rows = asked.filter((r) => askOf.has(r.id)).map((r) => {
-      const a = askOf.get(r.id), bill = bills.find((b) => b.id === a.billId), url = appealUrl(a);
-      return [r.id, r.name ?? '', (a.ladder[0] / 100).toFixed(2), bill?.animal ?? a.billId, url, bill ? messageFor({ ...r, lastGiftSen: a.lastGiftSen ?? r.lastGiftSen, lastMonth: a.lastMonth ?? r.lastMonth }, bill, url) : ''];
-    });
-    const text = [['donor_id', 'name', 'ask_for_rm', 'for', 'link', 'message'], ...rows].map((row) => row.map(csvCell).join(',')).join('\r\n');
-    const link = h('a', { href: URL.createObjectURL(new Blob(['\uFEFF' + text], { type: 'text/csv' })), download: `second-gift-appeals-${today()}.csv` });
-    document.body.append(link); link.click(); link.remove();
-    setTimeout(() => URL.revokeObjectURL(link.href), 10_000);
-  };
-  const ready = asked.length - todo.length;
-  return h('div', { class: 'row bulk' },
-    todo.length ? h('button', { id: 'bulk-make', onclick: () => {
-      try {
-        // First the plan, in words, and a second button. Links are made only from that one.
-        const open = openBills();
-        if (!open.length) return void fill(out, 'No verified bill needs money right now.');
-        const pairs = shareOut(todo, asked, askOf, open);
-        const go = h('button', { class: 'primary', id: 'bulk-confirm', onclick: async () => {
-          go.disabled = true;
-          try {
-            const made = [];
-            let refused = '';
-            (await makeAppeals(pairs.map(([r, bill]) => draftAppeal(r, bill)))).forEach((x, i) => { if (x.appeal) made.push([...pairs[i], x.appeal]); else refused = x.error; });
-            store.set('appeals', [...made.map(([, , a]) => a).reverse(), ...appeals()]);
-            render();
-            const ids = made.map(([, , a]) => a.appealId);
-            const undo = h('button', { id: 'bulk-undo', onclick: async () => {
-              try {
-                const n = await withdrawAppeals(ids);
-                render();
-                fill($('#log-status'), h('div', { class: 'note info', role: 'status' }, `Took back ${plural(n, 'link')}. Those people can be asked again.`
-                  + (n < ids.length ? ` ${plural(ids.length - n, 'link was', 'links were')} already opened by a donor and ${ids.length - n === 1 ? 'stays' : 'stay'}.` : '')));
-              } catch (err) { fail(err); }
-            } }, `Take these ${plural(ids.length, 'link')} back`);
-            fill($('#log-status'), h('div', { class: 'note ' + (refused ? 'warn' : 'ok'), role: 'status' },
-              made.length ? `Made ${plural(made.length, 'appeal link')}: ${splitWords(made, open)}. Each bill gets asks in proportion to what it still needs.` : 'No link was made.',
-              refused ? ` ${plural(pairs.length - made.length, 'was', 'were')} refused: ${refused}` : '',
-              made.length ? [' Download the list to send them. Not sending them after all? ', undo] : null));
-          } catch (err) { fail(err); }
-        } }, `Make the ${plural(pairs.length, 'link')}`);
-        fill($('#log-status'), h('div', { class: 'note info', role: 'status', id: 'bulk-plan' },
-          h('p', {}, h('strong', {}, `This would make ${plural(pairs.length, 'link')}: ${splitWords(pairs, open)}. `),
-            `Asks are shared in proportion to what each of the ${plural(open.length, 'open bill')} still needs, best prospects first. Nothing is sent: you send the messages yourself. A person with a link is not asked again for ${APPEAL_DAYS} days.`),
-          h('div', { class: 'row' }, go, h('button', { onclick: () => fill($('#log-status')) }, 'Cancel'))));
-        $('#log-status').scrollIntoView({ block: 'nearest' });
-      } catch (err) { fail(err); }
-    } }, `Prepare appeals for all ${todo.length.toLocaleString('en')} people to ask`) : null,
-    ready ? h('button', { id: 'bulk-download', onclick: download }, `Download ${plural(ready, 'message')} to send (CSV)`) : null,
-    h('span', { class: 'small muted' }, 'The demo sends nothing. The file has one row per donor: their link and the words to go with it.'), out);
+/** The green bar: what is left to do for everyone on the list, with one button for all links and one for the file with the messages. */
+function drawBulk() {
+  const { asked, todo } = seen, ready = asked.length - todo.length, n = (x) => x.toLocaleString('en');
+  if (!asked.length) return void fill(bulk);
+  redraw(bulk, h('div', { class: 'bulk' },
+    h('span', { class: 'faces', 'aria-hidden': 'true' }, (todo.length ? todo : asked).slice(0, 5).map(face)),
+    h('div', {}, h('strong', {}, !ready ? `${plural(asked.length, 'person', 'people')} to ask, one personal link each` : todo.length ? `${n(ready)} of ${n(asked.length)} links made` : asked.length === 1 ? 'The link is made' : `All ${n(asked.length)} links are made`),
+      h('p', {}, todo.length ? 'Each link comes with the words to send. The demo sends nothing: you send the messages yourself.' : 'The file has one row per donor: their link and the words to go with it. The demo sends nothing.')),
+    h('div', { class: 'acts' }, ready ? h('button', { id: 'bulk-download', class: todo.length ? null : 'sun', onclick: downloadMessages }, `Download ${plural(ready, 'message')} to send (CSV)`) : null,
+      todo.length ? h('button', { id: 'bulk-make', class: 'sun', onclick: planBulk }, `Prepare appeals for all ${n(todo.length)} people to ask`) : null)));
 }
+function downloadMessages() {
+  const { asked, askOf } = seen, bills = allBills();
+  const rows = asked.filter((r) => askOf.has(r.id)).map((r) => {
+    const a = askOf.get(r.id), bill = bills.find((b) => b.id === a.billId), url = appealUrl(a);
+    return [r.id, r.name ?? '', (a.ladder[0] / 100).toFixed(2), bill?.animal ?? a.billId, url, bill ? messageFor({ ...r, lastGiftSen: a.lastGiftSen ?? r.lastGiftSen, lastMonth: a.lastMonth ?? r.lastMonth }, bill, url) : ''];
+  });
+  const text = [['donor_id', 'name', 'ask_for_rm', 'for', 'link', 'message'], ...rows].map((row) => row.map(csvCell).join(',')).join('\r\n');
+  const link = h('a', { href: URL.createObjectURL(new Blob(['\uFEFF' + text], { type: 'text/csv' })), download: `second-gift-appeals-${today()}.csv` });
+  document.body.append(link); link.click(); link.remove();
+  setTimeout(() => URL.revokeObjectURL(link.href), 10_000);
+}
+/** First the plan, in words, and a second button. Links are made only from that one. */
+function planBulk() {
+  try {
+    const { todo, asked, askOf } = seen, open = openBills();
+    if (!open.length) return void fill(bulkStatus, h('div', { class: 'note info' }, 'No verified bill needs money right now.'));
+    const pairs = shareOut(todo, asked, askOf, open);
+    const go = h('button', { class: 'primary', id: 'bulk-confirm', onclick: async () => {
+      go.disabled = true;
+      try { await makeLinks(pairs, open); } catch (err) { fail(err); }
+    } }, `Make the ${plural(pairs.length, 'link')}`);
+    fill(bulkStatus, h('div', { class: 'note info', id: 'bulk-plan' },
+      h('p', {}, h('strong', {}, `This would make ${plural(pairs.length, 'link')}: ${splitWords(pairs, open)}. `),
+        `Asks are shared in proportion to what each of the ${plural(open.length, 'open bill')} still needs, best prospects first. Nothing is sent: you send the messages yourself. A person with a link is not asked again for ${APPEAL_DAYS} days.`),
+      h('div', { class: 'row' }, go, h('button', { onclick: () => fill(bulkStatus) }, 'Cancel'))));
+    go.focus({ preventScroll: true });
+    bulkStatus.scrollIntoView({ block: 'nearest' });
+  } catch (err) { fail(err); }
+}
+async function makeLinks(pairs, open) {
+  const made = [];
+  let refused = '';
+  (await makeAppeals(pairs.map(([r, bill]) => draftAppeal(r, bill)))).forEach((x, i) => { if (x.appeal) made.push([...pairs[i], x.appeal]); else refused = x.error; });
+  store.set('appeals', [...made.map(([, , a]) => a).reverse(), ...appeals()]);
+  render();
+  const ids = made.map(([, , a]) => a.appealId);
+  const undo = h('button', { id: 'bulk-undo', onclick: async () => {
+    try {
+      const n = await withdrawAppeals(ids);
+      render();
+      fill(bulkStatus, h('div', { class: 'note info' }, `Took back ${plural(n, 'link')}. Those people can be asked again.`
+        + (n < ids.length ? ` ${plural(ids.length - n, 'link was', 'links were')} already opened by a donor and ${ids.length - n === 1 ? 'stays' : 'stay'}.` : '')));
+    } catch (err) { fail(err); }
+  } }, `Take these ${plural(ids.length, 'link')} back`);
+  fill(bulkStatus, h('div', { class: 'note act ' + (refused ? 'warn' : 'ok') }, h('span', {},
+    made.length ? `Made ${plural(made.length, 'appeal link')}: ${splitWords(made, open)}. Each bill gets asks in proportion to what it still needs.` : 'No link was made.',
+    refused ? ` ${plural(pairs.length - made.length, 'was', 'were')} refused: ${refused}` : '',
+    made.length ? ' Download the list to send them. Not sending them after all?' : null), made.length ? undo : null));
+}
+
+// ---------- ways into this page ----------
+function openQuestion(name) {
+  asking.go(name, { focus: true });
+  $('#quiz').scrollIntoView({ block: 'center', behavior: calm() ? 'auto' : 'smooth' });
+}
+/** Links that lead to one part of this page: from its top, from the menu and from the other pages. Says whether there was such a part. */
+function goTo(hash, arriving = false) {
+  const special = { '#example': () => openExample(arriving), '#own-log': () => openQuestion('log'), '#h-quiz': () => openQuestion('log'), '#add-donor': () => { openQuestion('log'); $('#add-donor').click(); } }[hash];
+  if (special) { special(); return true; }
+  const title = hash.length > 1 ? document.getElementById(hash.slice(1)) : null;
+  if (!title) return false;
+  title.tabIndex = -1;
+  title.focus({ preventScroll: true });
+  title.closest('section').scrollIntoView({ block: 'start', behavior: calm() ? 'auto' : 'smooth' });
+  return true;
+}
+const samePage = (path) => path.replace(/index\.html$/, '') === location.pathname.replace(/index\.html$/, '');
+document.addEventListener('click', (e) => {
+  const a = e.target.closest('a[href*="#"]');
+  if (!a || e.ctrlKey || e.metaKey || e.shiftKey || a.origin !== location.origin || !samePage(a.pathname)) return;
+  if (goTo(a.hash)) e.preventDefault();
+});
 
 async function init() {
   try { model = await loadModel(); modelError = null; } catch (err) { model = null; modelError = err; }
@@ -597,6 +817,8 @@ async function init() {
   // In server mode the gifts and answers so far come from the server; the list above does not wait for them.
   await startAdminSync();
   if (await closeStalePledges()) render();
+  // Another page led to one part of this one. The address is cleaned first, so that the Back button comes to this page and stays.
+  if (location.hash) { const { hash } = location; history.replaceState(null, '', location.pathname + location.search); goTo(hash, true); }
 }
 setupControls();
 if (store.get('donors') === undefined) loadDemo(true); else render();

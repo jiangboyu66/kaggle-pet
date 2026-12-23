@@ -31,7 +31,7 @@ No data set is stored in this repository, in the model file, in the notebook's s
 
 The notebook refuses a Karlan–List file whose fingerprints differ. It does not check the KDD files' fingerprints; it prints their sizes and response rates, which should read 95,412 and 96,367 rows and 5.08% and 5.06%.
 
-**The competition's own data.** The PetFinder.my starter data (Adoption Prediction, Pawpularity) is not used by the model, is not in this repository, and no pet from it is shown in the demo or the film. The demo's animals are fictional and are shown as drawings from an open-source set (The look, below), not as photographs.
+**The competition's own data.** The PetFinder.my starter data (Adoption Prediction, Pawpularity) is not used by the model, is not in this repository, and no pet from it is shown in the demo or the film. The demo's bills are fictional and are shown with public-domain photographs from another source (Photographs, below).
 
 **Figures quoted from published studies.** M+R Benchmarks 2025 (email click-through 0.48%, donation page completion 12%), used only for the lowest case in `docs/unit-economics.md`. Price lists (Billplz, HitPay, Amazon SES, Cloudflare, GitHub Pages, the WhatsApp rate as reproduced by a reseller) are named with the date read in that document.
 
@@ -41,13 +41,13 @@ Nothing here is under a licence that forbids commercial use. There are no pretra
 
 | Used in | Package | Version in the committed run | Licence |
 |---|---|---|---|
-| The product in the browser | none | | The site is hand-written HTML, CSS and JavaScript with no library and no build step. It carries a palette, one font file, fifteen icons and seven drawings that others made (see The look, below) and asks no other site for anything |
+| The product in the browser | none | | The site is hand-written HTML, CSS and JavaScript with no library and no build step. It carries fifteen photographs, two font files, twenty-one icons and seven drawings that others made (see The look, below) and asks no other site for anything |
 | The server | none at run time | | It uses what the Workers runtime provides (`fetch`, Web Crypto, `node:crypto`) |
 | Deploying the server | wrangler | 4.176.2 (`^4.45.0` asked for) | MIT OR Apache-2.0 |
 | Browser tests and the film | playwright-core | 1.63.0 | Apache-2.0 |
 | The film only | ffmpeg | 6.1.1 | LGPL/GPL. A tool we run; no part of it is distributed |
-| Cutting the font down, once | fonttools, brotli | 4.69.1, 1.2.1 | MIT, MIT. Tools we ran; no part of them is distributed |
-| Saving the drawings as WebP, once | Pillow | 13.0.0 | MIT-CMU. A tool we ran; no part of it is distributed |
+| Cutting the fonts down, once | fonttools, brotli | 4.69.1, 1.2.1 | MIT, MIT. Tools we ran; no part of them is distributed |
+| Cutting the photographs and saving the pictures as WebP, once | Pillow | 13.0.0 | MIT-CMU. A tool we ran; no part of it is distributed |
 | Notebook | Python | 3.13.18 | PSF |
 | | numpy | 2.5.3 | BSD-3-Clause |
 | | pandas | 3.0.5 | BSD-3-Clause |
@@ -59,62 +59,108 @@ Nothing here is under a licence that forbids commercial use. There are no pretra
 | Tests and scripts | Node.js | 22.24.0 | MIT |
 | What GitHub runs (`.github/workflows/`) | actions/checkout, actions/setup-node | v7 (7.0.1 and 7.2.0 on 23 December 2026) | MIT, MIT |
 
-## The look: palette, font, icons, drawings
+## The look: photographs, fonts, icons, drawings
 
-The pages were given a new look on 23 December 2026 after the owner asked for one modelled on open-source projects on GitHub. Four things in the site were made by others. Each is under a licence that allows commercial use, each is free and open to any entrant, and each one's notice is in the site beside the file that carries it. Nothing is fetched from another site when a page loads.
+The owner asked for a new look four times on 23 and 24 December 2026. The layout, the photographs and the colours of the current one began with the third request, which named a pet food maker's "Find a pet" page: two large photographs under a solid header, very large bold headings, and rows of photo cards. The fourth request was about how the pages work and how their lists look, and named two websites. From the pet food maker's breed finder come the way of asking one question at a time along a line of steps, results as large cards with a picture and a few facts with the figure first, and a menu that opens as a wide panel. From an animal rescue's home page come the round signs with figures that count up. The breed finder was opened and walked through. The rescue's site asks visitors to prove that they are human, so it was seen only through a picture the owner sent and the text of its page. Nothing in either was copied: their names, logos, photographs, icons, typefaces, wording, figures and brand colours are not in this project. The stylesheets, the code and the drawings of the mark are ours.
 
-### Palette
+Four things in the site were made by others. Each is under a licence that allows commercial use, and each is free and open to any entrant. Nothing is fetched from another site when a page loads.
 
-The colours follow **PawPath** (https://github.com/xiaoyixuan0308-cyber/pawpath-shelter-management), an open-source shelter management product under the MIT licence, copyright 2026 Yixuan (Aaron) Xiao; 154 stars when read on 23 December 2026.
+### Photographs
+
+The fifteen photographs come from the **WordPress Photo Directory** (https://wordpress.org/photos/), where every photograph is published under **CC0 1.0** (https://creativecommons.org/publicdomain/zero/1.0/): its author has given up copyright, so it may be used, changed and passed on, also commercially, without asking and without a credit. We name the authors anyway. Each photograph's own page was opened on 23 or 24 December 2026 and shows the CC0 link.
+
+The animals in the photographs are strangers' pets and street animals. They are not PetFinder.my listings and not the competition's data. The names, illnesses and bills beside them are made up, and the foot of every page says so.
+
+| File in `site/img/photos/` | Where it is shown | Page it came from | Photographer | Bytes | SHA-256 |
+|---|---|---|---|---|---|
+| `hero-cat.webp` | First page, left; the cover; the film's closing card | https://wordpress.org/photos/photo/9736b17473/ | Monica Vargas | 50,744 | `a66d96e6eba4164a9fd618a79503a707466559566ae54dc73ae650ed4485193c` |
+| `hero-dog.webp` | First page, right | https://wordpress.org/photos/photo/2156b11128/ | spinkay17 | 86,170 | `4c14a7fab459c17fc43356c1ace6b246b2393349da6d2039b717813328706a4f` |
+| `milo.webp` | The bill for Milo | https://wordpress.org/photos/photo/9316aebb3c/ | Ricardo Ulate Alpizar | 50,272 | `a62d1db01e556229c7fb0720b1be544dfc79e57f8945924e4ef890e18fe589e3` |
+| `oyen.webp` | The bill for Oyen; the donor page without a link | https://wordpress.org/photos/photo/4646afe11d/ | Emmanuel Salazar Arias | 40,492 | `ab4927b1971aa5123ec4e8c7b3bd54b12dcdc7e72dfd6a4edbfcf63f8842c0b9` |
+| `bella.webp` | The bill for Bella | https://wordpress.org/photos/photo/5716aea66e/ | kemblystefy | 15,782 | `f3b7b1cfa46a2be777b62daed438006d98fa30c023ff4f225e377e20ea62c2dd` |
+| `kopi.webp` | The bill for Kopi | https://wordpress.org/photos/photo/2826aea7b4/ | Justin Alvarado | 29,538 | `415708a1549bd91889da0026f33d9c6a2ed4b1a0cd42a6bc64b723f17018b9d6` |
+| `band-calico.webp` | First page, the dark band | https://wordpress.org/photos/photo/1046af53d9/ | kemblystefy | 22,562 | `19808cc11dab4c48648fef61bbab779dfffe4ba0b42419a2c627c0f6359dd501` |
+| `band-dog.webp` | First page, the dark band | https://wordpress.org/photos/photo/3046afa0b5/ | Justin Alvarado | 23,516 | `41c0da9282e50182be427cbe179f6017ba2958412e8151d28b275615169a2145` |
+| `band-tuxedo.webp` | First page, the dark band | https://wordpress.org/photos/photo/7546affa7c/ | Monica Vargas | 37,768 | `af5eecab649de63b31a22973bf346a38fe0f45320f8f596754808f555595239c` |
+| `head-ledger.webp` | Bills and ledger, the header | https://wordpress.org/photos/photo/916a7a831f/ | nicolaskankrini | 60,924 | `fe29c21755ad09aa135201cfa3a91d7e71d670a84cc06dce6c04e1d1792e683b` |
+| `head-about.webp` | How it works, the header | https://wordpress.org/photos/photo/6896b0c9dc/ | Monica Vargas | 59,986 | `f3b0c1522db69f363ac3efa20527eb51a24378ce067ec9cda49a31d3513af705` |
+| `step-log.webp` | First page, step 1 of the questions | https://wordpress.org/photos/photo/6406ae14ba/ | Ricardo Ulate Alpizar | 16,808 | `9eca301aaabce9a257854ce2a00546486c292635bae0701f796831708c1be846` |
+| `step-people.webp` | First page, step 2 | https://wordpress.org/photos/photo/2476aee2e3/ | Monica Vargas | 45,438 | `4ca238444c5648156765a0ea46ce6a4c4ea36a817688193bf2a6c23918a7c0a4` |
+| `step-message.webp` | First page, step 3 | https://wordpress.org/photos/photo/9616aea7b8/ | Justin Alvarado | 15,230 | `6389f7687d1c23e53f6eb631df61fed19d782ac7a8cacd931dccedb09ff2adcf` |
+| `step-rank.webp` | First page, step 4 | https://wordpress.org/photos/photo/7936a9f02f/ | diaz827 | 31,788 | `0816d07248951576bb65bf3df07123dee069701b76f42ecde2971387ec3d3e3e` |
+
+How each file was cut. The crop is given as fractions of the original's width and height (left, top, right, bottom); the size is in pixels; the last column is Pillow's WebP quality (method 6, Lanczos).
+
+| File | Original, in the size we downloaded | Bytes | SHA-256 of the original | Crop | Size | Quality |
+|---|---|---|---|---|---|---|
+| `hero-cat.webp` | https://pd.w.org/2026/12/9736b1747385c5793.35856376-2048x1365.jpg | 204,570 | `971ddad272e8dead43ca05b259c8e623f8a2bf1a48bf6ff44d1d7dc70caf79fe` | 0.3, 0.17, 0.964, 1 | 1440 by 1200 | 70 |
+| `hero-dog.webp` | https://pd.w.org/2026/12/2156b1112835081e9.03039812-1152x2048.jpg | 390,871 | `edc8b1bf83eae9e3ed93b66d2b26077b9009a0545bcf6736ed5422b7007b6e23` | 0, 0.27, 1, 0.739 | 1200 by 1000 | 56 |
+| `milo.webp` | https://pd.w.org/2026/11/9316aebb3c0332505.42084732-1153x2048.jpg | 435,235 | `bcff7541ca8cdaa475d95043977f0d9f117a3cc6a680fc4a13d470d574732d3e` | 0, 0.1, 1, 0.522 | 800 by 600 | 62 |
+| `oyen.webp` | https://pd.w.org/2026/11/4646afe11d638dc68.76426217-1152x1536.jpg | 255,622 | `a8d3681dcd5163ad655083c893988ab74f53d984cfa714985714ceac0dcfe269` | 0, 0.09, 1, 0.652 | 800 by 600 | 72 |
+| `bella.webp` | https://pd.w.org/2026/11/5716aea66ef278e47.40505903-1324x1536.jpg | 126,406 | `4833a2cba0121598052c7d9fd5b3d3b8d3e5b4df7616b119bd55ca023da0d55c` | 0.08, 0.1, 1, 0.695 | 800 by 600 | 72 |
+| `kopi.webp` | https://pd.w.org/2026/11/2826aea7b49413750.44949413-1152x2048.jpeg | 364,847 | `9a20748f2ff22826f8af2b912dcd10017048e0bf0fb18bf7f55157823fbdefe7` | 0, 0.17, 1, 0.592 | 800 by 600 | 70 |
+| `band-calico.webp` | https://pd.w.org/2026/11/1046af53d9c5d1755.54872812-1280x1536.jpg | 198,453 | `05f8f51cfaf06129843ceabd290d69e21fd9453827d60dea253508b9ced9cbce` | 0.02, 0, 0.92, 1 | 480 by 640 | 70 |
+| `band-dog.webp` | https://pd.w.org/2026/11/3046afa0b5a2634b8.74420835-1301x1536.jpeg | 301,671 | `05c758a38e3372dabcb4e95b6e6064bb1425afecc0de24bd4976dad5963b958f` | 0.16, 0.04, 0.9, 0.876 | 480 by 640 | 70 |
+| `band-tuxedo.webp` | https://pd.w.org/2026/11/7546affa7cc63df97.25616320-1152x1536.jpg | 289,940 | `032d84e1e4ac2b2430436796921a9ba6345dde0a8c8c989328f774e740725167` | 0, 0.03, 1, 1 | 480 by 640 | 66 |
+| `head-ledger.webp` | https://pd.w.org/2026/08/916a7a831f759df3.22407626-1024x1024.jpg | 216,984 | `c3a8a80df0fab61a8beb0e4c2733dcd27a03d0d53ffd88bd13271541e8f8b04b` | 0, 0.2, 1, 0.8 | 1000 by 600 | 68 |
+| `head-about.webp` | https://pd.w.org/2026/11/6896b0c9dcb9bcce2.90964273-1152x1536.jpg | 308,769 | `05a9394cef79f0b7c6d3242cfd6a8fb36cf61c4f7e0df041634412c8c9199478` | 0, 0.16, 1, 0.61 | 1000 by 600 | 68 |
+| `step-log.webp` | https://pd.w.org/2026/10/6406ae14ba46ebae3.72727370-1152x1536.jpg | 196,851 | `27f36a508c42bc5a762d306e84d486c5075b086cefc4d6149ed77d479b2358ef` | 0.0533, 0.0175, 0.8867, 0.6425 | 520 by 520 | 66 |
+| `step-people.webp` | https://pd.w.org/2026/11/2476aee2e3e137fc5.29108215-1152x1536.jpg | 421,383 | `549bc021da8eac2eafd333217c47a8e51684a3892e25318ea71d1a330c393bf0` | 0.0016, 0.0312, 0.8784, 0.6888 | 520 by 520 | 58 |
+| `step-message.webp` | https://pd.w.org/2026/11/9616aea7b86091f33.75731161-1152x2048.jpeg | 252,536 | `d41ec5417cad29198582e8f93bc64fca7cc1f952c4c156731bac3fa3b70744a1` | 0, 0.1429, 0.8073, 0.5971 | 520 by 520 | 64 |
+| `step-rank.webp` | https://pd.w.org/2026/09/7936a9f02f4589272.76509746-1024x768.jpg | 221,370 | `1734963eae25a87bfcd3c953722d58836623358d5b340dae043c95db08c49e8e` | 0.3109, 0.0095, 0.7991, 0.6605 | 520 by 520 | 72 |
 
 | | |
 |---|---|
-| What we took | About twenty colour values from its token file `src/app/globals.css`: the grey-blue page, the sage greens, the apricots and the tints for notes. They are the variables at the top of `site/css/style.css`. Some of ours were made darker so that text passes 4.5:1 |
-| What we did not take | Its code, its components, its layout files and its animal photographs. Its rounded cards and pill buttons were followed by eye, which is a style and not a copy |
 | Cost and access | Free. No account |
-| Passed on by us? | The colour values, yes, inside our stylesheet, with its notice at `site/css/LICENSE-pawpath.txt` as the MIT licence asks |
+| Passed on by us? | Yes: the cut files are in this repository and are served by the demo. The thank-you card a donor can download holds the photograph of its bill, which is why only public-domain photographs are used for the demo's bills. A photograph somebody adds to a bill of their own never goes into that card; the card then holds a drawing |
 
-| `site/css/LICENSE-pawpath.txt` | 1,076 | `fff54f0ffa190da2e660c6ff5f928974c181edf405aa4997c6fe620b300908f6` |
+### Fonts
 
-Two other projects were read for how a donation page is laid out, and nothing of them is in this repository: `podkrepi-bg/frontend` (MIT, 191 stars) and `karmacircleCommunity/KarmaCircle` (MIT, 401 stars). Only their README files were opened.
+Two typefaces, both under the SIL Open Font License 1.1. The licence allows use, change and redistribution, including in commercial products, as long as the copyright notice and the licence travel with the font and it is not sold on its own. Neither names a reserved font name.
 
-### Font
+| | Bitter ExtraBold | Inter |
+|---|---|---|
+| Used for | Every heading, the amounts, the thank-you card, the cover | The text of the three pages for the organisation. The donor's page uses the font of the donor's own device, so it has less to download |
+| Copyright | 2011 The Bitter Project Authors (https://github.com/solmatas/BitterPro) | 2016 The Inter Project Authors (https://github.com/rsms/inter) |
+| Source | npm package `@fontsource/bitter` 5.3.1, file `files/bitter-latin-800-normal.woff2` (font version 3.021) | npm package `@fontsource-variable/inter` 5.3.2, file `files/inter-latin-wght-normal.woff2` (font version 4.001) |
+| What we ship | `site/fonts/bitter-800-latin.woff2`: one weight, Basic Latin, Latin-1 letters and common punctuation | `site/fonts/inter-latin.woff2`: weights 400 to 700, the same characters and a few arrows and signs |
+| The licence, beside it | `site/fonts/Bitter-OFL.txt` | `site/fonts/Inter-OFL.txt` |
+| Cost and access | Free. No account | Free. No account |
+| Passed on by us? | Yes, as the licence allows. The page fetches it from the demo's own address, never from a font service | Yes, in the same way |
 
-The headings are set in **Geist** Bold (copyright 2023 Vercel, in collaboration with basement.studio), under the SIL Open Font License 1.1. The licence allows use, change and redistribution, including in commercial products, as long as the copyright notice and the licence travel with the font and it is not sold on its own. It names no reserved font name. The rest of the text is in whatever font the visitor's device already has.
-
-| | |
-|---|---|
-| Source | The npm package `geist`, version 1.10.0, https://registry.npmjs.org/geist/-/geist-1.10.0.tgz, file `dist/fonts/geist-sans/Geist-Bold.ttf`. Font version 1.900 |
-| Cost and access | Free. No account |
-| What we ship | `site/fonts/geist-bold-latin.woff2`: the bold style cut down to 210 glyphs (Basic Latin, Latin-1 letters, common punctuation). The licence is beside it, `site/fonts/Geist-OFL.txt` |
-| Passed on by us? | Yes, as the licence allows: the cut-down file, with the licence, is in this repository and is served by the demo. The page fetches it from the demo's own address, never from a font service |
-| Where it remains under its own licence | The font stays under the OFL. Our MIT licence covers our code, not this file |
+The fonts stay under the OFL. Our MIT licence covers our code, not these files.
 
 | File | Bytes | SHA-256 |
 |---|---|---|
-| `geist-1.10.0.tgz` (the package, not in this repository) | 5,275,543 | `99d857a86c158a2b509beabc19cf3a2fc06526baf915a39d760a2a7f8c450d56` |
-| `Geist-Bold.ttf` (the source, not in this repository) | 128,868 | `f911b9088a14bbc90214a8c0c69fed11320f6976fb9445a90029b2196879b2f8` |
-| `site/fonts/geist-bold-latin.woff2` | 8,844 | `aead559ac12595393c4e168b40213751c42fda844a072aab664811c88cd9d40f` |
-| `site/fonts/Geist-OFL.txt` | 4,368 | `930853ee1daa68554d9e35c8a9175affb74f699fad9a5da6ee5ebe76379d9137` |
+| `bitter-latin-800-normal.woff2` (the source, not in this repository) | 19,372 | `83027311e17cd6234e1d8f94e9d2fa8bff37ba1ab3b838e06498b915a19ad8fd` |
+| `site/fonts/bitter-800-latin.woff2` | 12,372 | `d807e64294a2c3fe4a410e8444748ed6ba27f843f23ed1ae79adedc4e678548e` |
+| `site/fonts/Bitter-OFL.txt` | 4,491 | `b91c95cc26646b272255eb5a195f71fa369d96232754afdfe4e8e4f74eef427b` |
+| `inter-latin-wght-normal.woff2` (the source, not in this repository) | 48,368 | `7607354f1c7c3affaa83d5efbc70b35528d5f4a9d2976f5537c21a5ffc9caa90` |
+| `site/fonts/inter-latin.woff2` | 21,948 | `89add1b02d96869e69a3df514dc662b3861aca95eb590ef8f9b91ade53fb8545` |
+| `site/fonts/Inter-OFL.txt` | 4,477 | `3b0a5fca3d17942cde889069889dedbbbd075e9b599968c82a95f4d944e9b345` |
 
-To make the same file again from the source:
+To make the two files again from the sources:
 
 ```
-pyftsubset Geist-Bold.ttf --output-file=geist-bold-latin.woff2 --flavor=woff2 \
-  --unicodes="U+0020-007E,U+00A0,U+00A3,U+00A9,U+00AB,U+00B7,U+00BB,U+00C0-00FF,U+2013,U+2014,U+2018,U+2019,U+201C,U+201D,U+2026,U+2022" \
-  --layout-features='kern,liga,lnum,pnum,tnum,onum' --no-hinting --desubroutinize
+LATIN="U+0020-007E,U+00A0,U+00A3,U+00A9,U+00AB,U+00B7,U+00BB,U+00C0-00FF,U+2013,U+2014,U+2018,U+2019,U+201C,U+201D,U+2026,U+2022"
+pyftsubset bitter-latin-800-normal.woff2 --output-file=bitter-800-latin.woff2 --flavor=woff2 --unicodes="$LATIN" \
+  --layout-features="kern,liga,ccmp,locl,mark,mkmk,lnum,tnum" --no-hinting --desubroutinize
+pyftsubset inter-latin-wght-normal.woff2 --output-file=inter-tmp.woff2 --flavor=woff2 --no-hinting \
+  --unicodes="$LATIN,U+2212,U+2192,U+25B2,U+25B3,U+25BC,U+25BD,U+2248,U+00D7,U+2713" \
+  --layout-features="kern,liga,calt,ccmp,locl,mark,mkmk,tnum,case"
+fonttools varLib.instancer inter-tmp.woff2 wght=400:700 -o inter-latin.woff2
 ```
 
 ### Icons
 
-The fifteen small line icons (in the navigation, beside the section headings and on a few buttons) are from **Lucide** (https://lucide.dev), under the ISC licence, copyright 2026 Lucide Icons and Contributors. Some Lucide icons are derived from Feather and carry an MIT notice, copyright 2013 to the present Cole Bemis; both notices are in the copy of the licence we ship.
+The twenty-one line icons (arrows, the heart on the Give button, the signs in the yellow circles, the marks in the menu, the steps and the search box) are from **Lucide** (https://lucide.dev), under the ISC licence, copyright 2026 Lucide Icons and Contributors. Some Lucide icons are derived from Feather and carry an MIT notice, copyright 2013 to the present Cole Bemis; both notices are in the copy of the licence we ship.
 
 | | |
 |---|---|
 | Source | The npm package `lucide-static`, version 1.96.0, https://registry.npmjs.org/lucide-static/-/lucide-static-1.96.0.tgz, folder `icons/` |
-| Which ones | `users`, `smartphone`, `receipt`, `book-open`, `file-spreadsheet`, `calendar-days`, `list-ordered`, `stethoscope`, `shield-check`, `sparkles`, `arrow-right`, `heart`, `chevron-down`, `paw-print`, `badge-check` |
+| Which ones | `arrow-right`, `check`, `chart-column-increasing`, `chevron-down`, `clipboard-list`, `file-heart`, `hand-coins`, `hand-heart`, `heart`, `hospital`, `layout-grid`, `menu`, `message-circle-heart`, `pencil`, `receipt-text`, `rows-3`, `scale`, `search`, `shield-check`, `users-round`, `x` |
 | Cost and access | Free. No account |
-| What we ship | Each icon's paths, unchanged, written into `site/css/style.css` as an SVG data URL (the variables `--i-…`) and used as a mask, so the page gives the colour and no icon file is fetched. The licence is beside the stylesheet, `site/css/LICENSE-lucide.txt` |
+| What we ship | Each icon's paths, unchanged, written into `site/css/style.css` and `site/css/desk.css` as SVG data URLs (the variables `--i-…`), so no icon file is fetched. The lines of the large signs are drawn thinner and those of the check marks thicker than in the original. The licence is beside the stylesheets, `site/css/LICENSE-lucide.txt` |
 | Passed on by us? | Yes, as the licence allows, with its notice |
 
 | File | Bytes | SHA-256 |
@@ -124,7 +170,7 @@ The fifteen small line icons (in the navigation, beside the section headings and
 
 ### Drawn animals
 
-The demo's animals are fictional, and each is shown as a drawing, not a photograph: seven pictures from Microsoft's **Fluent Emoji** (https://github.com/microsoft/fluentui-emoji), 3D style, under the MIT licence, copyright Microsoft Corporation. A drawing kept in the site looks the same on every device, which an emoji drawn by the visitor's own system does not.
+A bill that somebody adds without a photograph is shown with a drawing of its kind of animal: seven pictures from Microsoft's **Fluent Emoji** (https://github.com/microsoft/fluentui-emoji), 3D style, under the MIT licence, copyright Microsoft Corporation. A drawing kept in the site looks the same on every device, which an emoji drawn by the visitor's own system does not.
 
 | | |
 |---|---|
@@ -132,7 +178,7 @@ The demo's animals are fictional, and each is shown as a drawing, not a photogra
 | Cost and access | Free. No account |
 | What we ship | The seven pictures in `site/img/`, saved again as WebP at the same size (Pillow, quality 84, method 6) and otherwise unchanged. The licence is beside them, `site/img/LICENSE-fluentui-emoji.txt` |
 | Passed on by us? | Yes, as the licence allows, with its notice. They are in this repository and are served by the demo |
-| Where they are used | The first page, the bills, the donor's page, the card a donor can download, the cover and the film. A rescuer's own photo of an animal replaces the drawing on that bill; the public demo asks for made-up pictures only |
+| Where they are used | Bills added in the demo without a photograph, their donor page, and the thank-you card of any bill that has no public-domain photograph |
 
 | Source file | Bytes | SHA-256 | In the site | Bytes | SHA-256 |
 |---|---|---|---|---|---|
@@ -143,10 +189,9 @@ The demo's animals are fictional, and each is shown as a drawing, not a photogra
 | `assets/Rabbit/3D/rabbit_3d.png` | 30,732 | `7562dc09000d602286688df3adf20a082250b7d944348cc5c76639fc5a9c9ca4` | `site/img/rabbit.webp` | 4,292 | `e2a935c2753aa52b75cdec9faea8f3f65ed2de4c5c54a373e616c01250a9cb30` |
 | `assets/Bird/3D/bird_3d.png` | 32,043 | `eeb6e0a3a54f7b5ec2b32995a1062ba3380eebd5f9a00d7158f3cfbb978c31a2` | `site/img/bird.webp` | 4,780 | `6b61a8caaa5a7a18f3b86dad30d67643cc3795ee3c6a167d275e5b314e25e6c9` |
 | `assets/Paw prints/3D/paw_prints_3d.png` | 26,997 | `4332fe23d9d3c6f0c5a91b26bc835b972301d9b50031a7365c176d3c5afbbf51` | `site/img/other.webp` | 5,534 | `9b64ded0dc993ddc549cb43fe0323be46142683a366bbce49d0f9b502ed04118` |
+| the project's licence | 1,141 | | `site/img/LICENSE-fluentui-emoji.txt` | 1,141 | `c2cfccb812fe482101a8f04597dfc5a9991a6b2748266c47ac91b6a5aae15383` |
 
-| `site/img/LICENSE-fluentui-emoji.txt` | 1,141 | `c2cfccb812fe482101a8f04597dfc5a9991a6b2748266c47ac91b6a5aae15383` |
-
-**The mark.** The small bow in the page header, the tab icon, the thank-you card and the film's closing card is our own drawing, kept as one SVG in `site/css/style.css` (`--mark`), under this repository's MIT licence.
+**The mark.** The small bow in the page header, the tab icon, the thank-you card, the cover and the film's closing card is our own drawing, kept as one SVG in `site/css/style.css` (`--mark`), under this repository's MIT licence.
 
 ## Services
 
@@ -155,7 +200,7 @@ The demo's animals are fictional, and each is shown as a drawing, not a photogra
 | GitHub Pages | The static demo | Free | GitHub's terms; Pages is not for sites that run as an online business or handle sensitive transactions, which is why a real deployment must move (`docs/handover.md`) | In use |
 | Cloudflare Workers and D1 | The server | Free | Cloudflare's terms, accepted by whoever deploys | Deployed on 23 December 2026 in the owner's account, on the free plan; the public demo uses it |
 | Billplz sandbox | Test payments through a provider's test environment | Free sandbox account | Billplz's terms, accepted by whoever opens the account | Adapter written; **not run against the real sandbox** |
-| GitHub Actions | The unit tests and the browser-only flow on every push; the hourly watch on the public demo (`scripts/monitor.mjs`) | Free for public repositories | GitHub's terms | Tests: in use since 23 December 2026. Watch: on `main` since 23 December 2026, 15:39 Malaysia time; the runs that a push started passed, and **no run started by the schedule had appeared by 19:24 that day** (`docs/handover.md`, part D) |
+| GitHub Actions | The unit tests and the browser-only flow on every push; the hourly watch on the public demo (`scripts/monitor.mjs`) | Free for public repositories | GitHub's terms | Tests: in use since 23 December 2026. Watch: on `main` since 23 December 2026, 15:39 Malaysia time; the runs that a push started passed; in the first eleven hours the schedule started one run, which raised a false alarm that has been put right (`docs/handover.md`, part D) |
 | Kaggle Notebooks | Running the notebook publicly | Free | Kaggle's terms and the competition rules | **Not run there yet** |
 
 No service is called by the product at run time in browser-only mode. In server mode the pages call only the project's own server.

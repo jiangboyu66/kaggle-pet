@@ -4,11 +4,11 @@
 
 `scripts/make-walkthrough.mjs` films the product as it runs and writes `walkthrough.mp4`: 2 minutes 50 seconds, 1920×1080, no sound, with the words below shown as captions under the picture. Run it with `npm run film -- <folder>` (it needs Chrome and ffmpeg). With `BASE=<address of the public demo>` it films the public demo, after checking that the demo serves exactly the files in `site/`.
 
-The film of 23 December 2026 was shot that way, against https://jiangboyu66.github.io/kaggle-pet/, so the address bar and the appeal link in the picture are the public ones. It was shot again that afternoon, after the pages got a new look, and once more at 19:30 Malaysia time, after they got the second one; the words and their order did not change. The demo was in server mode: the link in the picture was signed by the deployed server, the simulated bank that confirms the payment runs there, and the ledger lines shown are the ones the server holds. The script reads the mode from the pages and uses the captions that are true for it; filmed against a copy in browser-only mode, four captions differ.
+The film of 24 December 2026 was shot that way, against https://jiangboyu66.github.io/kaggle-pet/, so the address bar and the appeal link in the picture are the public ones. It was shot again each time the pages got a new look, the last time at 02:21 Malaysia time on 24 December with the fourth one. The words stayed the same but for one line: the comparison with the hand rule now stands below the names of the people who are left out, so the caption says "Below them" and comes after them. The demo was in server mode: the link in the picture was signed by the deployed server, the simulated bank that confirms the payment runs there, and the ledger lines shown are the ones the server holds. The script reads the mode from the pages and uses the captions that are true for it; filmed against a copy in browser-only mode, four captions differ.
 
-Everything the product shows in the film is real: a browser opens the pages, clicks, types and pays through the simulated checkout, and each picture is a screenshot of that browser. The film adds only its own frame: the caption band, the pointer, the outline of a phone, the bubble around the message the app wrote, two charts copied from the notebook, the cost table read from `docs/writeup.md`, and the closing card.
+Everything the product shows in the film is real: a browser opens the pages, clicks, types and pays through the simulated checkout, and each picture is a screenshot of that browser. The film adds only its own frame: the caption band, the pointer, the outline of a phone, the bubble around the message the app wrote, two charts copied from the notebook, the cost table read from `docs/writeup.md`, and the closing card with one of the site's photographs.
 
-Before the camera starts, the script puts one vet bill on file through the product's own form (Comel, a cat, RM 260 at a made-up clinic). The film opens with that bill waiting to be checked.
+Before the camera starts, the script puts one vet bill on file through the product's own form (Comel, a cat, RM 260 at a made-up clinic). The film opens on the first page, then goes to that bill, which is waiting to be checked. It has no photograph on purpose: a photograph somebody adds stays in their own browser, so a donor on another device would see the drawing of a cat, and the film should not promise more. The gift in part 3 goes to Milo, one of the four bills the demo starts with, which has a photograph. All photographs in the film are public-domain stock pictures (`docs/third-party.md`); the closing card says so.
 
 The film has five parts, in the order the judges' first pass needs: the problem and who pays, a new input that changes the decision, a simulated payment recorded once, the tests with the ranges where the model loses, and cost and limits.
 
@@ -19,7 +19,8 @@ It stops with an error, and makes no film, if any of these is not true on the pa
 - the opening list asks 25 people;
 - the donor typed in by hand is asked, for RM 50, with a last gift 14 months ago;
 - the page names who is now asked and who left the list, with the reason;
-- the hand rule's list is shown next to the app's and the two differ;
+- the people who said no, or never said yes, are named in a group of their own;
+- the page says what the hand rule alone would do with the same donors, and the two lists differ;
 - after the change from 25 asks to 15, ten people leave the list and the new donor is still asked;
 - the receipt shows a provider fee of RM 0.75 and RM 49.25 for the bill;
 - after two clicks on "Give" and two clicks on "payment succeeded", the ledger holds exactly one "pledged" line and one "paid" line;
@@ -41,13 +42,13 @@ Either way: upload to YouTube as Public or Unlisted, then open the link in a pri
 | 0:05–0:10 | 1 · The problem, and who pays | Second Gift asks the right past donors to pay one vet bill. |
 | 0:10–0:16 | 1 · The problem, and who pays | A second person checks each bill with the clinic before it can take gifts. |
 | 0:16–0:21 | 1 · The problem, and who pays | The money goes to the clinic, never to a person. |
-| 0:22–0:30 | 2 · A new input changes the decision | From a gift log, a small model in the browser orders past donors by what one ask should bring in. |
-| 0:30–0:37 | 2 · A new input changes the decision | Here is a donor it has never seen: three gifts, the last fourteen months ago. |
+| 0:22–0:31 | 2 · A new input changes the decision | From a gift log, a small model in the browser orders past donors by what one ask should bring in. |
+| 0:31–0:37 | 2 · A new input changes the decision | Here is a donor it has never seen: three gifts, the last fourteen months ago. |
 | 0:37–0:44 | 2 · A new input changes the decision | She is asked, for fifty ringgit. The page says who left the list, and why. |
-| 0:44–0:50 | 2 · A new input changes the decision | Next to it: what the one-line hand rule would do with the same donors. |
-| 0:50–0:57 | 2 · A new input changes the decision | Change how many people you can ask, and it says who is no longer asked. |
-| 0:57–1:02 | 2 · A new input changes the decision | People who said no, or never said yes, are set aside. |
-| 1:02–1:09 | 3 · A simulated payment, recorded once | The server signs her personal link; the app writes a short message. The group sends it itself. |
+| 0:44–0:49 | 2 · A new input changes the decision | People who said no, or never said yes, are set aside. |
+| 0:49–0:55 | 2 · A new input changes the decision | Below them: what the one-line hand rule would do with the same donors. |
+| 0:55–1:01 | 2 · A new input changes the decision | Change how many people you can ask, and it says who is no longer asked. |
+| 1:01–1:09 | 3 · A simulated payment, recorded once | The server signs her personal link; the app writes a short message. The group sends it itself. |
 | 1:09–1:15 | 3 · A simulated payment, recorded once | On her phone: one animal, one checked bill, and what is still missing. |
 | 1:15–1:19 | 3 · A simulated payment, recorded once | She gives fifty ringgit. Payments are simulated: no money moves. |
 | 1:19–1:23 | 3 · A simulated payment, recorded once | Two clicks on pay still make one payment. |
@@ -64,7 +65,7 @@ Either way: upload to YouTube as Public or Unlisted, then open the link in a pri
 | 2:32–2:39 | 5 · Cost and limits | The real costs are payment fees and paid messages. In the floor case the project fails. |
 | 2:39–2:44 | 5 · Cost and limits | Limits: American test data, simulated payments, and no Malaysian donor asked yet. |
 
-368 words, 2:50 in all. Times are from the run of 23 December 2026 and move by a second or two when the film is made again; `narration.md` and `walkthrough.srt` next to the film hold the exact ones.
+367 words, 2:50 in all. Times are from the run of 24 December 2026 and move by a second or two when the film is made again; `narration.md` and `walkthrough.srt` next to the film hold the exact ones.
 
 ## Where each spoken claim comes from
 
@@ -72,7 +73,7 @@ Either way: upload to YouTube as Public or Unlisted, then open the link in a pri
 - "A second person checks each bill": the app refuses a checker with the rescuer’s name. In the demo you play both people, and a browser cannot prove they are two; a real deployment needs accounts (see `docs/handover.md`).
 - "three gifts, the last fourteen months ago": the values the "Add a donor by hand" form starts with (gifts 30, 22 and 14 months back).
 - "She is asked, for fifty ringgit": what the app shows for that donor. The amount is her last gift (a rule, not the model).
-- "who left the list, and why": the panel "What that changed" on the page. Adding her moved one person off a list of 25.
+- "who left the list, and why": the note "What that changed" on the page. Adding her moved one person off a list of 25.
 - "the one-line hand rule": "largest past gift first", the best of the four hand rules in the notebook. On the demo file it would ask 21 of the same 25 people.
 - "People who said no, or never said yes": the made-up file has 3 donors who said no to being contacted and 5 with no clear yes.
 - "Two clicks on pay still make one payment": the film double-clicks both buttons; the ledger then holds one pledge and one payment.

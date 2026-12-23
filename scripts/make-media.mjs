@@ -26,40 +26,41 @@ const behind = tests.filter((t) => verdict(t.blend_minus_rule).startsWith('behin
 const onlyJust = tests.filter((t) => verdict(t.blend_minus_rule) === 'ahead, only just').length;
 if (behind > 0) throw new Error(`The cover says the app's ranking was never behind the hand rule, but it was in ${behind} tests. Rewrite the cover before publishing it.`);
 const donors = model.validation.holdout_donors + model.validation.second_organisation.donors;
-// The cover is set like the pages: the heading font from site/fonts, and the mark the stylesheet draws.
-const display = (await readFile(here('../site/fonts/geist-bold-latin.woff2'))).toString('base64');
+// The cover is set like the pages: their two fonts, the mark the stylesheet draws, and one of the site's own photographs.
+const inline = async (path, type) => `data:${type};base64,${(await readFile(here(path))).toString('base64')}`;
+const display = await inline('../site/fonts/bitter-800-latin.woff2', 'font/woff2'), text = await inline('../site/fonts/inter-latin.woff2', 'font/woff2');
+const photo = await inline('../site/img/photos/hero-cat.webp', 'image/webp');
 const mark = (await readFile(here('../site/css/style.css'), 'utf8')).match(/--mark:url\("(data:image\/svg\+xml,[^"]+)"\)/)?.[1];
 if (!mark) throw new Error('The stylesheet no longer carries the mark the cover shows.');
 
 /** The cover. `phone` is a data URL of the donor page as the browser test saw it, or null. */
-const PHONE_SKIP = 148; // CSS pixels of the donor page (at the phone's 330px inner width) hidden above the frame: the demo notice and the page's top bar
+const PHONE_SKIP = 150; // CSS pixels of the donor page (at the phone's 282px inner width) hidden above the frame: the demo notice and the page's top bar
 const cover = (phone) => `<!doctype html><meta charset="utf-8"><style>
-  @font-face { font-family:"Geist"; font-weight:700; src:url(data:font/woff2;base64,${display}) format("woff2"); }
+  @font-face { font-family:"Bitter"; font-weight:800; src:url(${display}) format("woff2"); }
+  @font-face { font-family:"Inter"; font-weight:400 700; src:url(${text}) format("woff2"); }
   html, body { margin:0; }
-  body { width:1280px; height:720px; background:#eef1f4; color:#27323c; font-family:Inter,system-ui,"Segoe UI",Roboto,Helvetica,Arial,sans-serif; display:flex; align-items:center; box-sizing:border-box; padding:0 64px; gap:56px; overflow:hidden; position:relative; }
-  body::before { content:""; position:absolute; inset:0; background:radial-gradient(46rem 26rem at 6% 0%,rgba(157,181,133,.42),transparent 70%),radial-gradient(40rem 26rem at 100% 100%,rgba(227,167,122,.40),transparent 70%); }
-  .text { flex:1; min-width:0; position:relative; }
-  h1 { font:700 82px/1 "Geist",system-ui,sans-serif; margin:0 0 22px; letter-spacing:-.03em; color:#1f2933; display:flex; align-items:center; gap:22px; }
-  h1 img { width:84px; height:84px; flex:none; }
-  p.tag { font-size:33px; line-height:1.28; margin:0 0 28px; color:#1f2933; }
-  .tiles { display:flex; flex-direction:column; gap:12px; }
-  .tile { background:#fff; border:1.5px solid #e0e5ea; border-radius:18px; padding:12px 20px 14px; box-shadow:0 12px 28px -16px rgba(31,41,51,.22); }
-  .tile b { font-size:24px; line-height:1.25; color:#1f2933; font-weight:650; display:block; }
-  .tile span { font-size:19px; line-height:1.3; display:block; margin-top:2px; color:#5b6670; }
-  p.foot { font-size:16px; color:#5b6670; margin:20px 0 0; line-height:1.35; }
-  .phone { flex:none; position:relative; width:330px; height:640px; border:10px solid #1f2933; border-radius:38px; overflow:hidden; background:#eef1f4; box-shadow:0 18px 44px rgba(31,41,51,.28); }
+  body { width:1280px; height:720px; background:#0b5d3b; color:#fff; font-family:"Inter",system-ui,"Segoe UI",Roboto,Helvetica,Arial,sans-serif; overflow:hidden; position:relative; }
+  .text { position:absolute; left:60px; top:0; bottom:0; width:640px; display:flex; flex-direction:column; justify-content:center; }
+  h1 { font:800 88px/1 "Bitter",Georgia,serif; margin:0 0 24px; letter-spacing:-.035em; display:flex; align-items:center; gap:22px; white-space:nowrap; }
+  h1 img { width:86px; height:86px; flex:none; }
+  p.tag { font:800 32px/1.22 "Bitter",Georgia,serif; letter-spacing:-.02em; margin:0 0 30px; color:#ffd23f; }
+  .fact { border-top:1.5px solid rgba(255,255,255,.28); padding:15px 0 17px; }
+  .fact b { font-size:23px; line-height:1.25; font-weight:650; display:block; }
+  .fact span { font-size:18.5px; line-height:1.36; display:block; margin-top:3px; color:#d9ebdf; }
+  p.foot { font-size:15px; color:#d9ebdf; margin:0; padding-top:16px; line-height:1.4; border-top:1.5px solid rgba(255,255,255,.28); }
+  .photo { position:absolute; left:760px; top:0; width:520px; height:720px; object-fit:cover; object-position:56% 0; }
+  .phone { position:absolute; left:872px; top:374px; width:300px; height:370px; border:9px solid #0c110e; border-bottom:0; border-radius:38px 38px 0 0; overflow:hidden; background:#fff; box-shadow:0 18px 50px rgba(12,17,14,.5); }
   .phone img { width:100%; display:block; margin-top:-${PHONE_SKIP}px; }
 </style>
 <div class="text">
   <h1><img alt="" src="${mark}">Second Gift</h1>
   <p class="tag">Ask the right past donors.<br>Pay a vet bill that someone has checked.</p>
-  <div class="tiles">
-    <div class="tile"><b>Every bill is checked by a second person</b><span>before it can take a gift. The money goes to the clinic, never to a person.</span></div>
-    <div class="tile"><b>Tested on ${donors.toLocaleString('en')} real donors of two charities</b><span>whom the model had not seen. Ahead of the best hand rule in ${ahead} of ${tests.length} comparisons${onlyJust ? ` (${onlyJust} only just)` : ''}, behind in none.</span></div>
-    <div class="tile"><b>RM 0 hosting and inference</b><span>The model runs in the browser; site and server are on free plans. Fees and paid messages are the real costs.</span></div>
-  </div>
-  <p class="foot">Demo with simulated payments, synthetic donors and fictional animals. Both test charities are American. An entry for PetFinder.my - AI Fur Good; not affiliated with or operated by PetFinder.my.</p>
+  <div class="fact"><b>Every bill is checked by a second person</b><span>before it can take a gift. The money goes to the clinic, never to a person.</span></div>
+  <div class="fact"><b>Tested on ${donors.toLocaleString('en')} real donors of two charities</b><span>whom the model had not seen. Ahead of the best hand rule in ${ahead} of ${tests.length} comparisons${onlyJust ? ` (${onlyJust} only just)` : ''}, behind in none.</span></div>
+  <div class="fact"><b>RM 0 hosting and inference</b><span>The model runs in the browser; site and server are on free plans. Fees and paid messages are the real costs.</span></div>
+  <p class="foot">Demo with simulated payments, synthetic donors and fictional bills; the photographs are public domain. Both test charities are American. An entry for PetFinder.my - AI Fur Good; not affiliated with or operated by PetFinder.my.</p>
 </div>
+<img class="photo" alt="" src="${photo}">
 ${phone ? `<div class="phone"><img alt="" src="${phone}"></div>` : ''}`;
 
 const executablePath = process.env.CHROME ?? ['/usr/bin/google-chrome', '/usr/bin/chromium', '/usr/bin/chromium-browser'].find(existsSync);
@@ -80,7 +81,7 @@ try {
   if (!phone) console.log('No folder of test pictures given: the cover is drawn without the picture of the donor page.');
   await page.setContent(cover(phone));
   await page.evaluate(async () => { await document.fonts.ready; await Promise.all([...document.images].map((i) => i.decode())); });
-  const fits = await page.evaluate(() => document.querySelector('.text').scrollHeight <= 720 && document.documentElement.scrollWidth <= 1280);
+  const fits = await page.evaluate(() => { const t = document.querySelector('.text'), inside = [...t.children].map((e) => e.getBoundingClientRect()); return inside[0].top >= 24 && inside.at(-1).bottom <= 696 && t.scrollWidth <= t.clientWidth && document.documentElement.scrollWidth <= 1280; });
   if (!fits) throw new Error('The cover text no longer fits in 1280 × 720.');
   await page.screenshot({ path: join(OUT, 'cover.png') });
   console.log(`cover.png: ${donors.toLocaleString('en')} donors, ahead of the hand rule in ${ahead} of ${tests.length} comparisons, behind in ${behind}`);
@@ -89,14 +90,16 @@ try {
   if (shots) {
     // [picture from the test run, file to write, width of that page in CSS pixels, height to keep in CSS pixels (all of it when absent), CSS pixels to skip at the top]
     const wanted = [
-      ['-donor-added.png', 'screenshot-1-who-to-ask.png', 1280, 2427],
-      ['view-why.png', 'screenshot-2-why-this-donor.png', 1280],
-      ['-bill-waiting.png', 'screenshot-3-bill-being-checked.png', 1280, 1345],
-      ['-donor-page.png', 'screenshot-4-donor-page.png', 390],
-      ['-receipt.png', 'screenshot-5-receipt.png', 390],
-      ['-ledger-paid-out.png', 'screenshot-6-ledger.png', 1280],
-      ['-month-prepared.png', 'screenshot-7-month-of-appeals.png', 1280, 714, 1166],
-      ['about-1280.png', 'screenshot-8-validation.png', 1280, 1736, 1034],
+      ['-first-visit.png', 'screenshot-1-first-page.jpg', 1280, 1348],
+      ['-donor-added-as-card.png', 'screenshot-2-who-to-ask.jpg', 1280, 2456, 2236],
+      ['view-why.png', 'screenshot-3-why-this-donor.jpg', 1280],
+      ['-bill-waiting.png', 'screenshot-4-bill-being-checked.jpg', 1280, 1490],
+      ['-donor-page.png', 'screenshot-5-donor-page.jpg', 390, 1545],
+      ['-receipt.png', 'screenshot-6-receipt.jpg', 390, 2310],
+      ['-ledger-paid-out.png', 'screenshot-7-ledger.jpg', 1280, 2680],
+      ['-month-prepared.png', 'screenshot-8-month-of-appeals.jpg', 1280, 1560, 2150],
+      ['-about.png', 'screenshot-9-validation.jpg', 1280, 1800, 1650],
+      ['view-question.png', 'screenshot-10-four-short-steps.jpg', 1280],
     ];
     for (const [from, to, cssWidth, keep, skip = 0] of wanted) {
       const data = (await readFile(find(from))).toString('base64');
@@ -107,7 +110,7 @@ try {
       const cut = await browser.newPage({ viewport: { width: size.w, height }, deviceScaleFactor: 1 });
       await cut.setContent(`<body style="margin:0;overflow:hidden"><img style="display:block;margin-top:-${top}px" src="data:image/png;base64,${data}">`);
       await cut.evaluate(() => document.images[0].decode());
-      await cut.screenshot({ path: join(OUT, to) });
+      await cut.screenshot({ path: join(OUT, to), type: 'jpeg', quality: 90 });   // photographs: as PNG files they would be several megabytes each
       await cut.close();
       console.log(`${to}: ${size.w} × ${height}, from ${find(from)}`);
     }

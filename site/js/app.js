@@ -137,12 +137,22 @@ const lock = (fn) => (globalThis.navigator?.locks ? navigator.locks.request(NS +
 export const ledger = serverMode ? new RemoteLedger({ bills: DEMO_BILLS, command })
   : new Ledger({ store: ledgerStore, secret: DEMO_SECRET, lock, bills: DEMO_BILLS, strictBills: true, expect: { currency: 'MYR', payee: SANDBOX_PAYEE }, deliveryToleranceMs: DELIVERY_TOLERANCE_MS });
 
-/** The kinds of animal a bill can be for. Each has a drawn portrait in img/ (Fluent Emoji by Microsoft, MIT licence), so every device shows the same animal. */
+// The four demo bills show a public-domain photograph (CC0, from the WordPress Photo Directory; docs/third-party.md lists each one).
+// The animals in the pictures are strangers to the stories, which are made up.
+// The number says where the face is, from left (0) to right (100): that part stays in view when a page cuts the photo to a tall shape.
+const DEMO_PHOTOS = { 'bill-milo': ['milo', 48], 'bill-oyen': ['oyen', 46], 'bill-bella': ['bella', 36], 'bill-kopi': ['kopi', 38] };
+/** The kinds of animal a bill can be for. Each has a drawn portrait in img/ (Fluent Emoji by Microsoft, MIT licence), which stands in when a bill has no photo. */
 export const KINDS = ['dog', 'puppy', 'cat', 'kitten', 'rabbit', 'bird', 'other'];
 export const artOf = (kind) => `img/${KINDS.includes(kind) ? kind : 'other'}.webp`;
-/** Every bill on file, newest first after the demo bills. A photo, if any, is kept in this browser only. */
+/**
+ * Every bill on file, newest first after the demo bills. A photo someone added is kept in this browser only. `stock` is
+ * true for the site's own public-domain photographs, the only ones that may go into a picture that leaves the page.
+ */
 export function allBills() {
-  return [...ledger.registry().values()].map((b) => ({ ...b, art: artOf(b.kind), photo: b.builtin ? null : store.get('photo:' + b.id, null) }));
+  return [...ledger.registry().values()].map((b) => {
+    const stock = b.builtin && DEMO_PHOTOS[b.id];
+    return { ...b, art: artOf(b.kind), stock: !!stock, photo: stock ? `img/photos/${stock[0]}.webp` : store.get('photo:' + b.id, null), face: stock ? stock[1] : 50 };
+  });
 }
 /** Closes checkouts that were opened and never finished, so they stop counting against a link. Resolves to how many. */
 export function closeStalePledges() {
@@ -211,7 +221,7 @@ export function fill(el, ...children) {
 export const $ = (sel) => document.querySelector(sel);
 export const ruleTag = () => h('span', { class: 'rule-tag', title: 'A fixed rule, not a model prediction' }, 'rule');
 
-const PAGES = [['index.html', 'Who to ask'], ['give.html', 'Donor page'], ['ledger.html', 'Bills and ledger'], ['about.html', 'How it works']];
+export const PAGES = [['index.html', 'Who to ask'], ['give.html', 'Donor page'], ['ledger.html', 'Bills and ledger'], ['about.html', 'How it works']];
 export const REPO = 'https://github.com/jiangboyu66/kaggle-pet';
 
 let donorPage = false; // true on the page a donor sees from a personal link
@@ -219,23 +229,32 @@ let donorPage = false; // true on the page a donor sees from a personal link
 /**
  * Adds the demo banner, navigation and footer around <main>.
  * With `donorView` the page is what a donor sees from a personal link: no fundraiser menu, only a way back for
- * people trying the demo.
+ * people trying the demo. The other pages pass `menu`, from ui/menu.js, which the donor's page has no use for.
  */
-export function frame(active, { donorView = false } = {}) {
+export function frame(active, { donorView = false, menu = null } = {}) {
   donorPage = donorView;
-  document.body.prepend(
+  const head = h('div', { class: 'masthead' },
     h('div', { class: 'demo-banner', role: 'note' }, h('strong', {}, 'Independent demo · Simulated payments · No money moves. '), 'Every donor, animal and clinic is fictional. Not affiliated with or operated by PetFinder.my.'),
     h('header', { class: 'top' },
       donorView ? h('span', { class: 'brand' }, 'Second Gift') : h('a', { class: 'brand', href: 'index.html' }, 'Second Gift'),
       donorView ? h('span', { class: 'small muted' }, 'You are seeing what a donor sees. ', h('a', { href: 'index.html' }, 'Back to the fundraiser’s pages'))
-        : h('nav', { 'aria-label': 'Pages' }, PAGES.map(([href, label]) => h('a', { href, 'aria-current': href === active ? 'page' : null }, label)))),
-  );
-  document.body.append(h('footer', {},
-    h('p', {}, 'Second Gift is an entry for the Kaggle hackathon “PetFinder.my - AI Fur Good”. ', h('a', { href: REPO, rel: 'noopener' }, 'Code on GitHub'), ' (MIT). Text: CC BY 4.0. ',
-      !store.persistent() ? 'Your browser is blocking storage, so this demo will forget everything when you leave the page.'
-        : serverMode ? 'The ledger of this demo is kept on a server. Donor lists and settings stay in your browser.' : 'This demo keeps its data in your browser only.'),
-    h('p', { id: 'mode-line', class: 'small muted' + (serverMode && !withoutServer ? ' live' : '') }, modeLine(), withoutServer ? [' ', h('button', { class: 'link', onclick: useServerAgain }, 'Try the server again')] : null),
-    h('p', {}, h('button', { class: 'link', onclick: resetDemo }, 'Reset the demo'))));
+        : menu.bar), menu?.panels);
+  document.body.prepend(head);
+  menu?.ready(head);
+  const line = (href, label) => h('li', {}, h('a', { href, rel: href.startsWith('http') ? 'noopener' : null }, label));
+  document.body.append(h('footer', {}, h('div', { class: 'wrap' },
+    h('div', { class: 'cols' },
+      h('div', {}, h('p', { class: 'name' }, 'Second Gift'), h('p', {}, 'Ask the right past donors. Pay one checked vet bill.'),
+        h('p', {}, 'An entry for the Kaggle hackathon “PetFinder.my - AI Fur Good”.')),
+      donorView ? null : h('div', {}, h('h2', {}, 'Pages'), h('ul', {}, PAGES.map(([href, label]) => line(href, label)))),
+      h('div', {}, h('h2', {}, 'The project'), h('ul', {}, line(REPO, 'Code on GitHub'), line(REPO + '/blob/main/docs/third-party.md', 'Photo and font credits'), donorView ? null : line('about.html#h-tests', 'How it was tested'))),
+      h('button', { class: 'round up', type: 'button', 'aria-label': 'Back to the top', onclick: () => scrollTo({ top: 0, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }) })),
+    h('div', { class: 'fine' },
+      h('p', {}, 'Code: MIT. Text: CC BY 4.0. The photographs are public-domain stock pictures (CC0) and the animals’ stories are made up. ',
+        !store.persistent() ? 'Your browser is blocking storage, so this demo will forget everything when you leave the page.'
+          : serverMode ? 'The ledger of this demo is kept on a server. Donor lists and settings stay in your browser.' : 'This demo keeps its data in your browser only.'),
+      h('p', { id: 'mode-line', class: serverMode && !withoutServer ? 'live' : null }, modeLine(), withoutServer ? [' ', h('button', { class: 'link', onclick: useServerAgain }, 'Try the server again')] : null),
+      h('p', {}, h('button', { class: 'link', onclick: resetDemo }, 'Reset the demo'))))));
   if (withoutServer && !donorView) {
     $('main').prepend(h('div', { id: 'without-server', class: 'note warn', role: 'status' }, h('strong', {}, 'Browser-only demo. '),
       'You chose this on this device because the server did not answer. The ledger and the bank are simulated inside this browser, and nothing here is on the server. ',

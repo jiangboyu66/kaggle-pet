@@ -5,10 +5,12 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Second Gift: who to ask again</title>
 <meta name="description" content="Demo: tells a rescue group which past donors to ask again, how much to ask for, and sends the money to a named vet bill. Payments are simulated.">
-<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23547546'/%3E%3Cg transform='translate(16 16.4) scale(1.12) translate(-16 -16.6)'%3E%3Cg fill='none' stroke='%23fff' stroke-width='2.3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M16 15.2C13 9.2 6.6 9.4 7 14c.4 4.2 6 4 9 1.2Z'/%3E%3Cpath d='M16 15.2c3-6 9.4-5.8 9-1.2-.4 4.2-6 4-9 1.2Z'/%3E%3Cpath d='M16 15.2 12.2 23.4M16 15.2l3.8 8.2'/%3E%3C/g%3E%3Ccircle cx='16' cy='15.2' r='2.2' fill='%23fff'/%3E%3C/g%3E%3C/svg%3E">
-<meta name="theme-color" content="#1f2933">
-<link rel="preload" href="fonts/geist-bold-latin.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='9' fill='%23ffd23f'/%3E%3Cg transform='translate(16 16.4) scale(1.12) translate(-16 -16.6)'%3E%3Cg fill='none' stroke='%230b4a30' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M16 15.2C13 9.2 6.6 9.4 7 14c.4 4.2 6 4 9 1.2Z'/%3E%3Cpath d='M16 15.2c3-6 9.4-5.8 9-1.2-.4 4.2-6 4-9 1.2Z'/%3E%3Cpath d='M16 15.2 12.2 23.4M16 15.2l3.8 8.2'/%3E%3C/g%3E%3Ccircle cx='16' cy='15.2' r='2.3' fill='%230b4a30'/%3E%3C/g%3E%3C/svg%3E">
+<meta name="theme-color" content="#0c110e">
+<link rel="preload" href="fonts/bitter-800-latin.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="fonts/inter-latin.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="css/style.css">
+<link rel="stylesheet" href="css/desk.css">
 <!-- Every module this page needs, so the browser fetches them together and not one import at a time. tests/pages.test.mjs keeps the list true. -->
 <link rel="modulepreload" href="config.js">
 <link rel="modulepreload" href="js/app.js">
@@ -24,59 +26,129 @@
 <link rel="modulepreload" href="js/demo.js">
 <link rel="modulepreload" href="js/gateway.js">
 <link rel="modulepreload" href="js/remote.js">
+<link rel="modulepreload" href="js/ui/donor-cards.js">
+<link rel="modulepreload" href="js/ui/menu.js">
+<link rel="modulepreload" href="js/ui/parts.js">
+<link rel="modulepreload" href="js/ui/quiz.js">
+<link rel="modulepreload" href="js/ui/shelf.js">
 </head>
 <body>
 <main>
-  <div class="intro">
-    <div>
-      <p class="eyebrow"><span class="ico" aria-hidden="true"></span>For rescue groups with past donors</p>
-      <h1>Who should you ask again <em>this month?</em></h1>
-      <p class="lead">From the gift log a rescue group already has, a model that runs in your browser estimates what each past donor is likely to give if asked once now, and keeps only the people worth a message. The demo starts with made-up donors.</p>
-      <ul class="steps" aria-label="How it works, in three steps">
-        <li><span class="ico" aria-hidden="true"></span><span><b>Load a gift log.</b> Who gave, when, how much.</span></li>
-        <li><span class="ico" aria-hidden="true"></span><span><b>See who to ask.</b> And what to ask for.</span></li>
-        <li><span class="ico" aria-hidden="true"></span><span><b>Each gift pays one vet bill.</b> Paid to the clinic.</span></li>
-      </ul>
-    </div>
-    <!-- Decoration: three of the demo's drawn animals. Fluent Emoji by Microsoft, MIT licence. -->
-    <div class="intro-art" aria-hidden="true">
-      <img src="img/dog.webp" alt="" width="256" height="256"><img src="img/cat.webp" alt="" width="256" height="256"><img src="img/rabbit.webp" alt="" width="256" height="256">
-      <div class="tag"><span class="ico"></span><span><b>One checked vet bill</b>per appeal, paid to the clinic</span></div>
-    </div>
+  <div class="split">
+    <section class="half" aria-labelledby="h-ask">
+      <img src="img/photos/hero-cat.webp" alt="" width="1440" height="1200" fetchpriority="high">
+      <div class="half-text">
+        <h1 id="h-ask">Who should you ask again this month?</h1>
+        <p>A model in your browser reads the gift log you already have and picks the past donors worth one message.</p>
+        <div class="pills"><a class="pill sun go" href="#h-list">See who to ask</a><a class="pill glass" href="#own-log">Use your own gift log</a></div>
+      </div>
+    </section>
+    <section class="half" aria-labelledby="h-pays">
+      <img src="img/photos/hero-dog.webp" alt="" width="1200" height="1000" fetchpriority="high">
+      <div class="half-text">
+        <h2 id="h-pays">Each gift pays one checked vet bill</h2>
+        <p>A second person checks the bill before it can take a gift. The money goes to the clinic, never to a person.</p>
+        <div class="pills"><a class="pill sun go" href="ledger.html">See the bills</a><a class="pill glass" id="see-donor" href="give.html">What a donor sees</a></div>
+      </div>
+    </section>
   </div>
 
-  <section class="card" aria-labelledby="h-log">
-    <h2 id="h-log" data-i="file">1. Your gift log</h2>
-    <div class="row">
-      <button id="load-demo" class="primary">Load demo donor file</button>
-      <button id="upload-btn">Upload CSV</button>
-      <input id="upload" type="file" accept=".csv,text/csv,text/plain" hidden>
-      <button id="add-donor">Add a donor by hand</button>
-      <button id="clear-donors">Clear</button>
-    </div>
-    <p class="small muted">The file is read in your browser and is not uploaded anywhere. This is a public demo: try it with made-up or anonymised rows, not with real donors.</p>
-    <details class="small muted" id="csv-help"><summary>What the CSV should look like</summary><p>A CSV with one row per gift: who gave, the date and the amount. Column names in English or Malay are recognised (<code>donor_id</code>, <code>name</code>, <code>nama</code>, <code>date</code>, <code>tarikh</code>, <code>amount</code>, <code>jumlah</code> and the like); if yours are not, the page asks you to point at them. Dates can be 2026-01-31 or 31/01/2026. A <code>consent</code> column with yes or no keeps everyone who did not say yes off the list.</p></details>
-    <div id="log-status" role="status"></div>
-  </section>
+  <div class="wrap">
+    <section class="shelf" aria-labelledby="h-need">
+      <div class="shelf-head"><h2 id="h-need">Vet bills that need help</h2><a class="pill line" href="ledger.html">All bills</a></div>
+      <ul class="track first" id="need"></ul>
+      <div class="shelf-nav" hidden><button class="round back" type="button" aria-label="Earlier bills"></button><button class="round" type="button" aria-label="More bills"></button></div>
+    </section>
 
-  <section class="card" aria-labelledby="h-month">
-    <h2 id="h-month" data-i="month">2. This month</h2>
-    <div class="row">
-      <div><label for="budget">How many people can you ask?</label><input id="budget" type="number" min="0" max="100000" step="1" inputmode="numeric" style="width:8rem"></div>
-      <div><label for="channel">How will you reach them?</label><select id="channel"></select></div>
-      <div><label for="preset">Payment provider prices</label><select id="preset"></select></div>
-      <div><label for="typical">Typical gift (RM)</label><input id="typical" type="number" min="1" max="10000" step="1" inputmode="decimal" style="width:7rem" placeholder="auto"></div>
-      <div><label for="response">Gifts per 100 asks</label><input id="response" type="number" min="0.01" max="100" step="0.1" inputmode="decimal" style="width:8rem" placeholder="auto"></div>
-      <div><label for="mode">Rank by</label><select id="mode"><option value="blend">Model and largest gift together (recommended)</option><option value="model">Model only: expected gift</option><option value="rule">Hand rule only: largest past gift</option></select></div>
-    </div>
-    <div id="settings-note"></div>
-    <p class="small muted" style="margin-top:.6rem">“Gifts per 100 asks” is how many past donors give when you ask them. Nobody knows that figure for your donors until you have asked some, so while the field is empty the money figures are shown as a range between the two organisations the model was tested on. Put your own figure in once you have one; a low figure means a paid message stops being worth sending to small donors.</p>
-    <div id="summary" class="stats" style="margin-top:.8rem"></div>
-  </section>
+    <section class="shelf" aria-labelledby="h-quiz">
+      <div class="shelf-head"><h2 id="h-quiz">Build this month’s list</h2><p>Four short steps. The answers are filled in already, so the list below is there from the start; change one and it follows at once.</p></div>
+      <div class="card quiz" id="quiz">
+        <div class="quiz-art" aria-hidden="true">
+          <img data-for="Gift log" class="on" src="img/photos/step-log.webp" alt="" width="520" height="520" loading="lazy">
+          <img data-for="People" src="img/photos/step-people.webp" alt="" width="520" height="520" loading="lazy">
+          <img data-for="Message" src="img/photos/step-message.webp" alt="" width="520" height="520" loading="lazy">
+          <img data-for="Ranking" src="img/photos/step-rank.webp" alt="" width="520" height="520" loading="lazy">
+        </div>
+        <div>
+          <ol class="steps"></ol>
+          <div class="question" data-q="log" data-step="Gift log" role="group" aria-labelledby="h-log">
+            <h3 id="h-log">Whose gifts should be read?</h3>
+            <p>One row per gift: who gave, when and how much. The demo starts with <span class="nb">made-up</span> donors.</p>
+            <div class="answers">
+              <button id="load-demo" class="answer" type="button"><b>Load demo donor file</b><small>120 made-up donors</small></button>
+              <button id="upload-btn" class="answer" type="button"><b>Upload CSV</b><small>read in this browser only</small></button>
+              <button id="add-donor" class="answer" type="button"><b>Add a donor by hand</b><small>see where one person ranks</small></button>
+            </div>
+            <input id="upload" type="file" accept=".csv,text/csv,text/plain" hidden>
+            <div id="log-status" role="status"></div>
+            <p class="small muted" style="margin:1rem 0 .4rem">The file is not uploaded anywhere. This is a public demo: try it with made-up or anonymised rows, not with real donors. <button id="clear-donors" class="link" type="button">Clear</button> takes everybody off the list.</p>
+            <details class="small muted" id="csv-help"><summary>What the CSV should look like</summary><p>A CSV with one row per gift: who gave, the date and the amount. Column names in English or Malay are recognised (<code>donor_id</code>, <code>name</code>, <code>nama</code>, <code>date</code>, <code>tarikh</code>, <code>amount</code>, <code>jumlah</code> and the like); if yours are not, the page asks you to point at them. Dates can be 2026-01-31 or 31/01/2026. A <code>consent</code> column with yes or no keeps everyone who did not say yes off the list.</p></details>
+          </div>
+          <div class="question" data-q="people" data-step="People" role="group" aria-labelledby="h-people" hidden>
+            <h3 id="h-people">How many people can you ask this month?</h3>
+            <p>Each message takes time to send, and each gift deserves a thank-you. The people most worth a message come first.</p>
+            <div class="answers across" id="budget-picks"></div>
+            <div class="or"><label for="budget">or another number of people</label><input id="budget" type="number" min="0" max="100000" step="1" inputmode="numeric"></div>
+          </div>
+          <div class="question" data-q="reach" data-step="Message" role="group" aria-labelledby="h-reach" hidden>
+            <h3 id="h-reach">How will you reach them?</h3>
+            <p>When a message costs money, people whose expected gift would not cover it are left out.</p>
+            <div class="answers" id="channel"></div>
+          </div>
+          <div class="question" data-q="prices" data-step="Message" role="group" aria-labelledby="h-prices" hidden>
+            <h3 id="h-prices">Whose payment prices apply?</h3>
+            <p>A flat fee eats a small gift. For each amount the cheapest way to pay is picked from the provider’s own price list.</p>
+            <div class="answers" id="preset"></div>
+          </div>
+          <div class="question" data-q="rank" data-step="Ranking" role="group" aria-labelledby="h-rank" hidden>
+            <h3 id="h-rank">Who should come first?</h3>
+            <p>The first answer held up best in our tests on real donations to two other charities.</p>
+            <div class="answers" id="mode"></div>
+          </div>
+          <div class="question" data-q="figures" data-step="Ranking" role="group" aria-labelledby="h-figures" hidden>
+            <h3 id="h-figures">Do you know how your donors respond?</h3>
+            <p>Nobody does until they have asked some. While both fields are empty, the money is shown as a range between the two organisations the model was tested on.</p>
+            <div class="fields">
+              <div><label for="response">Gifts per 100 asks</label><input id="response" type="number" min="0.01" max="100" step="0.1" inputmode="decimal" placeholder="auto"></div>
+              <div><label for="typical">Typical gift (RM)</label><input id="typical" type="number" min="1" max="10000" step="1" inputmode="decimal" placeholder="auto"></div>
+            </div>
+            <p class="small muted" style="margin:1rem 0 0">“Gifts per 100 asks” is how many past donors give when you ask them. A low figure means a paid message stops being worth sending to small donors.</p>
+          </div>
+          <div id="settings-note"></div>
+          <div class="quiz-foot">
+            <button class="round plain back" type="button" aria-label="Previous question"></button>
+            <button class="round plain next" type="button" aria-label="Next question"></button>
+            <p id="so-far" role="status"></p>
+            <a class="pill sun go" href="#h-list">See the list</a>
+          </div>
+        </div>
+      </div>
+    </section>
 
-  <section class="card" aria-labelledby="h-list">
-    <h2 id="h-list" data-i="list">3. Who to ask</h2>
-    <div id="plan"></div>
+    <section class="results" aria-labelledby="h-list">
+      <div class="shelf-head"><h2 id="h-list">Who to ask this month</h2><button class="dark" id="change-answers" type="button">Change your answers</button></div>
+      <div class="chips" id="answers" role="group" aria-label="What this list rests on"></div>
+      <ul class="circles" id="summary"></ul>
+      <div id="notes"></div>
+      <div class="finder" id="finder">
+        <div class="tabs" id="tabs" role="group" aria-label="Which donors to show"></div>
+        <div class="find"><input id="find" type="search" maxlength="80" placeholder="Find a donor" aria-label="Find a donor by name or ID" autocomplete="off"></div>
+        <div id="views"></div>
+      </div>
+      <div id="plan"></div>
+      <div class="pair" id="checks"></div>
+    </section>
+  </div>
+
+  <section class="band" aria-labelledby="h-add">
+    <div class="wrap">
+      <div class="band-text">
+        <h2 id="h-add">Paid a vet bill from your own pocket?</h2>
+        <p>Put it on file. Once a second person has checked the invoice with the clinic, past donors can be asked to help with it, and you can follow every ringgit on the ledger.</p>
+        <a class="pill sun go" href="ledger.html#add">Add a vet bill</a>
+      </div>
+      <div class="mosaic" aria-hidden="true"><img src="img/photos/band-calico.webp" alt="" width="480" height="640" loading="lazy"><img src="img/photos/band-dog.webp" alt="" width="480" height="640" loading="lazy"><img src="img/photos/band-tuxedo.webp" alt="" width="480" height="640" loading="lazy"></div>
+    </div>
   </section>
 </main>
 
