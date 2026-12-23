@@ -1,6 +1,6 @@
 # Third-party data, software and services
 
-What this project uses that we did not make: where it comes from, its licence, what it costs, whether it may be passed on, and how to check that you have the same thing. Last checked on 22 December 2026.
+What this project uses that we did not make: where it comes from, its licence, what it costs, whether it may be passed on, and how to check that you have the same thing. Last checked on 23 December 2026.
 
 Our own code is MIT (`LICENSE`). Our own documentation is CC BY 4.0 (`docs/LICENSE.md`).
 
@@ -41,11 +41,12 @@ Nothing here is under a licence that forbids commercial use. There are no pretra
 
 | Used in | Package | Version in the committed run | Licence |
 |---|---|---|---|
-| The product in the browser | none | | The site is hand-written HTML, CSS and JavaScript with no library and no web font |
+| The product in the browser | none | | The site is hand-written HTML, CSS and JavaScript with no library. It carries one font file of its own (see Font, below) and asks no other site for anything |
 | The server | none at run time | | It uses what the Workers runtime provides (`fetch`, Web Crypto, `node:crypto`) |
 | Deploying the server | wrangler | 4.176.2 (`^4.45.0` asked for) | MIT OR Apache-2.0 |
 | Browser tests and the film | playwright-core | 1.63.0 | Apache-2.0 |
 | The film only | ffmpeg | 6.1.1 | LGPL/GPL. A tool we run; no part of it is distributed |
+| Cutting the font down, once | fonttools, brotli | 4.69.1, 1.2.1 | MIT, MIT. Tools we ran; no part of them is distributed |
 | Notebook | Python | 3.13.18 | PSF |
 | | numpy | 2.5.3 | BSD-3-Clause |
 | | pandas | 3.0.5 | BSD-3-Clause |
@@ -56,6 +57,34 @@ Nothing here is under a licence that forbids commercial use. There are no pretra
 | | jupytext, nbconvert | 1.19.8, 7.18.0 | MIT, BSD-3-Clause. Used to turn the `.py` source into the executed `.ipynb` |
 | Tests and scripts | Node.js | 22.24.0 | MIT |
 | What GitHub runs (`.github/workflows/`) | actions/checkout, actions/setup-node | v7 (7.0.1 and 7.2.0 on 23 December 2026) | MIT, MIT |
+
+## Font
+
+The headings are set in **DM Serif Display** (Colophon Foundry for DeepMind, copyright Adobe 2014–2017 and Google 2019), under the SIL Open Font License 1.1. The licence allows use, change and redistribution, including in commercial products, as long as the copyright notice and the licence travel with the font and it is not sold on its own. Its only reserved name is "Source", which we do not use. The rest of the text is in whatever font the visitor's device already has.
+
+| | |
+|---|---|
+| Source | The Google Fonts collection, https://github.com/google/fonts, folder `ofl/dmserifdisplay/`, which records the designers' repository https://github.com/googlefonts/dm-fonts at commit `027cea4e4f45827128860a4dec7b9a0852a295d7`. Font version 5.200 |
+| Cost and access | Free. No account |
+| What we ship | `site/fonts/dm-serif-display-latin.woff2`: the regular style cut down to 196 glyphs (Basic Latin, Latin-1 letters, common punctuation), 14,424 bytes. The licence is beside it, `site/fonts/DM-Serif-Display-OFL.txt` |
+| Passed on by us? | Yes, as the licence allows: the cut-down file, with the licence, is in this repository and is served by the demo. The page fetches it from the demo's own address, never from a font service |
+| Where it remains under its own licence | The font stays under the OFL. Our MIT licence covers our code, not this file |
+
+| File | Bytes | SHA-256 |
+|---|---|---|
+| `DMSerifDisplay-Regular.ttf` (the source, not in this repository) | 76,580 | `8cc3643535edf039aa5d95440a8542735e9197e4f4b8d9303e980fefbf5ab616` |
+| `site/fonts/dm-serif-display-latin.woff2` | 14,424 | `6f37ffd4a1a072115be633827d45ea0df3f59a8be57bd11f6404258d6f9dd089` |
+| `site/fonts/DM-Serif-Display-OFL.txt` | 4,605 | `a3e5cdd67d4571dd0a24fcc968de0efde7ae97ef752daf0906e4767619dd7231` |
+
+To make the same file again from the source:
+
+```
+pyftsubset DMSerifDisplay-Regular.ttf --output-file=dm-serif-display-latin.woff2 --flavor=woff2 \
+  --unicodes="U+0020-007E,U+00A0,U+00A3,U+00A9,U+00AB,U+00B7,U+00BB,U+00C0-00FF,U+2013,U+2014,U+2018,U+2019,U+201C,U+201D,U+2026,U+2022" \
+  --layout-features='kern,liga,lnum,pnum,tnum,onum' --no-hinting --desubroutinize
+```
+
+**The mark.** The small bow in the page header, the tab icon, the thank-you card and the film's closing card is our own drawing, kept as one SVG in `site/css/style.css` (`--mark`), under this repository's MIT licence.
 
 ## Services
 

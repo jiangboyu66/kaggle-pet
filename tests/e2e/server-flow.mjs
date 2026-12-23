@@ -19,7 +19,7 @@ import { extname, join, normalize } from 'node:path';
 import assert from 'node:assert/strict';
 
 const ROOT = new URL('../../site/', import.meta.url).pathname, SERVER = new URL('../../server/', import.meta.url).pathname;
-const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json' };
+const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.woff2': 'font/woff2', '.txt': 'text/plain' };
 const DEPLOYED = (process.env.API ?? '').replace(/\/+$/, ''), PUBLIC_SITE = process.env.SITE ? process.env.SITE.replace(/\/?$/, '/') : '';
 if (!DEPLOYED !== !PUBLIC_SITE) { console.error('API and SITE go together: a deployed server answers only the site it was set up for.'); process.exit(2); }
 
@@ -68,7 +68,7 @@ const shots = process.env.SHOTS;
 let step = 0;
 const snap = async (page, name) => {
   if (!shots) return;
-  await page.screenshot({ path: `${shots}/s${String(++step).padStart(2, '0')}-${name}.png`, fullPage: true });
+  await page.screenshot({ path: `${shots}/s${String(++step).padStart(2, '0')}-${name}.png`, fullPage: true, animations: 'disabled' });
   await page.evaluate(() => new Promise((r) => { scrollTo(0, 0); requestAnimationFrame(() => requestAnimationFrame(r)); }));
 };
 const errors = [];
@@ -353,7 +353,7 @@ try {
   console.log('e2e (server mode): all steps passed');
 } catch (err) {
   if (errors.length) console.error('Errors the pages reported:\n  ' + errors.join('\n  '));
-  if (shots) for (const ctx of browser.contexts()) for (const [i, p] of ctx.pages().entries()) await p.screenshot({ path: `${shots}/failed-${ctx.pages().length}-${i}.png`, fullPage: true }).catch(() => {});
+  if (shots) for (const ctx of browser.contexts()) for (const [i, p] of ctx.pages().entries()) await p.screenshot({ path: `${shots}/failed-${ctx.pages().length}-${i}.png`, fullPage: true, animations: 'disabled' }).catch(() => {});
   throw err;
 } finally {
   await browser.close();

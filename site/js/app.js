@@ -224,7 +224,7 @@ export function frame(active, { donorView = false } = {}) {
   document.body.prepend(
     h('div', { class: 'demo-banner', role: 'note' }, h('strong', {}, 'Independent demo · Simulated payments · No money moves. '), 'Every donor, animal and clinic is fictional. Not affiliated with or operated by PetFinder.my.'),
     h('header', { class: 'top' },
-      donorView ? h('span', { class: 'brand' }, '🐾 Second Gift') : h('a', { class: 'brand', href: 'index.html' }, '🐾 Second Gift'),
+      donorView ? h('span', { class: 'brand' }, 'Second Gift') : h('a', { class: 'brand', href: 'index.html' }, 'Second Gift'),
       donorView ? h('span', { class: 'small muted' }, 'You are seeing what a donor sees. ', h('a', { href: 'index.html' }, 'Back to the fundraiser’s pages'))
         : h('nav', { 'aria-label': 'Pages' }, PAGES.map(([href, label]) => h('a', { href, 'aria-current': href === active ? 'page' : null }, label)))),
   );
@@ -232,7 +232,7 @@ export function frame(active, { donorView = false } = {}) {
     h('p', {}, 'Second Gift is an entry for the Kaggle hackathon “PetFinder.my - AI Fur Good”. ', h('a', { href: REPO, rel: 'noopener' }, 'Code on GitHub'), ' (MIT). Text: CC BY 4.0. ',
       !store.persistent() ? 'Your browser is blocking storage, so this demo will forget everything when you leave the page.'
         : serverMode ? 'The ledger of this demo is kept on a server. Donor lists and settings stay in your browser.' : 'This demo keeps its data in your browser only.'),
-    h('p', { id: 'mode-line', class: 'small muted' }, modeLine(), withoutServer ? [' ', h('button', { class: 'link', onclick: useServerAgain }, 'Try the server again')] : null),
+    h('p', { id: 'mode-line', class: 'small muted' + (serverMode && !withoutServer ? ' live' : '') }, modeLine(), withoutServer ? [' ', h('button', { class: 'link', onclick: useServerAgain }, 'Try the server again')] : null),
     h('p', {}, h('button', { class: 'link', onclick: resetDemo }, 'Reset the demo'))));
   if (withoutServer && !donorView) {
     $('main').prepend(h('div', { id: 'without-server', class: 'note warn', role: 'status' }, h('strong', {}, 'Browser-only demo. '),

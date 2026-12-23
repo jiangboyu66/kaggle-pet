@@ -50,3 +50,27 @@ test('the import chains are short enough to be worth flattening, and are flatten
     assert.equal(preloaded(html).length, modules.length);
   }
 });
+
+// The look: one web font for headings, kept in the site itself, and one mark drawn by the stylesheet.
+test('every page fetches the heading font the stylesheet names, and the font is in the site with its licence', async () => {
+  const css = await read('css/style.css');
+  const fonts = [...css.matchAll(/url\("\.\.\/(fonts\/[^"]+\.woff2)"\)/g)].map((m) => m[1]);
+  assert.equal(fonts.length, 1, 'the stylesheet names one font file');
+  const bytes = await readFile(join(ROOT, fonts[0]));
+  assert.equal(bytes.subarray(0, 4).toString('latin1'), 'wOF2', 'the file is a WOFF2 font');
+  assert.ok(bytes.length < 20_000, `the font is a small subset (${bytes.length} bytes)`);
+  assert.match(await read('fonts/DM-Serif-Display-OFL.txt'), /SIL Open Font License, Version 1\.1/, 'the licence travels with the font');
+  assert.ok(!/https?:\/\/(?!www\.w3\.org\/2000\/svg)/.test(css), 'the stylesheet fetches nothing from another site');
+  for (const page of PAGES) {
+    const html = await read(page);
+    assert.ok(html.includes(`<link rel="preload" href="${fonts[0]}" as="font" type="font/woff2" crossorigin>`), `${page} preloads the font, so a heading does not change face after it is shown`);
+    assert.ok(html.indexOf('rel="preload"') < html.indexOf('rel="stylesheet"'), `${page}: the font is asked for before the stylesheet`);
+  }
+});
+
+test('the tab icon of every page is the mark the stylesheet draws beside the name', async () => {
+  const mark = (await read('css/style.css')).match(/--mark:url\("(data:image\/svg\+xml,[^"]+)"\)/)?.[1];
+  assert.ok(mark, 'the stylesheet carries the mark');
+  for (const page of PAGES) assert.ok((await read(page)).includes(`<link rel="icon" type="image/svg+xml" href="${mark}">`), `${page} shows the same mark in the tab`);
+  assert.ok(!/🐾 Second Gift/.test(await read('js/app.js')), 'the name is not led by an emoji any more');
+});

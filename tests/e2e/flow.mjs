@@ -8,7 +8,7 @@ import { extname, join, normalize } from 'node:path';
 import assert from 'node:assert/strict';
 
 const ROOT = new URL('../../site/', import.meta.url).pathname;
-const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json' };
+const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.woff2': 'font/woff2', '.txt': 'text/plain' };
 const server = createServer(async (req, res) => {
   const path = normalize(decodeURIComponent(new URL(req.url, 'http://x').pathname)).replace(/^(\.\.[/\\])+/, '');
   try {
@@ -25,13 +25,13 @@ const shots = process.env.SHOTS;
 let step = 0;
 const snap = async (page, name) => {
   if (!shots) return;
-  await page.screenshot({ path: `${shots}/${String(++step).padStart(2, '0')}-${name}.png`, fullPage: true });
+  await page.screenshot({ path: `${shots}/${String(++step).padStart(2, '0')}-${name}.png`, fullPage: true, animations: 'disabled' });
   // A full-page screenshot leaves Chrome with a stale scroll position that snaps back on the next input,
   // so the click after it can land beside its target. Scrolling to the top and waiting a frame clears that.
   await page.evaluate(() => new Promise((r) => { scrollTo(0, 0); requestAnimationFrame(() => requestAnimationFrame(r)); }));
 };
 /** What is on screen now, without the rest of the page: the right picture when a dialog is open. */
-const view = async (page, name) => { if (shots) await page.screenshot({ path: `${shots}/view-${name}.png` }); };
+const view = async (page, name) => { if (shots) await page.screenshot({ path: `${shots}/view-${name}.png`, animations: 'disabled' }); };
 // A one-pixel PNG, for trying the photo field.
 const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64');
 const errors = [];
@@ -651,7 +651,7 @@ try {
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), `the about page does not scroll sideways at ${width}px`);
     assert.deepEqual(await page.evaluate(() => [...document.querySelectorAll('main .table-wrap')].filter((w) => w.scrollWidth > w.clientWidth)
       .map((w) => `${w.closest('[id]')?.id ?? '?'}: “${w.querySelector('tr').innerText.replace(/\s+/g, ' ').slice(0, 50)}” is ${w.scrollWidth - w.clientWidth}px too wide`)), [], `every table on the about page fits at ${width}px`);
-    if (shots) await page.screenshot({ path: `${shots}/about-${width}.png`, fullPage: true });
+    if (shots) await page.screenshot({ path: `${shots}/about-${width}.png`, fullPage: true, animations: 'disabled' });
   }
   await page.setViewportSize({ width: 1280, height: 900 });
   await clean(page, 'about');
@@ -709,7 +709,7 @@ try {
   console.log('e2e: all steps passed');
 } catch (err) {
   // Leave a picture of every open page next to the other screenshots, to show where the path broke.
-  if (shots) for (const [i, c] of browser.contexts().entries()) for (const [k, pg] of c.pages().entries()) await pg.screenshot({ path: `${shots}/failed-${i}-${k}.png`, fullPage: true }).catch(() => {});
+  if (shots) for (const [i, c] of browser.contexts().entries()) for (const [k, pg] of c.pages().entries()) await pg.screenshot({ path: `${shots}/failed-${i}-${k}.png`, fullPage: true, animations: 'disabled' }).catch(() => {});
   if (errors.length) console.error('script errors seen before the failure:', errors);
   throw err;
 } finally {

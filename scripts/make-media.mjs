@@ -26,24 +26,32 @@ const behind = tests.filter((t) => verdict(t.blend_minus_rule).startsWith('behin
 const onlyJust = tests.filter((t) => verdict(t.blend_minus_rule) === 'ahead, only just').length;
 if (behind > 0) throw new Error(`The cover says the app's ranking was never behind the hand rule, but it was in ${behind} tests. Rewrite the cover before publishing it.`);
 const donors = model.validation.holdout_donors + model.validation.second_organisation.donors;
+// The cover is set like the pages: the heading font from site/fonts, and the mark the stylesheet draws.
+const serif = (await readFile(here('../site/fonts/dm-serif-display-latin.woff2'))).toString('base64');
+const mark = (await readFile(here('../site/css/style.css'), 'utf8')).match(/--mark:url\("(data:image\/svg\+xml,[^"]+)"\)/)?.[1];
+if (!mark) throw new Error('The stylesheet no longer carries the mark the cover shows.');
 
 /** The cover. `phone` is a data URL of the donor page as the browser test saw it, or null. */
+const PHONE_SKIP = 144; // CSS pixels of the donor page (at the phone's 310px inner width) hidden above the frame: the demo notice and the page's top bar
 const cover = (phone) => `<!doctype html><meta charset="utf-8"><style>
+  @font-face { font-family:"DM Serif Display"; src:url(data:font/woff2;base64,${serif}) format("woff2"); }
   html, body { margin:0; }
-  body { width:1280px; height:720px; background:#faf7f2; color:#1f2937; font-family:Inter,system-ui,"Segoe UI",Roboto,Helvetica,Arial,sans-serif; display:flex; align-items:center; box-sizing:border-box; padding:0 64px; gap:56px; overflow:hidden; }
-  .text { flex:1; min-width:0; }
-  h1 { font-size:92px; line-height:1; margin:0 0 22px; letter-spacing:-.02em; } h1 span { color:#b93a0b; }
-  p.tag { font-size:34px; line-height:1.28; margin:0 0 30px; }
-  .tiles { display:flex; flex-direction:column; gap:14px; }
-  .tile { background:#fff; border:2px solid #e4ddd2; border-radius:14px; padding:12px 20px 14px; }
-  .tile b { font-size:25px; line-height:1.2; color:#b93a0b; display:block; }
-  .tile span { font-size:19px; line-height:1.3; display:block; margin-top:2px; }
-  p.foot { font-size:16px; color:#5b6472; margin:22px 0 0; line-height:1.35; }
-  .phone { flex:none; width:330px; height:640px; border:10px solid #1f2937; border-radius:36px; overflow:hidden; background:#faf7f2; box-shadow:0 18px 40px rgba(31,41,55,.25); }
-  .phone img { width:100%; display:block; margin-top:-158px; }
+  body { width:1280px; height:720px; background:#fcfbf9; color:#262626; font-family:Inter,system-ui,"Segoe UI",Roboto,Helvetica,Arial,sans-serif; display:flex; align-items:center; box-sizing:border-box; padding:0 64px; gap:56px; overflow:hidden; position:relative; }
+  body::before { content:""; position:absolute; inset:0; background:repeating-linear-gradient(90deg,transparent 0 39px,#efe9e2 39px 40px),repeating-linear-gradient(0deg,transparent 0 39px,#efe9e2 39px 40px); -webkit-mask-image:radial-gradient(ellipse 70% 80% at 30% 0%,rgba(0,0,0,.9),transparent 75%); }
+  .text { flex:1; min-width:0; position:relative; }
+  h1 { font:400 88px/1 "DM Serif Display",Georgia,serif; margin:0 0 22px; letter-spacing:-.01em; color:#282828; display:flex; align-items:center; gap:22px; }
+  h1 img { width:84px; height:84px; flex:none; }
+  p.tag { font-size:33px; line-height:1.28; margin:0 0 28px; color:#282828; }
+  .tiles { display:flex; flex-direction:column; gap:12px; }
+  .tile { background:#fff; border:1.5px solid #e9e1d8; border-radius:16px; padding:12px 20px 14px; }
+  .tile b { font-size:24px; line-height:1.25; color:#282828; font-weight:650; display:block; }
+  .tile span { font-size:19px; line-height:1.3; display:block; margin-top:2px; color:#595959; }
+  p.foot { font-size:16px; color:#595959; margin:20px 0 0; line-height:1.35; }
+  .phone { flex:none; position:relative; width:330px; height:640px; border:10px solid #282828; border-radius:38px; overflow:hidden; background:#fcfbf9; box-shadow:0 18px 44px rgba(40,34,28,.26); }
+  .phone img { width:100%; display:block; margin-top:-${PHONE_SKIP}px; }
 </style>
 <div class="text">
-  <h1>🐾 Second <span>Gift</span></h1>
+  <h1><img alt="" src="${mark}">Second Gift</h1>
   <p class="tag">Ask the right past donors.<br>Pay a vet bill that someone has checked.</p>
   <div class="tiles">
     <div class="tile"><b>Every bill is checked by a second person</b><span>before it can take a gift. The money goes to the clinic, never to a person.</span></div>
