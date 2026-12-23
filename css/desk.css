@@ -59,6 +59,7 @@ button.dark { background:var(--ink); color:#fff; padding-left:1.5rem; padding-ri
 button.sun { background:var(--sun); border-color:var(--sun); color:var(--sun-ink); min-height:48px; padding-left:1.5rem; padding-right:1.5rem; } button.sun:hover:not(:disabled) { background:#fff; border-color:#fff; color:var(--sun-ink); }
 .half a:focus-visible, .band a:focus-visible, .page-head a:focus-visible, .pet.add:focus-visible, .bulk button:focus-visible { outline-color:#fff; }
 main > .note { max-width:calc(1360px - 2.5rem); margin:1rem auto; }
+.note.act { display:flex; flex-wrap:wrap; align-items:center; gap:.7rem 1.4rem; } .note.act > span { flex:1 1 20rem; max-width:62rem; } .note.act > button { flex:none; margin-left:auto; }   /* words, and one button beside them */
 
 /* The top of the first page: two photographs side by side, each with one thing to do. */
 .split { display:grid; grid-template-columns:1fr 1fr; }
