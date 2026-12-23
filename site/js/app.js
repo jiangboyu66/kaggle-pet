@@ -221,7 +221,7 @@ export function fill(el, ...children) {
 export const $ = (sel) => document.querySelector(sel);
 export const ruleTag = () => h('span', { class: 'rule-tag', title: 'A fixed rule, not a model prediction' }, 'rule');
 
-const PAGES = [['index.html', 'Who to ask'], ['give.html', 'Donor page'], ['ledger.html', 'Bills and ledger'], ['about.html', 'How it works']];
+export const PAGES = [['index.html', 'Who to ask'], ['give.html', 'Donor page'], ['ledger.html', 'Bills and ledger'], ['about.html', 'How it works']];
 export const REPO = 'https://github.com/jiangboyu66/kaggle-pet';
 
 let donorPage = false; // true on the page a donor sees from a personal link
@@ -229,19 +229,18 @@ let donorPage = false; // true on the page a donor sees from a personal link
 /**
  * Adds the demo banner, navigation and footer around <main>.
  * With `donorView` the page is what a donor sees from a personal link: no fundraiser menu, only a way back for
- * people trying the demo.
+ * people trying the demo. The other pages pass `menu`, from ui/menu.js, which the donor's page has no use for.
  */
-export function frame(active, { donorView = false } = {}) {
+export function frame(active, { donorView = false, menu = null } = {}) {
   donorPage = donorView;
-  document.body.prepend(h('div', { class: 'masthead' },
+  const head = h('div', { class: 'masthead' },
     h('div', { class: 'demo-banner', role: 'note' }, h('strong', {}, 'Independent demo · Simulated payments · No money moves. '), 'Every donor, animal and clinic is fictional. Not affiliated with or operated by PetFinder.my.'),
     h('header', { class: 'top' },
       donorView ? h('span', { class: 'brand' }, 'Second Gift') : h('a', { class: 'brand', href: 'index.html' }, 'Second Gift'),
       donorView ? h('span', { class: 'small muted' }, 'You are seeing what a donor sees. ', h('a', { href: 'index.html' }, 'Back to the fundraiser’s pages'))
-        : h('nav', { 'aria-label': 'Pages' }, PAGES.map(([href, label]) => h('a', { href, 'aria-current': href === active ? 'page' : null }, label))))));
-  // On a phone the four pages share one line that slides: start with the page in use in view.
-  const nav = $('header.top nav'), now = nav?.querySelector('[aria-current]');
-  if (now && nav.scrollWidth > nav.clientWidth) nav.scrollLeft = now.offsetLeft - (nav.clientWidth - now.offsetWidth) / 2;
+        : menu.bar), menu?.panels);
+  document.body.prepend(head);
+  menu?.ready(head);
   const line = (href, label) => h('li', {}, h('a', { href, rel: href.startsWith('http') ? 'noopener' : null }, label));
   document.body.append(h('footer', {}, h('div', { class: 'wrap' },
     h('div', { class: 'cols' },

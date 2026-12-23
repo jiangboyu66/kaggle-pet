@@ -9,6 +9,7 @@
 <link rel="preload" href="fonts/bitter-800-latin.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="fonts/inter-latin.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="css/style.css">
+<link rel="stylesheet" href="css/desk.css">
 <!-- Every module this page needs, so the browser fetches them together and not one import at a time. tests/pages.test.mjs keeps the list true. -->
 <link rel="modulepreload" href="config.js">
 <link rel="modulepreload" href="js/app.js">
@@ -22,6 +23,8 @@
 <link rel="modulepreload" href="js/core/rules.js">
 <link rel="modulepreload" href="js/demo.js">
 <link rel="modulepreload" href="js/remote.js">
+<link rel="modulepreload" href="js/ui/menu.js">
+<link rel="modulepreload" href="js/ui/parts.js">
 <link rel="modulepreload" href="js/ui/shelf.js">
 </head>
 <body>
@@ -35,27 +38,27 @@
   </div></div>
 
   <div class="wrap">
-  <section class="card">
-    <h2>In one minute</h2>
+  <section class="minute" aria-labelledby="h-minute">
+    <h2 id="h-minute">In one minute</h2>
     <p>Most rescuers pay vet bills out of their own pocket. A rescue platform or shelter usually has a list of people who gave once and were never asked again. Asking everyone costs money and goodwill. Asking the wrong people raises very little.</p>
     <p>Second Gift reads the gift log an organisation already has (donor, date, amount). For each past donor it estimates the money a single ask would bring in, sets aside the people who should not be asked, suggests an amount and the cheapest way to pay, and writes a personal link to one named, checked vet bill. When the donor pays, the gift is written to a ledger that the rescuer and the donor can both read.</p>
-    <div class="trio">
-      <p><strong>Who pays</strong> People who have given before.</p>
-      <p><strong>Who receives</strong> The clinic that issued the bill, paid by the organisation that collects.</p>
-      <p><strong>Who uses it first</strong> An organisation that already keeps a record of past gifts. A rescuer without such a record takes part by adding a bill.</p>
-    </div>
+    <ul class="circles three">
+      <li><span class="disc" style="--i:var(--i-give)" aria-hidden="true"></span><b>Who pays</b><span class="label">People who have given before.</span></li>
+      <li><span class="disc" style="--i:var(--i-clinic)" aria-hidden="true"></span><b>Who receives</b><span class="label">The clinic that issued the bill, paid by the organisation that collects.</span></li>
+      <li><span class="disc" style="--i:var(--i-people)" aria-hidden="true"></span><b>Who uses it first</b><span class="label">An organisation that already keeps a record of past gifts. A rescuer without such a record takes part by adding a bill.</span></li>
+    </ul>
   </section>
 
   <section class="shelf" aria-labelledby="h-path">
     <div class="shelf-head"><h2 id="h-path">The path of one gift</h2></div>
     <ol class="path track" id="path" tabindex="0" aria-labelledby="h-path">
-      <li><strong>A rescuer adds a vet bill</strong> On <a href="ledger.html">Bills and ledger</a>: the animal, the clinic, the invoice number and the amount. It takes no gifts yet.</li>
-      <li><strong>Someone else checks it</strong> They look at the invoice, ask the clinic, and sign with their name. One invoice can be used once.</li>
-      <li><strong>The fundraiser loads the gift log</strong> On <a href="index.html">Who to ask</a>. The app orders the past donors and says why each one is, or is not, worth a message this month.</li>
-      <li><strong>The app writes the appeals</strong> One personal link and one short message per donor, for one person or for the whole month as a file. The organisation sends them with the email or WhatsApp tool it already uses.</li>
-      <li><strong>The donor opens the link</strong> They see the animal, the bill, who checked it and how much is still missing. They choose an amount and pay. They can add RM 2 for the platform, or say “don’t ask me again”.</li>
-      <li><strong>The ledger records each step</strong> Promised, paid, assigned to the bill, paid out to the clinic. The donor’s page shows the same steps and any update the rescuer posts.</li>
-      <li><strong>The donor is thanked</strong> They are not asked again for 90 days, and move up or down next month’s list like everyone else.</li>
+      <li><span class="disc" style="--i:var(--i-bill)" aria-hidden="true"></span><strong>A rescuer adds a vet bill</strong> On <a href="ledger.html">Bills and ledger</a>: the animal, the clinic, the invoice number and the amount. It takes no gifts yet.</li>
+      <li><span class="disc" style="--i:var(--i-scale)" aria-hidden="true"></span><strong>Someone else checks it</strong> They look at the invoice, ask the clinic, and sign with their name. One invoice can be used once.</li>
+      <li><span class="disc" style="--i:var(--i-log)" aria-hidden="true"></span><strong>The fundraiser loads the gift log</strong> On <a href="index.html">Who to ask</a>. The app orders the past donors and says why each one is, or is not, worth a message this month.</li>
+      <li><span class="disc" style="--i:var(--i-ask)" aria-hidden="true"></span><strong>The app writes the appeals</strong> One personal link and one short message per donor, for one person or for the whole month as a file. The organisation sends them with the email or WhatsApp tool it already uses.</li>
+      <li><span class="disc" style="--i:var(--i-give)" aria-hidden="true"></span><strong>The donor opens the link</strong> They see the animal, the bill, who checked it and how much is still missing. They choose an amount and pay. They can add RM 2 for the platform, or say “don’t ask me again”.</li>
+      <li><span class="disc" style="--i:var(--i-shield)" aria-hidden="true"></span><strong>The ledger records each step</strong> Promised, paid, assigned to the bill, paid out to the clinic. The donor’s page shows the same steps and any update the rescuer posts.</li>
+      <li><span class="disc" style="--i:var(--i-people)" aria-hidden="true"></span><strong>The donor is thanked</strong> They are not asked again for 90 days, and move up or down next month’s list like everyone else.</li>
     </ol>
     <div class="shelf-nav" id="path-nav" hidden><button class="round back" type="button" aria-label="Earlier steps"></button><button class="round" type="button" aria-label="Later steps"></button></div>
   </section>
@@ -65,6 +68,7 @@
   <div>
   <section class="card" id="h-tests">
     <h2>What the model does, and how it was tested</h2>
+    <ul class="circles" id="proof" aria-label="The tests in figures"></ul>
     <p>The model has two small parts: the chance that a donor gives if asked now, and the size of the gift if they do. Chance × size is the money one ask is expected to bring in. It uses 20 numbers computed from the gift log and runs in your browser.</p>
     <p>The list is ordered by two things together: where a donor stands on the model’s estimate, and where they stand on the simplest rule a fundraiser would use, “largest past gift first”. The two tests below are why.</p>
 
@@ -152,7 +156,9 @@
 import { frame, h, $, fill, loadModel, serverMode } from './js/app.js';
 import { runAbuseSim } from './js/core/abuse-sim.js';
 import { shelf } from './js/ui/shelf.js';
-frame('about.html');
+import { deskMenu } from './js/ui/menu.js';
+import { circles } from './js/ui/parts.js';
+frame('about.html', { menu: deskMenu('about.html') });
 shelf($('#path'), $('#path-nav'));
 if (serverMode) {
   fill($('#storage-line'), h('strong', {}, 'Storage. '), 'This page is running in server mode: the ledger is kept in a database on a server, which also holds the key that signs links and payment confirmations. Your donor list and settings stay in your browser. Every visitor gets a demo space of their own, removed after 30 days without use. If the server gives no answer, the pages say “Not connected”, show nothing as recorded, and offer a browser-only demo as a choice; nothing switches by itself.');
@@ -187,6 +193,14 @@ loadModel().then((m) => {
       h('td', { class: 'bar', style: 'width:40%' }, h('div', { class: 'progress', 'aria-hidden': 'true' }, h('span', { style: `width:${(100 * t[k].dollars / max).toFixed(0)}%;background:${/ours/.test(k) ? 'var(--series)' : '#8c8c8c'}` })))))))),
     h('p', {}, `Against the best hand rule the model raised ${usd(v.ours_minus_best_rule_top20.dollars)} more per 1,000 asks (95% interval ${usd(v.ours_minus_best_rule_top20.lo)} to ${usd(v.ours_minus_best_rule_top20.hi)}). That is a real but modest gain, on donors of the same charity.`),
     cup ? h('p', { id: 'cup' }, `A check from outside: this file comes from a 1998 competition that scored its ${cup.entries} entries by the money kept after paying $${net.cost_per_ask.toFixed(2)} for each letter. Mailing everyone kept ${usd(cup.mail_everyone)}. The three best entries kept ${usd(cup.best_three[0])}, ${usd(cup.best_three[1])} and ${usd(cup.best_three[2])}. Scored the same way on the same donors, the model in this app keeps ${usd(net.model)}. We did not take part and had twenty-five years of hindsight; the figure only shows that a small model on gift-log numbers is in the range of the best entries, which had 481 fields to work with.`) : null);
+
+  // The same tests at a glance: what the same number of asks raised by chance, by the best hand rule and in the order this app uses.
+  const dollars = (n) => '$' + n.toLocaleString('en'), count = (n) => n.toLocaleString('en'), one = v.blend.tests.find((x) => /KDD/.test(x.test) && x.share === 0.2), small = (words) => h('small', {}, words);
+  circles($('#proof'), [
+    { id: 'tested', icon: 'people', values: [v.holdout_donors + v.second_organisation.donors], words: count, label: ['real past donors in the two tests', small('the model had seen none of them')] },
+    { id: 'random', icon: 'ask', values: [t.Random.dollars], words: dollars, label: ['raised per 1,000 asks at random', small('test 1, top 20% asked')] },
+    { id: 'rule', icon: 'scale', values: [one.rule], words: dollars, label: ['with the best hand rule', small('largest past gift first')] },
+    { id: 'ours', icon: 'chart', values: [one.blend], words: dollars, label: ['with the order this app uses', small('model and hand rule together')] }]);
 
   // Test 2 and the ranking the app uses. Every sentence below is worked out from the numbers, not written by hand.
   const WORDS = { 'ahead': '▲ clearly higher', 'ahead, only just': '△ higher, only just', 'no clear difference': '≈ no clear difference', 'behind, only just': '▽ lower, only just', 'behind': '▼ clearly lower' };
