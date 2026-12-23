@@ -1,4 +1,4 @@
-import { frame, h, $, fill, rm, pct, store, preset, ledger, clearLimits, fail, ruleTag, allBills, serverMode, withoutServer, useServerAgain, onLedgerChange } from '../app.js';
+import { artOf, frame, h, $, fill, rm, pct, store, preset, ledger, clearLimits, fail, ruleTag, allBills, serverMode, withoutServer, useServerAgain, onLedgerChange } from '../app.js';
 import { openAppeal, refreshDonor, startGift, settle as settlePayment, redeliver, forgeConfirmation, answer, watch, madeHere } from '../gateway.js';
 import { isDown } from '../remote.js';
 import { greetingName } from '../core/appeal.js';
@@ -39,7 +39,7 @@ function header() {
   const checked = bill.builtin ? 'The bill is on file as checked with the clinic.' : `The bill was checked with the clinic by ${bill.verifiedBy} on ${day({ at: bill.verifiedAt })}.`;
   return h('div', { id: 'bill-head' },
     bill.photo ? h('img', { class: 'hero-photo', src: bill.photo, alt: `${bill.animal}, a ${bill.kind}` })
-      : h('div', { class: 'hero' }, h('img', { src: bill.art, width: 192, height: 192, alt: `Illustration of ${bill.animal}, a ${bill.kind}` })),
+      : h('div', { class: 'hero' }, h('img', { src: bill.art, width: 256, height: 256, alt: `Illustration of ${bill.animal}, a ${bill.kind}` })),
     h('h1', {}, left > 0 ? `${bill.animal} needs help with one vet bill` : `${bill.animal}’s vet bill is covered`),
     bill.story ? h('p', {}, bill.story) : null,
     h('p', { class: 'small muted' }, `${bill.need}: ${rm(bill.totalSen)} at ${bill.clinic}${bill.invoiceNo ? `, invoice ${bill.invoiceNo}` : ''}. ${bill.animal} is in the care of ${bill.rescuer}. ${checked} Gifts are paid to the clinic, never to a person.`),
@@ -334,11 +334,12 @@ function receipt(payment, result, held, leftBefore) {
 
 function noToken(message) {
   const list = store.get('appeals', []), bills = allBills();
-  fill(app, h('h1', {}, 'Donor page'), message ? h('div', { class: 'note bad', role: 'alert' }, message) : null,
+  fill(app, h('div', { class: 'sheet' }, h('div', { class: 'hero' }, h('img', { src: artOf('other'), width: 256, height: 256, alt: '' })),
+    h('h1', {}, 'Donor page'), message ? h('div', { class: 'note bad', role: 'alert' }, message) : null,
     message && withoutServer ? h('div', { class: 'note warn', role: 'status' }, 'This browser is set to the browser-only demo, where a link that the server signed does not work. ',
       h('button', { class: 'link', onclick: useServerAgain }, 'Try the server again')) : null,
     h('p', {}, 'A donor reaches this page through a personal link. Create one from ', h('a', { href: 'index.html' }, 'Who to ask'), ', or open one you already made:'),
-    list.length ? h('ul', {}, list.slice(0, 20).map((a) => h('li', {}, h('a', { href: '#t=' + a.token, onclick: () => setTimeout(() => location.reload(), 0) }, `${a.donorName ?? a.donorId}: ${bills.find((b) => b.id === a.billId)?.animal ?? a.billId}`)))) : h('p', { class: 'muted' }, 'No appeals yet in this browser.'));
+    list.length ? h('ul', {}, list.slice(0, 20).map((a) => h('li', {}, h('a', { href: '#t=' + a.token, onclick: () => setTimeout(() => location.reload(), 0) }, `${a.donorName ?? a.donorId}: ${bills.find((b) => b.id === a.billId)?.animal ?? a.billId}`)))) : h('p', { class: 'muted' }, 'No appeals yet in this browser.')));
 }
 
 /** The donor comes back from Billplz's sandbox. The address names the gift; the link itself was kept in this browser. */
