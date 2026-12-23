@@ -125,4 +125,5 @@ test('every kind of animal a bill can be has a drawn portrait in the site, and t
   for (const m of (await read('index.html')).matchAll(/<img src="(img\/[^"]+)"/g)) assert.ok(existsSync(join(ROOT, m[1])), `the first page shows ${m[1]}, which exists`);
   assert.match(await read('img/LICENSE-fluentui-emoji.txt'), /MIT License/, 'the licence of the drawings is beside them');
   assert.match(await read('css/LICENSE-lucide.txt'), /ISC License/, 'the licence of the icons is beside the stylesheet that carries them');
+  assert.match(await read('css/LICENSE-pawpath.txt'), /MIT License[\s\S]+Yixuan/, 'the notice of the project whose palette the stylesheet uses is beside it');
 });
