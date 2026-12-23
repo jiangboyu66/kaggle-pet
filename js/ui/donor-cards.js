@@ -30,14 +30,14 @@ export function outcome(a, r) {
  * One donor as a card. `place` is their rank, `bill` the vet bill their gift would go to, `appeal` the ask already made
  * for them, `marked` puts a yellow line around the card; `onWhy` and `onAppeal` open the two dialogs.
  */
-export function donorCard(r, { place, bill, appeal, marked, onWhy, onAppeal }) {
+export function donorCard(r, { place, bill, appeal, ladder, showId, marked, onWhy, onAppeal }) {
   const name = r.name ?? r.id, [tag, look] = appeal ? outcome(appeal, r) : r.decision === 'ask' ? [`${place}`, 'place'] : [DECISION[r.decision], 'quiet'];
   const ago = since(r), tint = ['', ' b', ' c', ' d'][tintOf(r.id)];
   return h('li', { id: 'row-' + r.id, class: 'donor-card' + (marked ? ' marked' : '') },
     h('div', { class: 'cover' + (bill ? '' : ' plain' + tint) }, bill ? h('img', { class: bill.photo ? null : 'art', src: bill.photo ?? bill.art, alt: '', width: 800, height: 600, loading: 'lazy' }) : null,
       h('span', { class: 'tag ' + look }, look === 'place' ? [h('span', { class: 'sr-only' }, 'Place '), tag] : tag), face(r)),
     h('div', { class: 'words' },
-      h('h4', {}, h('button', { class: 'link', title: 'Why this person is where they are', onclick: () => onWhy(r) }, name)),
+      h('h4', {}, h('button', { class: 'link', title: 'Why this person is where they are', onclick: () => onWhy(r) }, name), showId ? h('small', { class: 'id' }, r.id) : null),
       h('p', { class: 'past' }, past(r)),
       r.chance !== undefined || r.largestGiftSen !== undefined ? facts([
         r.chance !== undefined ? [pct(r.chance), 'chance of a gift now'] : null,
@@ -45,7 +45,7 @@ export function donorCard(r, { place, bill, appeal, marked, onWhy, onAppeal }) {
         r.largestGiftSen !== undefined ? [rm(r.largestGiftSen), 'largest gift so far'] : null,
         ago ? [ago, 'since the last gift'] : null]) : null,
       r.ladder && (r.decision === 'ask' || r.decision === 'over_budget' || appeal) ? h('div', { class: 'foot' },
-        h('p', { class: 'ask-for' }, r.decision === 'ask' || appeal ? 'Ask for' : 'Would ask for', h('b', {}, rm((appeal?.ladder ?? r.ladder)[0])), bill ? `for ${bill.animal}` : null),
+        h('p', { class: 'ask-for' }, r.decision === 'ask' || appeal ? 'Ask for' : 'Would ask for', h('b', {}, rm((ladder ?? appeal?.ladder ?? r.ladder)[0])), bill ? `for ${bill.animal}` : null),
         appeal ? h('button', { onclick: () => onAppeal(r) }, 'See appeal') : r.decision === 'ask' ? h('button', { class: 'act', onclick: () => onAppeal(r) }, 'Create appeal') : null)
         : h('p', { class: 'past' }, r.reason)));
 }

@@ -1,0 +1,281 @@
+{
+ "note": "Scenarios, not results. 200 of 1,000 eligible donors asked once; shares and prices as in the write-up.",
+ "cases": [
+  {
+   "case": "Floor",
+   "channel": "no message cost",
+   "args": {
+    "asked": 200,
+    "open_share": 0.0048,
+    "pay_share": 0.12,
+    "gift_rm": 30,
+    "message_rm": 0.0,
+    "natural_share": 0.008
+   },
+   "result": {
+    "response": 0.0005759999999999999,
+    "gifts": 0.11519999999999998,
+    "gross_rm": 3.4559999999999995,
+    "fees_rm": 0.05183999999999999,
+    "refunds_rm": 0.017279999999999997,
+    "messages_rm": 0.0,
+    "net_rm": 3.3868799999999997,
+    "extra_net_rm": 0.0,
+    "break_even_response": 0.0
+   }
+  },
+  {
+   "case": "Floor",
+   "channel": "email",
+   "args": {
+    "asked": 200,
+    "open_share": 0.0048,
+    "pay_share": 0.12,
+    "gift_rm": 30,
+    "message_rm": 0.0004,
+    "natural_share": 0.008
+   },
+   "result": {
+    "response": 0.0005759999999999999,
+    "gifts": 0.11519999999999998,
+    "gross_rm": 3.4559999999999995,
+    "fees_rm": 0.05183999999999999,
+    "refunds_rm": 0.017279999999999997,
+    "messages_rm": 0.08,
+    "net_rm": 3.3068799999999996,
+    "extra_net_rm": -0.08,
+    "break_even_response": 1.3605442176870749e-05
+   }
+  },
+  {
+   "case": "Floor",
+   "channel": "WhatsApp",
+   "args": {
+    "asked": 200,
+    "open_share": 0.0048,
+    "pay_share": 0.12,
+    "gift_rm": 30,
+    "message_rm": 0.35,
+    "natural_share": 0.008
+   },
+   "result": {
+    "response": 0.0005759999999999999,
+    "gifts": 0.11519999999999998,
+    "gross_rm": 3.4559999999999995,
+    "fees_rm": 0.05183999999999999,
+    "refunds_rm": 0.017279999999999997,
+    "messages_rm": 70.0,
+    "net_rm": -66.61312,
+    "extra_net_rm": -70.0,
+    "break_even_response": 0.011904761904761904
+   }
+  },
+  {
+   "case": "Low",
+   "channel": "no message cost",
+   "args": {
+    "asked": 200,
+    "open_share": 0.025,
+    "pay_share": 0.12,
+    "gift_rm": 20,
+    "message_rm": 0.0,
+    "natural_share": 0.008
+   },
+   "result": {
+    "response": 0.003,
+    "gifts": 0.6,
+    "gross_rm": 12.0,
+    "fees_rm": 0.18,
+    "refunds_rm": 0.06,
+    "messages_rm": 0.0,
+    "net_rm": 11.76,
+    "extra_net_rm": 0.0,
+    "break_even_response": 0.0
+   }
+  },
+  {
+   "case": "Low",
+   "channel": "email",
+   "args": {
+    "asked": 200,
+    "open_share": 0.025,
+    "pay_share": 0.12,
+    "gift_rm": 20,
+    "message_rm": 0.0004,
+    "natural_share": 0.008
+   },
+   "result": {
+    "response": 0.003,
+    "gifts": 0.6,
+    "gross_rm": 12.0,
+    "fees_rm": 0.18,
+    "refunds_rm": 0.06,
+    "messages_rm": 0.08,
+    "net_rm": 11.68,
+    "extra_net_rm": -0.08,
+    "break_even_response": 2.0408163265306123e-05
+   }
+  },
+  {
+   "case": "Low",
+   "channel": "WhatsApp",
+   "args": {
+    "asked": 200,
+    "open_share": 0.025,
+    "pay_share": 0.12,
+    "gift_rm": 20,
+    "message_rm": 0.35,
+    "natural_share": 0.008
+   },
+   "result": {
+    "response": 0.003,
+    "gifts": 0.6,
+    "gross_rm": 12.0,
+    "fees_rm": 0.18,
+    "refunds_rm": 0.06,
+    "messages_rm": 70.0,
+    "net_rm": -58.24,
+    "extra_net_rm": -70.0,
+    "break_even_response": 0.017857142857142856
+   }
+  },
+  {
+   "case": "Mid",
+   "channel": "no message cost",
+   "args": {
+    "asked": 200,
+    "open_share": 0.15,
+    "pay_share": 0.12,
+    "gift_rm": 30,
+    "message_rm": 0.0,
+    "natural_share": 0.008
+   },
+   "result": {
+    "response": 0.018,
+    "gifts": 3.5999999999999996,
+    "gross_rm": 107.99999999999999,
+    "fees_rm": 1.6199999999999997,
+    "refunds_rm": 0.5399999999999999,
+    "messages_rm": 0.0,
+    "net_rm": 105.83999999999999,
+    "extra_net_rm": 58.79999999999999,
+    "break_even_response": 0.0
+   }
+  },
+  {
+   "case": "Mid",
+   "channel": "email",
+   "args": {
+    "asked": 200,
+    "open_share": 0.15,
+    "pay_share": 0.12,
+    "gift_rm": 30,
+    "message_rm": 0.0004,
+    "natural_share": 0.008
+   },
+   "result": {
+    "response": 0.018,
+    "gifts": 3.5999999999999996,
+    "gross_rm": 107.99999999999999,
+    "fees_rm": 1.6199999999999997,
+    "refunds_rm": 0.5399999999999999,
+    "messages_rm": 0.08,
+    "net_rm": 105.75999999999999,
+    "extra_net_rm": 58.71999999999999,
+    "break_even_response": 1.3605442176870749e-05
+   }
+  },
+  {
+   "case": "Mid",
+   "channel": "WhatsApp",
+   "args": {
+    "asked": 200,
+    "open_share": 0.15,
+    "pay_share": 0.12,
+    "gift_rm": 30,
+    "message_rm": 0.35,
+    "natural_share": 0.008
+   },
+   "result": {
+    "response": 0.018,
+    "gifts": 3.5999999999999996,
+    "gross_rm": 107.99999999999999,
+    "fees_rm": 1.6199999999999997,
+    "refunds_rm": 0.5399999999999999,
+    "messages_rm": 70.0,
+    "net_rm": 35.83999999999999,
+    "extra_net_rm": -11.20000000000001,
+    "break_even_response": 0.011904761904761904
+   }
+  },
+  {
+   "case": "High",
+   "channel": "no message cost",
+   "args": {
+    "asked": 200,
+    "open_share": 0.425,
+    "pay_share": 0.12,
+    "gift_rm": 50,
+    "message_rm": 0.0,
+    "natural_share": 0.008
+   },
+   "result": {
+    "response": 0.051,
+    "gifts": 10.2,
+    "gross_rm": 509.99999999999994,
+    "fees_rm": 7.649999999999999,
+    "refunds_rm": 2.55,
+    "messages_rm": 0.0,
+    "net_rm": 499.79999999999995,
+    "extra_net_rm": 421.4,
+    "break_even_response": 0.0
+   }
+  },
+  {
+   "case": "High",
+   "channel": "email",
+   "args": {
+    "asked": 200,
+    "open_share": 0.425,
+    "pay_share": 0.12,
+    "gift_rm": 50,
+    "message_rm": 0.0004,
+    "natural_share": 0.008
+   },
+   "result": {
+    "response": 0.051,
+    "gifts": 10.2,
+    "gross_rm": 509.99999999999994,
+    "fees_rm": 7.649999999999999,
+    "refunds_rm": 2.55,
+    "messages_rm": 0.08,
+    "net_rm": 499.71999999999997,
+    "extra_net_rm": 421.32,
+    "break_even_response": 8.16326530612245e-06
+   }
+  },
+  {
+   "case": "High",
+   "channel": "WhatsApp",
+   "args": {
+    "asked": 200,
+    "open_share": 0.425,
+    "pay_share": 0.12,
+    "gift_rm": 50,
+    "message_rm": 0.35,
+    "natural_share": 0.008
+   },
+   "result": {
+    "response": 0.051,
+    "gifts": 10.2,
+    "gross_rm": 509.99999999999994,
+    "fees_rm": 7.649999999999999,
+    "refunds_rm": 2.55,
+    "messages_rm": 70.0,
+    "net_rm": 429.79999999999995,
+    "extra_net_rm": 351.4,
+    "break_even_response": 0.007142857142857143
+   }
+  }
+ ]
+}

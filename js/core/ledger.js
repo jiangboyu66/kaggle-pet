@@ -397,6 +397,11 @@ export class Ledger {
         if (!b[field]) throw new Error(`The bill needs ${label}.`);
       }
       if (!Number.isInteger(b.totalSen) || b.totalSen < 1000 || b.totalSen > 5_000_000) throw new Error('The bill amount must be between RM 10 and RM 50,000.');
+      // The amount of a bill is what the clinic is still owed. What was paid on the invoice before is kept beside it, for the
+      // person who checks the bill with the clinic. Nobody is paid back from gifts: money leaves only to the clinic.
+      const paid = bill.alreadyPaidSen ?? 0;
+      if (!Number.isInteger(paid) || paid < 0 || paid > 5_000_000) throw new Error('The amount already paid to the clinic must be between RM 0 and RM 50,000.');
+      if (paid > 0) b.alreadyPaidSen = paid;
       const known = this.registry(entries);
       if (known.has(b.billId)) throw new Error('A bill with this id is already on file.');
       const twin = [...known.values()].find((x) => x.status !== 'rejected' && x.invoiceNo && invoiceKey(x) === invoiceKey(b));
