@@ -247,6 +247,17 @@ async function checkout(payment, resumed) {
     h('p', { style: 'margin:.8rem 0 0' }, h('button', { class: 'link', onclick: () => settle('failed', true) }, 'Go back and change the amount'))));
 }
 
+const SERIF = '"DM Serif Display", Georgia, serif'; // the headings' face; the page has loaded it by the time a card is drawn
+/** Draws the brand's bow, the same shape the stylesheet carries, with its top left corner at (x, y). */
+function drawMark(g, x, y, side) {
+  g.save(); g.translate(x, y); g.scale(side / 32, side / 32);
+  g.fillStyle = '#b93a0b'; g.beginPath(); g.roundRect?.(0, 0, 32, 32, 8); g.fill();
+  g.translate(16, 16.4); g.scale(1.12, 1.12); g.translate(-16, -16.6);
+  g.strokeStyle = '#fff'; g.lineWidth = 2.3; g.lineCap = g.lineJoin = 'round';
+  for (const d of ['M16 15.2C13 9.2 6.6 9.4 7 14c.4 4.2 6 4 9 1.2Z', 'M16 15.2c3-6 9.4-5.8 9-1.2-.4 4.2-6 4-9 1.2Z', 'M16 15.2 12.2 23.4M16 15.2l3.8 8.2']) g.stroke(new Path2D(d));
+  g.fillStyle = '#fff'; g.beginPath(); g.arc(16, 15.2, 2.2, 0, 2 * Math.PI); g.fill();
+  g.restore();
+}
 /**
  * A picture the donor can keep or share. It is drawn from the bill's built-in illustration and words only:
  * a photo someone uploaded is never put into a file that leaves the page.
@@ -255,16 +266,19 @@ function thankYouCard(b, isCovered) {
   const size = 1080, c = document.createElement('canvas');
   c.width = c.height = size;
   const g = c.getContext('2d'), t = totalsFor(b);
-  g.fillStyle = '#fdecd8'; g.fillRect(0, 0, size, size);
-  g.fillStyle = '#fff'; g.beginPath(); g.roundRect?.(70, 70, size - 140, size - 140, 48); g.fill();
-  g.textAlign = 'center'; g.fillStyle = '#1f2937';
+  g.fillStyle = '#fdf3e6'; g.fillRect(0, 0, size, size);
+  g.fillStyle = '#fff'; g.beginPath(); g.roundRect?.(70, 70, size - 140, size - 140, 56); g.fill();
+  g.textAlign = 'center'; g.fillStyle = '#282828';
   g.font = '260px system-ui, "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif'; g.fillText(b.emoji, size / 2, 400);
-  g.font = '700 76px system-ui, sans-serif'; g.fillText(isCovered ? `${b.animal}’s vet bill is paid for` : `I chipped in for ${b.animal}`, size / 2, 560, size - 220);
-  g.font = '44px system-ui, sans-serif'; g.fillStyle = '#5b6472';
+  g.font = `400 80px ${SERIF}`; g.fillText(isCovered ? `${b.animal}’s vet bill is paid for` : `I chipped in for ${b.animal}`, size / 2, 560, size - 220);
+  g.font = '44px system-ui, sans-serif'; g.fillStyle = '#595959';
   g.fillText(isCovered ? `${people(t.givers)} covered ${rm(b.totalSen)}. I was one of them.` : `${rm(Math.max(0, b.totalSen - t.countedSen))} of the ${rm(b.totalSen)} vet bill is still to go.`, size / 2, 650, size - 220);
   g.fillText(b.need, size / 2, 720, size - 220);
-  g.font = '600 40px system-ui, sans-serif'; g.fillStyle = '#b93a0b'; g.fillText('🐾 Second Gift', size / 2, 880);
-  g.font = '30px system-ui, sans-serif'; g.fillStyle = '#5b6472'; g.fillText('Demo. The animal and the bill are fictional.', size / 2, 935);
+  // The brand: the bow and the name, centred as one line.
+  g.font = `400 50px ${SERIF}`; g.fillStyle = '#282828';
+  const name = 'Second Gift', mark = 56, gap = 18, x0 = (size - (mark + gap + g.measureText(name).width)) / 2;
+  drawMark(g, x0, 880 - 44, mark); g.textAlign = 'left'; g.fillText(name, x0 + mark + gap, 880); g.textAlign = 'center';
+  g.font = '30px system-ui, sans-serif'; g.fillStyle = '#595959'; g.fillText('Demo. The animal and the bill are fictional.', size / 2, 940);
   c.className = 'card-art'; c.setAttribute('role', 'img'); c.setAttribute('aria-label', `Thank-you card for ${b.animal}`);
   return h('div', { class: 'card' }, h('h2', {}, 'A card to keep or share'), c,
     h('div', { class: 'row', style: 'margin-top:.6rem' }, h('button', { onclick: () => { const a = h('a', { href: c.toDataURL('image/png'), download: `thank-you-${b.animal.toLowerCase().replace(/[^a-z0-9]+/g, '-')}.png` }); document.body.append(a); a.click(); a.remove(); } }, 'Download the card'),
