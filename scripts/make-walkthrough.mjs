@@ -2,7 +2,7 @@
 // scripts/walkthrough/stage.html with a caption underneath, and ffmpeg joins the pictures into a silent MP4.
 // Nothing the product shows is mocked. The stage adds only the address lines (which show where each page really is),
 // the caption band, the pointer, the phone outline, the bubble around the message the app wrote, two pictures
-// from the notebook, the cost table and a closing card. One thing happens before the film starts and is not shown:
+// from the notebook, the cost table and a closing card with one of the site's own photographs. One thing happens before the film starts and is not shown:
 // a vet bill is put on file through the product's own form. The film shows the second person checking it.
 //
 // Run:  node scripts/make-walkthrough.mjs <out-dir>        needs Chrome (or CHROME=path) and ffmpeg
@@ -34,7 +34,7 @@ const PUBLIC = process.env.BASE ? new URL(process.env.BASE.replace(/\/?$/, '/'))
 const LOCAL_API = PUBLIC ? '' : (process.env.API ?? '').replace(/\/+$/, '');
 
 // ---- a small local server: the product, the stage, and the notebook's pictures -------------------------
-const ROOTS = [['/_stage/', join(HERE, 'walkthrough/')], ['/_media/', join(HERE, '../docs/media/')], ['/_font/', join(HERE, '../site/fonts/')], ['/', join(HERE, '../site/')]];
+const ROOTS = [['/_stage/', join(HERE, 'walkthrough/')], ['/_media/', join(HERE, '../docs/media/')], ['/_font/', join(HERE, '../site/fonts/')], ['/_photo/', join(HERE, '../site/img/photos/')], ['/', join(HERE, '../site/')]];
 const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.png': 'image/png', '.webp': 'image/webp', '.woff2': 'font/woff2', '.txt': 'text/plain' };
 const server = createServer(async (req, res) => {
   const path = normalize(decodeURIComponent(new URL(req.url, 'http://x').pathname)).replace(/^(\.\.[/\\])+/, '');
@@ -72,7 +72,7 @@ if (PUBLIC) {
   assert.deepEqual(different, [], `the public demo differs from site/ in these files; publish first (bash scripts/publish-pages.sh) and wait for the new version`);
   console.log(`the public demo at ${PUBLIC.href} serves the same ${files.length} files as site/`);
   // The stage and the pictures are answered from local files, under the public origin, so that the pages inside it are first-party.
-  await ctx.route((url) => url.origin === PUBLIC.origin && /^\/_(stage|media|font)\//.test(url.pathname), async (route) => {
+  await ctx.route((url) => url.origin === PUBLIC.origin && /^\/_(stage|media|font|photo)\//.test(url.pathname), async (route) => {
     const path = new URL(route.request().url()).pathname, [prefix, dir] = ROOTS.find(([q]) => path.startsWith(q));
     try { await route.fulfill({ status: 200, contentType: TYPES[extname(path)] ?? 'text/html', body: await readFile(join(dir, path.slice(prefix.length))) }); }
     catch { await route.fulfill({ status: 404, body: 'not found' }); }
@@ -263,7 +263,7 @@ try {
   await desk.loc.getByLabel('Invoice number').fill('KHE-0099');
   await desk.loc.getByLabel('Amount on the invoice (RM)').fill('260');
   await desk.loc.getByLabel('Rescuer or shelter').fill('Rescuer D');
-  // No photo is added: the public demo shows no real animal, and the page then shows its own drawing of a cat.
+  // No photo is added. A photo somebody uploads stays in their own browser, so a donor on another device sees the drawing; the film shows the same.
   await desk.loc.getByRole('button', { name: 'Put the bill on file' }).click();
   await desk.loc.getByText('The bill is on file.').waitFor();
   await desk.frame().goto(base);
@@ -275,10 +275,11 @@ try {
   await say('The hosts say most rescuers pay vet bills from their own pocket.');
   await point(desk, desk.loc.locator('.demo-banner'), { rest: 0.9, dx: 0.3, margin: 0 });
   await say('Second Gift asks the right past donors to pay one vet bill.');
-  await reveal(desk, rows.nth(3), { to: 0.62 });
-  await point(desk, rows.first().locator('.badge').first(), { rest: 0.6 });
+  await point(desk, desk.loc.getByRole('heading', { name: 'Each gift pays one checked vet bill' }), { rest: 0.5, dx: 0.3, margin: 20 });
+  await reveal(desk, desk.loc.locator('#need .pet').first(), { to: 0.5, margin: 20 });
+  await point(desk, desk.loc.locator('#need .pet').nth(1), { rest: 0.5, dy: 0.7, margin: 10 });
   await say('A second person checks each bill with the clinic before it can take gifts.');
-  await click(desk, desk.loc.getByRole('link', { name: 'Bills and ledger' }), { after: () => desk.loc.locator('.verify', { hasText: 'Comel' }).waitFor(), rest: 0.3, margin: 20 });
+  await click(desk, desk.loc.getByRole('link', { name: 'All bills' }), { after: () => desk.loc.locator('.verify', { hasText: 'Comel' }).waitFor(), rest: 0.3, margin: 20 });
   const waiting = desk.loc.locator('.verify', { hasText: 'Comel' });
   await reveal(desk, waiting, { margin: 40 });
   for (const box of await waiting.getByRole('checkbox').all()) await click(desk, box, { rest: 0.12 });
@@ -287,10 +288,10 @@ try {
   await click(desk, waiting.getByRole('button', { name: 'Verify: open for gifts' }), { after: () => comelCard.getByText(/checked by Officer Lim on /).waitFor(), rest: 0.4 });
   await say('The money goes to the clinic, never to a person.');
   await point(desk, comelCard.getByText(/checked by Officer Lim on /), { rest: 0.8, dx: 0.3 });
-  await point(desk, desk.loc.getByText(/Money for a bill is paid to the clinic, never to a person/), { rest: 1.2, dx: 0.55, dy: 0.8, margin: 30 });
+  await point(desk, desk.loc.locator('.page-head').getByText(/The money is paid to the clinic, never to a person\./), { rest: 1.2, dx: 0.55, dy: 0.8, margin: 30 });
 
   scene(2, 'A new input changes the decision');
-  await click(desk, desk.loc.getByRole('link', { name: 'Who to ask' }), { after: () => rows.first().waitFor(), rest: 0.2, margin: 20 });
+  await click(desk, desk.loc.locator('header.top').getByRole('link', { name: 'Who to ask' }), { after: () => rows.first().waitFor(), rest: 0.2, margin: 20 });
   await say('From a gift log, a small model in the browser orders past donors by what one ask should bring in.');
   await reveal(desk, rows.nth(2), { to: 0.6 });
   await point(desk, desk.loc.locator('table.plan thead th', { hasText: /Expected/ }).first(), { rest: 1.2, margin: 30 });
@@ -327,15 +328,15 @@ try {
   assert.ok(await mine.getByRole('button', { name: 'Create appeal' }).count(), 'and the new donor is still asked');
   await point(desk, changed.locator('.left-list').first(), { rest: 1.4, dx: 0.25, margin: 40 });
   await say('People who said no, or never said yes, are set aside.');
-  assert.ok(await rows.locator('.badge.no_consent').count(), 'the demo file has people who did not agree to be contacted');
-  await point(desk, rows.locator('.badge.no_consent').first(), { rest: 1.4 });
+  const setAside = desk.loc.locator('#rest .tally.no_consent');
+  assert.match(await setAside.innerText(), /^[1-9]\d* said no, or never said yes$/, 'the demo file has people who did not agree to be contacted');
+  await point(desk, setAside, { rest: 1.4 });
 
   scene(3, 'A simulated payment, recorded once');
   await say(inMode.appeal);
   await click(desk, mine.getByRole('button', { name: 'Create appeal' }), { rest: 0.4 });
-  const comel = await desk.loc.locator('#bill-pick option', { hasText: 'Comel' }).getAttribute('value');
   await point(desk, desk.loc.locator('#bill-pick'), { rest: 0.3 });
-  await desk.loc.locator('#bill-pick').selectOption(comel);
+  await desk.loc.locator('#bill-pick').selectOption('bill-milo');
   await shot(0.5);
   await click(desk, desk.loc.getByRole('button', { name: 'Create link' }), { after: () => desk.loc.getByText('Appeal link ready').waitFor(), rest: 0.5 });
   await point(desk, desk.loc.locator('.msgbox'), { rest: 1.4, dx: 0.3 });
@@ -345,18 +346,19 @@ try {
 
   await stage.evaluate((m) => { document.querySelector('#bubble').textContent = m; }, message.replace(link, link.replace(/(#t=.{12}).+$/, '$1…')));
   await phone.frame().goto(link);
-  await phone.loc.getByRole('heading', { name: /Comel needs help with one vet bill/ }).waitFor();
+  await phone.loc.getByRole('heading', { name: /Milo needs help with one vet bill/ }).waitFor();
+  await phone.loc.locator('img.hero-photo').evaluate((img) => img.decode());
   await mode('phone');
   await place(at.x = 580, at.y = 330);
   await say('On her phone: one animal, one checked bill, and what is still missing.');
   hold(0.8);
-  await point(phone, phone.loc.getByText(/The bill was checked with the clinic by Officer Lim on /), { rest: 1.2, dx: 0.2, margin: 60 });
+  await point(phone, phone.loc.getByText(/The bill is on file as checked with the clinic/), { rest: 1.2, dx: 0.2, margin: 60 });
   await point(phone, phone.loc.getByText(/to go\./).first(), { rest: 0.8, dx: 0.2, margin: 60 });
   await say('She gives fifty ringgit. Payments are simulated: no money moves.');
   await click(phone, phone.loc.locator('.amounts button').first(), { rest: 0.4, margin: 70 });
   await clickTwice(phone, phone.loc.getByRole('button', { name: 'Give RM 50' }), { after: () => phone.loc.getByText(inMode.checkout).waitFor(), rest: 1.0, margin: 60 });
   await say('Two clicks on pay still make one payment.');
-  await clickTwice(phone, phone.loc.getByRole('button', { name: 'Simulate: payment succeeded' }), { after: () => phone.loc.getByText(/Thank you\. Comel is RM [\d.]+ closer\./).waitFor(), rest: 0.9, margin: 60 });
+  await clickTwice(phone, phone.loc.getByRole('button', { name: 'Simulate: payment succeeded' }), { after: () => phone.loc.getByText(/Thank you\. Milo is RM [\d.]+ closer\./).waitFor(), rest: 0.9, margin: 60 });
   await say('The receipt shows the provider’s fee and what reaches the bill.');
   const lines = phone.loc.locator('dl.why > div');
   const fee = lines.filter({ hasText: 'Provider fee' }), forBill = lines.filter({ hasText: 'For the bill' });
@@ -369,8 +371,9 @@ try {
   await click(phone, phone.loc.locator('#test-again'), { after: () => phone.loc.getByText(/Delivered the same payment callback again: duplicate\. Ledger entries before (\d+), after \1\./).waitFor(), rest: 1.3, margin: 70 });
   await click(phone, phone.loc.getByRole('button', { name: 'Test: send a made-up confirmation' }), { after: () => phone.loc.getByText(/Refused: .+ Nothing was recorded\./).waitFor(), rest: 1.5, margin: 70 });
 
+  const miloCard = desk.loc.locator('#card-bill-milo');
   await desk.frame().goto(base + 'ledger.html');
-  await comelCard.waitFor();
+  await miloCard.waitFor();
   await mode('desk');
   await place(at.x = 900, at.y = 300);
   await say(inMode.ledger);
@@ -381,9 +384,9 @@ try {
   hold(0.6);
   await click(desk, desk.loc.getByRole('button', { name: 'Verify the chain' }), { after: () => desk.loc.getByText(/All \d+ entries check out\./).waitFor(), rest: 1.0 });
   await say('The payout goes to the clinic, never above the bill.');
-  await reveal(desk, comelCard, { margin: 40 });
-  await click(desk, comelCard.getByRole('button', { name: /Record payout of RM 49\.25 to the clinic/ }), { after: () => desk.loc.locator('#entries .badge', { hasText: 'paid out' }).first().waitFor(), rest: 0.6 });
-  await point(desk, comelCard.getByText('paid to the clinic', { exact: true }), { rest: 1.3 });
+  await reveal(desk, miloCard, { margin: 40 });
+  await click(desk, miloCard.getByRole('button', { name: /Record payout of RM 49\.25 to the clinic/ }), { after: () => desk.loc.locator('#entries .badge', { hasText: 'paid out' }).first().waitFor(), rest: 0.6 });
+  await point(desk, miloCard.getByText('paid to the clinic', { exact: true }), { rest: 1.3 });
 
   scene(4, 'Does the model help?');
   await chart('value_per_1000_asks.png', 'From the Kaggle notebook, section 4. Real donations: 96,367 lapsed donors the model had not seen.');

@@ -109,7 +109,7 @@ try {
   const visitor = watch(await visit.newPage());
   await visitor.goto(base);
   await visitor.locator('table.plan tbody tr').first().waitFor();
-  for (const [width, height] of [[1280, 720], [1920, 1080], [768, 1024], [390, 844]]) {
+  for (const [width, height] of [[1280, 720], [1366, 640], [1920, 1080], [768, 1024], [390, 844]]) {
     await visitor.setViewportSize({ width, height });
     const lines = await wordsOnPhotos(visitor);
     assert.ok(lines.length >= 7, `the words were found at ${width}px`);
