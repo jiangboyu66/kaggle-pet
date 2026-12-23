@@ -9,6 +9,7 @@
 <link rel="preload" href="fonts/bitter-800-latin.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="fonts/inter-latin.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="css/style.css">
+<link rel="stylesheet" href="css/desk.css">
 <!-- Every module this page needs, so the browser fetches them together and not one import at a time. tests/pages.test.mjs keeps the list true. -->
 <link rel="modulepreload" href="config.js">
 <link rel="modulepreload" href="js/app.js">
@@ -23,6 +24,9 @@
 <link rel="modulepreload" href="js/demo.js">
 <link rel="modulepreload" href="js/gateway.js">
 <link rel="modulepreload" href="js/remote.js">
+<link rel="modulepreload" href="js/ui/gifts.js">
+<link rel="modulepreload" href="js/ui/menu.js">
+<link rel="modulepreload" href="js/ui/parts.js">
 </head>
 <body>
 <main>
@@ -34,24 +38,31 @@
     <img class="shot" src="img/photos/head-ledger.webp" alt="" width="1000" height="600">
   </div></div>
 
-  <div class="wrap">
+  <div class="wrap ordered">
     <div id="action-error" role="alert"></div>
+    <ul id="totals" class="circles" aria-label="All bills in figures"></ul>
     <div id="provider-box"></div>
-    <section class="card" aria-labelledby="h-verify">
-      <div class="row spread"><h2 id="h-verify">Bills waiting to be checked</h2><button id="add-bill" class="primary">Add a vet bill</button></div>
-      <div id="to-verify"></div>
-    </section>
+    <div id="queues" class="pair">
+      <section class="card" aria-labelledby="h-verify"><h2 id="h-verify">Bills waiting to be checked</h2><div id="to-verify"></div></section>
+      <section class="card" aria-labelledby="h-review"><h2 id="h-review">Gifts waiting for a person to check</h2><div id="review"></div></section>
+    </div>
     <section class="shelf" aria-labelledby="h-bills">
-      <div class="shelf-head"><h2 id="h-bills">Vet bills</h2></div>
+      <div class="shelf-head"><h2 id="h-bills">Vet bills</h2><button id="add-bill" class="dark">Add a vet bill</button></div>
       <div id="bills"></div>
     </section>
-    <section class="card" aria-labelledby="h-review"><h2 id="h-review">Gifts waiting for a person to check</h2><div id="review"></div></section>
-    <section class="card" aria-labelledby="h-ledger">
-      <h2 id="h-ledger">Ledger</h2>
-      <p class="muted">Every step is a new line. Nothing is edited or deleted, and each line carries a fingerprint of the line before it, so a change to an old line shows up as soon as the fingerprints are recomputed.</p>
-      <div class="row"><button id="verify" class="primary">Verify the chain</button><span id="verify-out" role="status"></span></div>
+    <section class="shelf" id="where" aria-labelledby="h-gifts">
+      <div class="shelf-head"><h2 id="h-gifts">Where every gift is</h2></div>
+      <div class="card chain">
+        <span class="disc" aria-hidden="true"></span>
+        <div><h3 id="h-ledger">A ledger that shows its own edits</h3>
+          <p>Every step is a new line. Nothing is edited or deleted, and each line carries a fingerprint of the line before it, so a change to an old line shows up as soon as the fingerprints are recomputed.</p>
+          <div id="verify-out" role="status"></div></div>
+        <button id="verify" class="primary">Verify the chain</button>
+      </div>
       <div id="tamper-note"></div>
-      <div id="entries" style="margin-top:.6rem"></div>
+      <div class="finder"><div id="gift-tabs" class="tabs" role="group" aria-label="Which gifts to show"></div><div id="gift-views"></div></div>
+      <div id="gifts"></div>
+      <div id="entries"></div>
       <details class="tests">
         <summary>For reviewers: test the safeguards</summary>
         <p class="small muted" id="tamper-about">This changes one stored amount behind the ledger’s back, as someone with access to the database could. “Verify the chain” then fails, and payouts are refused, until the edit is undone.</p>

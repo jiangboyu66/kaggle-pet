@@ -12,6 +12,7 @@ const opened = Date.now();
 const MAX_GIFT_SEN = 5_000_000;
 const MONTH_NAMES = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 let token, appeal, bill, chosen, tipOn = false, donationId, busy = false;
+let looking = null; // a gift made on this page that a person has to check first, and what to show once they have decided
 /** The fee table this link was made with. In server mode it is part of the signed link. */
 const fees = () => (Object.hasOwn(FEE_PRESETS, appeal?.fees ?? '') ? FEE_PRESETS[appeal.fees] : preset());
 
@@ -26,6 +27,7 @@ const people = (n) => (n === 1 ? '1 person' : `${n} people`);
 
 /** Puts the page together: the animal and its bill, and under it (beside it, on a wide screen) what the donor can do. */
 const show = (hello, ...rest) => {
+  looking = null;
   fill(app, h('div', { class: 'donor-cols' }, hello, header(), h('div', {}, rest)));
   // The answer to a tap (a checkout, a thank-you, a refusal) can begin above the part of the page a phone shows at that moment.
   const reply = busy && app.querySelector('.donor-cols > :last-child > *');
@@ -226,7 +228,7 @@ async function checkout(payment, resumed) {
         return void chooser(h('div', { class: 'note bad', role: 'alert' }, 'The payment did not go through. Nothing was taken. You can try again.'));
       }
       donationId = undefined; // the next gift from this page is a new donation
-      receipt(payment, result, held, leftBefore);
+      receipt(payment, result, leftBefore);
     } catch (err) {
       // No answer is not a "no": the server may or may not have recorded the payment, and this page must not guess.
       if (isDown(err)) return void show(null, h('div', { class: 'note bad', role: 'alert' }, h('strong', {}, 'The server did not answer. '),
@@ -304,25 +306,27 @@ function thankYouCard(b, isCovered) {
       h('span', { class: 'small muted' }, `Drawn in your browser from ${b.stock ? 'a public-domain photo' : 'the illustration'} and the bill’s own figures.`)));
 }
 
-function receipt(payment, result, held, leftBefore) {
-  const entries = ledger.entries();
+/** What the donor sees after paying. It is written from the ledger, so a gift that had to be checked first shows what was decided. */
+function receipt(payment, result, leftBefore) {
+  const entries = ledger.entries(), state = Ledger.stateOf(entries, payment.intentId), held = state === 'paid', returned = state === 'refunded';
   const entry = entries.find((e) => e.donationId === payment.intentId && e.type === 'paid');
   const part = Ledger.split(entries, payment.intentId), net = part.gift;
-  const closed = !held && leftBefore > 0 && net >= leftBefore;
+  const closed = !held && !returned && leftBefore > 0 && net >= leftBefore;
   const again = h('div', {});
   const others = otherBills();
   show(null, h('div', { class: 'card' },
-    h('h2', {}, held ? 'Thank you. Your gift is waiting for a quick check.'
+    h('h2', {}, returned ? 'Your gift was given back.' : held ? 'Thank you. Your gift is waiting for a quick check.'
       : closed ? `🎉 You covered the rest of ${bill.animal}’s bill. Thank you.`
       : `Thank you. ${bill.animal} is ${rm(Math.min(net, leftBefore))} closer.`),
-    held ? h('div', { class: 'note warn' }, 'This gift was flagged for a person to look at before it is assigned to the bill.')
+    returned ? h('div', { class: 'note info' }, 'Somebody looked at this gift and sent it back. None of it was used.')
+      : held ? h('div', { class: 'note warn' }, 'This gift was flagged for a person to look at before it is assigned to the bill.')
       : h('p', {}, `Your gift is on the ledger, where ${bill.rescuer} and the organisation can see it. Come back to this link to follow it until ${bill.clinic} is paid.`),
     tracker(payment.intentId),
     h('dl', { class: 'why' }, [['You paid', rm(payment.amountSen)], ['Provider fee', rm(entry?.feeSen ?? 0)],
       ...(!held && net > leftBefore ? [['For the bill', rm(Math.max(0, leftBefore))], [`Held for ${bill.rescuer}’s next bill`, rm(net - Math.max(0, leftBefore))]] : [['For the bill', rm(net)]]),
       ...(part.tip ? [['For the platform', rm(part.tip)]] : []),
       ['Ledger entry', '#' + (entry?.seq ?? '–') + ' ' + (entry?.hash ?? '').slice(0, 10)],
-      ['Status', result.status === 'duplicate' ? 'already recorded' : held ? 'paid, waiting for review' : 'paid and assigned to the bill'], ['Receipt', 'DEMO, not a tax receipt']].map(([k, v]) => h('div', {}, h('dt', {}, k), h('dd', {}, v)))),
+      ['Status', result.status === 'duplicate' ? 'already recorded' : returned ? 'refunded' : held ? 'paid, waiting for review' : 'paid and assigned to the bill'], ['Receipt', 'DEMO, not a tax receipt']].map(([k, v]) => h('div', {}, h('dt', {}, k), h('dd', {}, v)))),
     h('p', { class: 'small muted' }, !serverMode ? 'In this demo the ledger is kept in this browser, so the fundraiser’s pages show this gift only when opened in the same browser. A real deployment keeps it on a server.'
       : madeHere(token) ? 'The ledger is kept on the server. The fundraiser’s pages show this gift within a few seconds.'
       : 'The ledger is kept on the server. The fundraiser’s pages, on the device where this link was made, show this gift within a few seconds.'),
@@ -343,8 +347,9 @@ function receipt(payment, result, held, leftBefore) {
           fill(again, h('div', { class: 'note ' + (r.refused && r.before === r.after ? 'ok' : 'bad'), role: 'status' }, r.refused ? `Refused: “${r.refused}” Ledger entries before ${r.before}, after ${r.after}. Nothing was recorded.` : 'The made-up confirmation was accepted. That should never happen.'));
         } catch (err) { fill(again, h('div', { class: 'note bad', role: 'alert' }, err.message)); }
       } }, 'Test: send a made-up confirmation'), again)),
-    held ? null : thankYouCard(bill, closed),
+    held || returned ? null : thankYouCard(bill, closed),
     closed && others.length ? h('div', { class: 'card' }, h('h2', {}, 'Other bills still need help'), billButtons(others)) : null);
+  if (held) looking = { id: payment.intentId, again: () => receipt(payment, result, leftBefore) };
 }
 
 function noToken(message) {
@@ -412,6 +417,7 @@ onLedgerChange(() => {
   if (!appeal || !bill) return;
   if (waitingFor && Ledger.stateOf(ledger.entries(), waitingFor) !== 'pledged') return void location.reload();
   bill = findBill(bill.id) ?? bill;
+  if (looking && Ledger.stateOf(ledger.entries(), looking.id) !== 'paid') return void looking.again();
   $('#bill-head')?.replaceWith(header());
   app.querySelectorAll('ol.tracker').forEach((el) => { const fresh = tracker(el.dataset.donation); if (fresh) el.replaceWith(fresh); });
 });
