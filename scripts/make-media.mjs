@@ -32,7 +32,7 @@ const mark = (await readFile(here('../site/css/style.css'), 'utf8')).match(/--ma
 if (!mark) throw new Error('The stylesheet no longer carries the mark the cover shows.');
 
 /** The cover. `phone` is a data URL of the donor page as the browser test saw it, or null. */
-const PHONE_SKIP = 144; // CSS pixels of the donor page (at the phone's 310px inner width) hidden above the frame: the demo notice and the page's top bar
+const PHONE_SKIP = 138; // CSS pixels of the donor page (at the phone's 310px inner width) hidden above the frame: the demo notice and the page's top bar
 const cover = (phone) => `<!doctype html><meta charset="utf-8"><style>
   @font-face { font-family:"DM Serif Display"; src:url(data:font/woff2;base64,${serif}) format("woff2"); }
   html, body { margin:0; }
@@ -89,14 +89,14 @@ try {
   if (shots) {
     // [picture from the test run, file to write, width of that page in CSS pixels, height to keep in CSS pixels (all of it when absent), CSS pixels to skip at the top]
     const wanted = [
-      ['-donor-added.png', 'screenshot-1-who-to-ask.png', 1280, 1500],
+      ['-donor-added.png', 'screenshot-1-who-to-ask.png', 1280, 1767],
       ['view-why.png', 'screenshot-2-why-this-donor.png', 1280],
-      ['-bill-waiting.png', 'screenshot-3-bill-being-checked.png', 1280, 1250],
+      ['-bill-waiting.png', 'screenshot-3-bill-being-checked.png', 1280, 1145],
       ['-donor-page.png', 'screenshot-4-donor-page.png', 390],
       ['-receipt.png', 'screenshot-5-receipt.png', 390],
       ['-ledger-paid-out.png', 'screenshot-6-ledger.png', 1280],
-      ['-month-prepared.png', 'screenshot-7-month-of-appeals.png', 1280, 900],
-      ['about-1280.png', 'screenshot-8-validation.png', 1280, 1760, 1030],
+      ['-month-prepared.png', 'screenshot-7-month-of-appeals.png', 1280, 979],
+      ['about-1280.png', 'screenshot-8-validation.png', 1280, 1700, 1050],
     ];
     for (const [from, to, cssWidth, keep, skip = 0] of wanted) {
       const data = (await readFile(find(from))).toString('base64');

@@ -132,7 +132,8 @@ async function moveTo(x, y) {
   for (let i = 1; i <= steps; i++) { await place(at.x + (x - at.x) * ease(i / steps), at.y + (y - at.y) * ease(i / steps)); await shot(0.05); }
   at = { x, y };
 }
-const settle = async (view) => { await view.frame().evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))); await stage.waitForTimeout(90); };
+// Two frames for the page to draw, then any font it has just asked for (the donor's page fetches its heading font late, on purpose).
+const settle = async (view) => { await view.frame().evaluate(async () => { await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))); await document.fonts.ready; }); await stage.waitForTimeout(90); };
 
 // The two windows onto the product. "top" and "bottom" are where each one sits on the stage.
 const desk = { frame: () => stage.frame({ name: 'desk' }), loc: stage.frameLocator('#desk'), top: ADDRESS_H, bottom: VIEW_H };

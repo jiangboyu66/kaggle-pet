@@ -25,13 +25,14 @@ const shots = process.env.SHOTS;
 let step = 0;
 const snap = async (page, name) => {
   if (!shots) return;
+  await page.evaluate(() => document.fonts.ready);   // the heading font, which the donor's page asks for late
   await page.screenshot({ path: `${shots}/${String(++step).padStart(2, '0')}-${name}.png`, fullPage: true, animations: 'disabled' });
   // A full-page screenshot leaves Chrome with a stale scroll position that snaps back on the next input,
   // so the click after it can land beside its target. Scrolling to the top and waiting a frame clears that.
   await page.evaluate(() => new Promise((r) => { scrollTo(0, 0); requestAnimationFrame(() => requestAnimationFrame(r)); }));
 };
 /** What is on screen now, without the rest of the page: the right picture when a dialog is open. */
-const view = async (page, name) => { if (shots) await page.screenshot({ path: `${shots}/view-${name}.png`, animations: 'disabled' }); };
+const view = async (page, name) => { if (shots) { await page.evaluate(() => document.fonts.ready); await page.screenshot({ path: `${shots}/view-${name}.png`, animations: 'disabled' }); } };
 // A one-pixel PNG, for trying the photo field.
 const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64');
 const errors = [];

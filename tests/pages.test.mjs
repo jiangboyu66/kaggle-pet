@@ -63,6 +63,12 @@ test('every page fetches the heading font the stylesheet names, and the font is 
   assert.ok(!/https?:\/\/(?!www\.w3\.org\/2000\/svg)/.test(css), 'the stylesheet fetches nothing from another site');
   for (const page of PAGES) {
     const html = await read(page);
+    if (page === 'give.html') {
+      // The donor's page is the one opened on slow phones. Measured on the public demo with a slowed processor and a
+      // 400 kbit/s line, preloading the font there put first text 0.9 s later; without it the font arrives after the page works.
+      assert.ok(!/rel="preload"/.test(html), 'the donor page does not preload the font: it must not compete with what makes the page usable');
+      continue;
+    }
     assert.ok(html.includes(`<link rel="preload" href="${fonts[0]}" as="font" type="font/woff2" crossorigin>`), `${page} preloads the font, so a heading does not change face after it is shown`);
     assert.ok(html.indexOf('rel="preload"') < html.indexOf('rel="stylesheet"'), `${page}: the font is asked for before the stylesheet`);
   }

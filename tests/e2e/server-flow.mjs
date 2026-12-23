@@ -68,6 +68,7 @@ const shots = process.env.SHOTS;
 let step = 0;
 const snap = async (page, name) => {
   if (!shots) return;
+  await page.evaluate(() => document.fonts.ready);   // the heading font, which the donor's page asks for late
   await page.screenshot({ path: `${shots}/s${String(++step).padStart(2, '0')}-${name}.png`, fullPage: true, animations: 'disabled' });
   await page.evaluate(() => new Promise((r) => { scrollTo(0, 0); requestAnimationFrame(() => requestAnimationFrame(r)); }));
 };
