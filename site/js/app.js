@@ -1,6 +1,7 @@
 // Shared state and page chrome for the demo.
 // In browser-only mode everything, the ledger included, is kept in this browser's localStorage.
 // In server mode (config.js names a server) the ledger is the server's; donor lists and settings still stay here.
+// A visitor whom the server does not answer can choose the browser-only demo for a while. Nothing switches by itself.
 import { API_BASE } from '../config.js';
 import { Api, RemoteLedger, isDown } from './remote.js';
 import { checkModel } from './core/model.js';
@@ -12,8 +13,24 @@ import { monthIndex } from './core/features.js';
 import { randomId } from './core/crypto.js';
 import { DEMO_BILLS } from './demo.js';
 
+const hasServer = typeof API_BASE === 'string' && /^https?:\/\/[^/]+/.test(API_BASE);
+// The visitor's own choice to do without the server for now, made with a button on the "Not connected" note.
+// It is kept on this device, ends by itself after 12 hours, and is said at the top and in the footer of every page.
+const CHOICE = 'second-gift:browser-only-until', CHOICE_HOURS = 12;
+const choiceUntil = () => { try { return Number(localStorage.getItem(CHOICE)) || 0; } catch { return 0; } };
+/** True when this site has a server and the visitor chose the browser-only demo instead, for now. */
+export const withoutServer = hasServer && choiceUntil() > Date.now();
 /** True when this copy of the site keeps its ledger on a server. */
-export const serverMode = typeof API_BASE === 'string' && /^https?:\/\/[^/]+/.test(API_BASE);
+export const serverMode = hasServer && !withoutServer;
+function useBrowserOnly() {
+  try { localStorage.setItem(CHOICE, String(Date.now() + CHOICE_HOURS * 3_600_000)); } catch { return; }
+  location.reload();
+}
+/** Ends that choice. What was done in the browser-only demo stays in this browser, apart from the server's ledger. */
+export function useServerAgain() {
+  try { localStorage.removeItem(CHOICE); } catch { /* nothing was kept */ }
+  location.reload();
+}
 export const api = serverMode ? new Api(API_BASE.replace(/\/+$/, '')) : null;
 
 // In browser-only mode links and payment callbacks are signed in the browser, so this key is public by design:
@@ -79,12 +96,12 @@ let starting = null;
  */
 export async function adminCall(method, path, body, { create = true } = {}) {
   let sp = space();
-  if (!sp) {
-    if (!create) return null;
-    starting ??= api.call('POST', '/api/spaces').then((made) => { const fresh = { id: made.space, adminKey: made.adminKey, createdAt: Date.now() }; store.set('space', fresh); return fresh; }).finally(() => { starting = null; });
-    sp = await starting;
-  }
   try {
+    if (!sp) {
+      if (!create) return null;
+      starting ??= api.call('POST', '/api/spaces').then((made) => { const fresh = { id: made.space, adminKey: made.adminKey, createdAt: Date.now() }; store.set('space', fresh); return fresh; }).finally(() => { starting = null; });
+      sp = await starting;
+    }
     const answer = await api.call(method, `/api/spaces/${sp.id}${path}`, { key: sp.adminKey, body });
     serverUp();
     return answer;
@@ -93,7 +110,8 @@ export async function adminCall(method, path, body, { create = true } = {}) {
       store.remove('space'); store.remove('appeals');
       ledger.replace([]); ledgerChanged();
     }
-    if (isDown(err)) serverDown(err);
+    // No answer, or no room for one more demo space today: either way this visitor has nowhere to record anything.
+    if (isDown(err) || (!sp && err.code === 'rate')) serverDown(err);
     throw err;
   }
 }
@@ -214,8 +232,13 @@ export function frame(active, { donorView = false } = {}) {
     h('p', {}, 'Second Gift is an entry for the Kaggle hackathon “PetFinder.my - AI Fur Good”. ', h('a', { href: REPO, rel: 'noopener' }, 'Code on GitHub'), ' (MIT). Text: CC BY 4.0. ',
       !store.persistent() ? 'Your browser is blocking storage, so this demo will forget everything when you leave the page.'
         : serverMode ? 'The ledger of this demo is kept on a server. Donor lists and settings stay in your browser.' : 'This demo keeps its data in your browser only.'),
-    h('p', { id: 'mode-line', class: 'small muted' }, modeLine()),
+    h('p', { id: 'mode-line', class: 'small muted' }, modeLine(), withoutServer ? [' ', h('button', { class: 'link', onclick: useServerAgain }, 'Try the server again')] : null),
     h('p', {}, h('button', { class: 'link', onclick: resetDemo }, 'Reset the demo'))));
+  if (withoutServer && !donorView) {
+    $('main').prepend(h('div', { id: 'without-server', class: 'note warn', role: 'status' }, h('strong', {}, 'Browser-only demo. '),
+      'You chose this on this device because the server did not answer. The ledger and the bank are simulated inside this browser, and nothing here is on the server. ',
+      h('button', { class: 'link', onclick: useServerAgain }, 'Try the server again')));
+  }
   window.addEventListener('offline', showOffline);
   if (navigator.onLine === false) showOffline();
 }
@@ -226,6 +249,7 @@ function showOffline() {
 }
 /** One line that says which of the two modes this page is in, and what that means for what it shows. */
 function modeLine() {
+  if (withoutServer) return `Browser-only mode, chosen on this device until ${new Date(choiceUntil()).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })} because the server did not answer: the ledger and the bank are both simulated inside this browser. No server has confirmed anything shown here.`;
   if (!serverMode) return 'Browser-only mode: the ledger and the bank are both simulated inside this browser. No server has confirmed anything shown here.';
   if (donorPage) return 'Server mode: this link was signed by a server, and the server, not this page, records what is paid.';
   const sp = space();
@@ -242,10 +266,14 @@ async function resetDemo() {
 export function serverDown(err) {
   serverInfo.down = true;
   const words = err?.code === 'capacity' ? err.message
+    : err?.code === 'rate' ? err.message + ' The server will not start another one for you now.'
     : err?.code === 'not_configured' ? 'The server behind this demo is not set up yet, so nothing can be recorded.'
     : 'The server that keeps the ledger cannot be reached right now. Nothing can be recorded until it answers again, and nothing will be shown as recorded.';
+  // The way on without the server is offered, never taken for the visitor: it is another ledger, kept in this browser.
+  const aside = store.persistent() && !donorPage ? [', or ', h('button', { class: 'link', id: 'use-browser-only', onclick: useBrowserOnly }, 'use the browser-only demo for now'),
+    `: it keeps a ledger of its own in this browser for the next ${CHOICE_HOURS} hours, says so on every page, and leaves the server’s ledger as it is.`] : null;
   const note = h('div', { id: 'server-down', class: 'note bad', role: 'alert' }, h('strong', {}, 'Not connected. '), words,
-    ' The ranking on “Who to ask” still works, because the model runs in your browser. ', h('button', { class: 'link', onclick: () => location.reload() }, 'Try again'));
+    ' The ranking on “Who to ask” still works, because the model runs in your browser. ', h('button', { class: 'link', onclick: () => location.reload() }, 'Try again'), aside);
   if ($('#server-down')) $('#server-down').replaceWith(note); else $('main').prepend(note);
 }
 function serverUp() {

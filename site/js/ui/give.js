@@ -1,4 +1,4 @@
-import { frame, h, $, fill, rm, pct, store, preset, ledger, clearLimits, fail, ruleTag, allBills, serverMode, onLedgerChange } from '../app.js';
+import { frame, h, $, fill, rm, pct, store, preset, ledger, clearLimits, fail, ruleTag, allBills, serverMode, withoutServer, useServerAgain, onLedgerChange } from '../app.js';
 import { openAppeal, refreshDonor, startGift, settle as settlePayment, redeliver, forgeConfirmation, answer, watch, madeHere } from '../gateway.js';
 import { isDown } from '../remote.js';
 import { greetingName } from '../core/appeal.js';
@@ -29,7 +29,8 @@ function greeting() {
   const mine = appeal.greet;
   if (!mine?.lastGiftSen || !mine.lastMonth) return h('p', { class: 'greeting' }, 'Thank you for giving before.');
   const y = Math.floor((mine.lastMonth - 1) / 12);
-  const hello = greetingName(mine.name) ? `Hello ${greetingName(mine.name)}. ` : '';
+  const name = greetingName(mine.name);
+  const hello = name ? `Hello ${name}${name.endsWith('.') ? '' : '.'} ` : ''; // "Hello Aina B. Thank you", not "Aina B.. Thank you"
   return h('p', { class: 'greeting' }, `${hello}Thank you for your gift of ${rm(mine.lastGiftSen)} in ${MONTH_NAMES[mine.lastMonth - y * 12 - 1]} ${y}.`);
 }
 
@@ -92,7 +93,7 @@ function myGifts() {
 
 const blocked = (reasons) => h('div', { class: 'note bad', role: 'alert' }, reasons.join(' '),
   h('p', { class: 'small', style: 'margin:.4rem 0 0' }, 'Trying the demo? This is the abuse protection at work. ', serverMode
-    ? 'The counters are kept on the server, where a page cannot clear them. A new appeal link, or a few minutes’ wait, lets you carry on.'
+    ? 'The counters are kept on the server, where a page cannot clear them. A limit on a link is lifted by a new appeal link. A limit on a device lifts by itself: within ten minutes for attempts, within an hour for failed payments.'
     : [h('button', { class: 'link', onclick: () => { clearLimits(); chooser(h('div', { class: 'note ok', role: 'status' }, 'Limits cleared for this browser. In a real deployment the counters are kept on a server, where a visitor cannot clear them.')); } }, 'Clear the limits in this browser'),
       ' to carry on.']));
 
@@ -316,6 +317,8 @@ function receipt(payment, result, held, leftBefore) {
 function noToken(message) {
   const list = store.get('appeals', []), bills = allBills();
   fill(app, h('h1', {}, 'Donor page'), message ? h('div', { class: 'note bad', role: 'alert' }, message) : null,
+    message && withoutServer ? h('div', { class: 'note warn', role: 'status' }, 'This browser is set to the browser-only demo, where a link that the server signed does not work. ',
+      h('button', { class: 'link', onclick: useServerAgain }, 'Try the server again')) : null,
     h('p', {}, 'A donor reaches this page through a personal link. Create one from ', h('a', { href: 'index.html' }, 'Who to ask'), ', or open one you already made:'),
     list.length ? h('ul', {}, list.slice(0, 20).map((a) => h('li', {}, h('a', { href: '#t=' + a.token, onclick: () => setTimeout(() => location.reload(), 0) }, `${a.donorName ?? a.donorId}: ${bills.find((b) => b.id === a.billId)?.animal ?? a.billId}`)))) : h('p', { class: 'muted' }, 'No appeals yet in this browser.'));
 }

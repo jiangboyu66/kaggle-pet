@@ -26,8 +26,10 @@ sandbox one.
 - **No sign-in.** Each visitor gets a "demo space" of their own, and whoever holds that space's key in their browser
   is its fundraiser, its bill checker and its payer at once. That is right for a public demo and wrong for real money.
   A real deployment needs staff accounts and roles.
-- **Limits are per network address.** People behind one shared address share a counter. A real deployment should add
-  the payment provider's own fraud screening.
+- **Limits are per network address, within a space.** In a real deployment, with one space, people behind one shared
+  address share a counter, and a script that changes address with each request gets past the counters that are not
+  per link. A real deployment should add the payment provider's own fraud screening. In the demo every visitor has a
+  space, so people on one Wi-Fi do not use up each other's tries.
 - **It sends no messages.** The site writes the appeal text; the organisation sends it with the tool it already uses.
 
 ## Deploy it (about 10 minutes, free plan)
@@ -42,9 +44,17 @@ npx wrangler login      # opens a browser window to sign in to Cloudflare
 npx wrangler deploy     # creates the Worker and its database, and prints the server's address
 ```
 
-The first deploy creates the D1 database for the `DB` binding and writes the database's id into `wrangler.jsonc`.
-Keep that change: commit it, so that later deploys use the same database. The id is an identifier, not a secret.
-If your account has no `workers.dev` subdomain yet, Wrangler asks you to choose one.
+`wrangler.jsonc` carries the id of the public demo's database, which lives in its owner's Cloudflare account. **To
+deploy to an account of your own, delete the `database_id` line first.** The first deploy then creates a D1 database
+for the `DB` binding and writes its id into `wrangler.jsonc`. Keep that change: commit it, so that later deploys use
+the same database. The id is an identifier, not a secret.
+If your account has no `workers.dev` subdomain yet, Wrangler asks you to choose one: type one name only (lower-case
+letters, digits, hyphens), not an address.
+
+Run these commands inside `server/`. Started anywhere else, `wrangler deploy` finds no configuration and offers to
+set the folder up as a new project: it asks what to name your Worker and which framework you use. If you see those
+questions, cancel with Ctrl+C and change into `server/` first. According to Cloudflare's documentation it changes no
+file before you confirm.
 
 Then give the server its signing secret: any random text of 32 characters or more. Generate one and paste it when
 asked. It is stored by Cloudflare, encrypted, and never appears in this repository.
@@ -74,14 +84,16 @@ simultaneous "pay" clicks, a payout), checks every answer, and deletes the space
 
 ## Connect the site
 
-1. Put the server's address in `site/config.js`:
-   `export const API_BASE = 'https://second-gift.YOUR-SUBDOMAIN.workers.dev';`
+1. In `site/config.js`, set `SITE` to your site's origin (for example `https://your-name.github.io`) and `SERVER` to
+   the server's address (`https://second-gift.YOUR-SUBDOMAIN.workers.dev`). Pages served from that origin use the
+   server. A copy of the pages served from anywhere else, such as `npm run serve` on your own machine, runs in
+   browser-only mode, because the server would not answer it.
 2. If the site is not at `https://jiangboyu66.github.io/kaggle-pet`, change `SITE_URL` and `ALLOWED_ORIGINS` in
    `wrangler.jsonc` to where it is, and run `npx wrangler deploy` again. Only the origins listed there may call the
    server from a browser.
 3. Publish the site again (`bash scripts/publish-pages.sh`). The footer of every page now says "Server mode".
 
-To go back, set `API_BASE` to `''` and publish again. Nothing else changes.
+To go back, set `SERVER` to `''` and publish again. Nothing else changes.
 
 ## Billplz sandbox (optional)
 
@@ -117,15 +129,19 @@ after setting the keys, before showing it to anyone.
 | Limit | Value | At the limit |
 |---|---|---|
 | Ledger lines per demo space | 600 | The space says it is full; start a new demo |
-| New demo spaces per network address per day | 12 | "Too many demo spaces were started from this network today." |
+| New demo spaces per network address per day | 30 | "Too many demo spaces were started from this network today." The site offers the browser-only demo |
 | New demo spaces per day, all visitors | 400 | "Try again tomorrow, or use the browser-only demo." |
 | Database rows written per day, all visitors | 70,000 | The server says it has reached today's limit and records nothing until 00:00 UTC |
+| Database rows written per day from one network address | 6,000 (about 200 gifts) | "Your network has used its share of this demo's free database allowance for today." Other addresses carry on |
+| Pledges from one network address in one space | 5 in 10 minutes | "Too many attempts from this device. Try again in a few minutes." |
+| Failed payments from one network address in one space | 4 in an hour | "Too many failed payments from this device." |
 | Idle time before a demo space is deleted | 30 days | Its links stop working |
 | Appeal links | valid 30 days, 3 payment tries per link per day | The donor's page says so |
 
 The daily ceiling sits below Cloudflare's free allowance for D1 (100,000 rows written a day, 5 million read) and
 Workers (100,000 requests a day). On the free plan Cloudflare does not charge when an allowance is used up: requests
-fail until the next day (00:00 UTC, 08:00 in Malaysia). The site then shows "Not connected" and nothing as recorded.
+fail until the next day (00:00 UTC, 08:00 in Malaysia). The site then shows "Not connected" and nothing as recorded,
+and offers the visitor the browser-only demo as a choice.
 The free plan needs no payment method, so there is no bill to cap. If you move to a paid plan, set a spending alert
 first.
 

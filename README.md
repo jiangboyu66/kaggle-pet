@@ -8,6 +8,7 @@ Entry for the Kaggle hackathon [PetFinder.my - AI Fur Good](https://www.kaggle.c
 - **Notebook (analysis and model):** [`notebook/second_gift_model.ipynb`](notebook/second_gift_model.ipynb)
 - **Write-up:** [`docs/writeup.md`](docs/writeup.md)
 - **Server (optional):** [`server/`](server/README.md)
+- **Tests on GitHub's machines:** [![Tests](https://github.com/jiangboyu66/kaggle-pet/actions/workflows/tests.yml/badge.svg)](https://github.com/jiangboyu66/kaggle-pet/actions/workflows/tests.yml) on every push; an [hourly watch](.github/workflows/monitor.yml) on the public demo and its server
 
 **Independent demo · Simulated payments · No money moves.** The donors are synthetic, and the animals, rescuers and clinics are fictional. This project is not affiliated with or operated by PetFinder.my. It is an evaluation prototype: no rescue group has used it and no Malaysian donor has been asked.
 
@@ -23,12 +24,13 @@ Entry for the Kaggle hackathon [PetFinder.my - AI Fur Good](https://www.kaggle.c
 
 ## Two modes
 
-One line in [`site/config.js`](site/config.js) decides where the ledger lives. The footer of every page says which mode it is in.
+Two lines in [`site/config.js`](site/config.js) decide where the ledger lives: the address of the public site and the address of the server. Pages served from that site use the server; a copy served from anywhere else does not. The footer of every page says which mode it is in.
 
-- **Browser-only mode** (the public demo today). The ledger, the signing key and the simulated bank are in the visitor's browser. Nothing can go down and nothing costs anything, but a page that holds the key could forge anything, so the safeguards are a demonstration.
-- **Server mode.** The server in [`server/`](server/README.md), one Cloudflare Worker with a D1 database, signs the links, records a gift only from a payment event it has verified, records each payment once, and counts the limits where a page cannot clear them. A gift made on a phone shows on the fundraiser's computer within seconds. Optionally a checkout goes through Billplz's sandbox.
+- **Server mode** (the public demo, since 23 December 2026). The server in [`server/`](server/README.md), one Cloudflare Worker with a D1 database, signs the links, records a gift only from a payment event it has verified, records each payment once, and counts the limits where a page cannot clear them. A gift made on a phone shows on the fundraiser's computer within seconds. Optionally a checkout goes through Billplz's sandbox.
+- **Browser-only mode** (any copy that is not the public site: your own machine, a fork). The ledger, the signing key and the simulated bank are in the visitor's browser. Nothing can go down and nothing costs anything, but a page that holds the key could forge anything, so the safeguards are a demonstration.
+- **If the server gives no answer**, the pages say "Not connected" and show nothing as recorded. From that note a visitor can choose the browser-only demo for the next 12 hours; every page then says which demo it is, and one click goes back.
 
-The server is written and tested (unit tests against an in-memory database, and a real browser on two devices against Cloudflare's local runtime). It is **not deployed yet**, and its Billplz adapter has **not been run against Billplz's real sandbox**.
+The server is deployed on Cloudflare's free plan, at `https://second-gift.second-gift.workers.dev`, and answers the public site only. It is tested three ways: unit tests against an in-memory database; a real browser on two devices against Cloudflare's local runtime; and, on 23 December 2026, the same two-device browser test through the public pages against the deployed server (every step passes). Its Billplz adapter has **not been run against Billplz's real sandbox**.
 
 ## Does the model work?
 
@@ -76,12 +78,15 @@ Needs Node 22.13 or newer. The site has no build step.
 
 ```sh
 npm install        # only needed for the browser tests and the film
-npm test           # 128 unit tests: notebook-to-JavaScript parity, the ledger, the rules, the server against an in-memory database
+npm test           # 135 unit tests: notebook-to-JavaScript parity, the ledger, the rules, the server against an in-memory database, the pages' module lists
 npm run serve      # http://localhost:8080, browser-only mode
 npm run e2e        # a real browser drives the whole flow in browser-only mode
 npm run e2e:server # the same against the server in Cloudflare's local runtime, fundraiser and donor on separate devices (needs `npm install` in server/)
+                   # with API=<server> SITE=<site>, it drives a deployed pair instead
 node scripts/abuse-sim.mjs      # bots and simulated donors against the abuse checks
 node scripts/measure-server.mjs # requests and database rows one donor visit costs the server (needs `npm install` in server/)
+node scripts/measure-phone.mjs  # how long the donor's page takes in Chrome with a slowed processor and a held-back network
+node scripts/monitor.mjs        # is the public demo up, is it this code, does its server answer, how much of the day's allowance is used
 node scripts/make-media.mjs     # rebuilds the cover from the model file (and screenshots from a test run)
 npm run film -- out             # films the product as it runs: out/walkthrough.mp4 with captions (needs ffmpeg)
 ```
@@ -97,11 +102,12 @@ To rebuild the model, run the notebook; it downloads the two public datasets it 
 | `site/` | The static site. `index.html` (who to ask), `give.html` (donor), `ledger.html` (bills, checking and ledger), `about.html` |
 | `site/js/core/` | Logic with no page code: features, scoring, rules, signed links, payment interface, ledger, abuse checks, CSV reader |
 | `site/model/model.json` | The model, exactly as exported by the notebook |
-| `site/config.js` | One setting: browser-only mode, or the address of the server |
+| `site/config.js` | Where the ledger lives: the public site's address and the server's. Any other copy of the pages runs in browser-only mode |
 | `server/` | The optional server: a Cloudflare Worker and D1 database that sign links, verify payment events and keep the ledger. It imports `site/js/core/` |
 | `notebook/` | The analysis. `.py` is the source (jupytext); `.ipynb` is the executed copy |
 | `tests/` | Unit tests, parity fixtures and the two browser tests |
-| `scripts/` | Publishing, the abuse simulation, the server check and measurement, and the scripts that make the cover, the screenshots and the walkthrough film from the running product |
+| `.github/workflows/` | What GitHub runs: the unit tests and the browser-only flow on every push, and `scripts/monitor.mjs` every hour |
+| `scripts/` | Publishing, the abuse simulation, the server check and measurement, the watch on the public demo, and the scripts that make the cover, the screenshots and the walkthrough film from the running product |
 | `docs/` | Write-up, architecture decisions, unit economics, third-party data and licences, handover notes, video script and a note on where AI tools were used |
 | `PROJECT.md` | Working log of decisions and open questions (in Chinese) |
 

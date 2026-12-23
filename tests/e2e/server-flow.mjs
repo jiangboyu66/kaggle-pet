@@ -4,6 +4,11 @@
 //
 // Run: npm run e2e:server
 // Needs Chrome or Chromium (CHROME=/path if it is not found) and Wrangler (`npm install` in server/, or WRANGLER=/path/to/wrangler).
+//
+// Against a deployed server, through the public site's own pages (no Wrangler needed):
+//   API=https://second-gift.YOUR-SUBDOMAIN.workers.dev SITE=https://jiangboyu66.github.io/kaggle-pet/ npm run e2e:server
+// The site's config.js is answered by this test, in its own browsers only, so the public pages can be tried against the
+// server before the public site is pointed at it. It starts one demo space on that server and deletes it at the end.
 import { chromium } from 'playwright-core';
 import { createServer } from 'node:http';
 import { spawn } from 'node:child_process';
@@ -15,34 +20,50 @@ import assert from 'node:assert/strict';
 
 const ROOT = new URL('../../site/', import.meta.url).pathname, SERVER = new URL('../../server/', import.meta.url).pathname;
 const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json' };
-const site = createServer(async (req, res) => {
-  const path = normalize(decodeURIComponent(new URL(req.url, 'http://x').pathname)).replace(/^(\.\.[/\\])+/, '');
-  try { res.writeHead(200, { 'content-type': TYPES[extname(path)] ?? 'text/html' }).end(await readFile(join(ROOT, path === '/' ? 'index.html' : path))); } catch { res.writeHead(404).end('not found'); }
-});
-await new Promise((r) => site.listen(0, '127.0.0.1', r));
-const base = `http://127.0.0.1:${site.address().port}/`, origin = base.slice(0, -1);
+const DEPLOYED = (process.env.API ?? '').replace(/\/+$/, ''), PUBLIC_SITE = process.env.SITE ? process.env.SITE.replace(/\/?$/, '/') : '';
+if (!DEPLOYED !== !PUBLIC_SITE) { console.error('API and SITE go together: a deployed server answers only the site it was set up for.'); process.exit(2); }
 
-// ---------- the server, in Cloudflare's local runtime ----------
-const wrangler = process.env.WRANGLER ?? [join(SERVER, 'node_modules/.bin/wrangler')].find(existsSync);
-if (!wrangler) { console.error('Wrangler was not found. Run `npm install` in server/ first, or set WRANGLER to its path.'); process.exit(2); }
-const apiPort = 8700 + Math.floor(Math.random() * 200), api = `http://127.0.0.1:${apiPort}`;
-const state = await mkdtemp(join(tmpdir(), 'second-gift-d1-'));
-const worker = spawn(wrangler, ['dev', '--local', '--port', String(apiPort), '--ip', '127.0.0.1', '--persist-to', state, '--var', 'SIGNING_SECRET:e2e-secret-0123456789abcdef0123456789abcdef', '--var', `ALLOWED_ORIGINS:${origin}`, '--var', `SITE_URL:${origin}`],
-  { cwd: SERVER, env: { ...process.env, WRANGLER_SEND_METRICS: 'false', CI: '1' }, stdio: ['ignore', 'pipe', 'pipe'] });
-let workerLog = '';
-worker.stdout.on('data', (d) => { workerLog += d; }); worker.stderr.on('data', (d) => { workerLog += d; });
+// ---------- the site: this checkout served from this machine, or the public one ----------
+let site = null;
+if (!PUBLIC_SITE) {
+  site = createServer(async (req, res) => {
+    const path = normalize(decodeURIComponent(new URL(req.url, 'http://x').pathname)).replace(/^(\.\.[/\\])+/, '');
+    try { res.writeHead(200, { 'content-type': TYPES[extname(path)] ?? 'text/html' }).end(await readFile(join(ROOT, path === '/' ? 'index.html' : path))); } catch { res.writeHead(404).end('not found'); }
+  });
+  await new Promise((r) => site.listen(0, '127.0.0.1', r));
+}
+const base = PUBLIC_SITE || `http://127.0.0.1:${site.address().port}/`, origin = new URL(base).origin;
+
+// ---------- the server: the deployed one, or this checkout in Cloudflare's local runtime ----------
+let worker = null, state = null, workerLog = '', api = DEPLOYED;
+if (!DEPLOYED) {
+  const wrangler = process.env.WRANGLER ?? [join(SERVER, 'node_modules/.bin/wrangler')].find(existsSync);
+  if (!wrangler) { console.error('Wrangler was not found. Run `npm install` in server/ first, or set WRANGLER to its path.'); process.exit(2); }
+  const apiPort = 8700 + Math.floor(Math.random() * 200);
+  api = `http://127.0.0.1:${apiPort}`;
+  state = await mkdtemp(join(tmpdir(), 'second-gift-d1-'));
+  worker = spawn(wrangler, ['dev', '--local', '--port', String(apiPort), '--ip', '127.0.0.1', '--persist-to', state, '--var', 'SIGNING_SECRET:e2e-secret-0123456789abcdef0123456789abcdef', '--var', `ALLOWED_ORIGINS:${origin}`, '--var', `SITE_URL:${origin}`],
+    { cwd: SERVER, env: { ...process.env, WRANGLER_SEND_METRICS: 'false', CI: '1' }, stdio: ['ignore', 'pipe', 'pipe'] });
+  worker.stdout.on('data', (d) => { workerLog += d; }); worker.stderr.on('data', (d) => { workerLog += d; });
+}
+// On a workers.dev address Cloudflare turns away programs that do not say who they are, so this one does.
+const USER_AGENT = 'second-gift-e2e/1.0 (+https://github.com/jiangboyu66/kaggle-pet)';
 const call = async (method, path, { key, body } = {}) => {
-  const res = await fetch(api + path, { method, headers: { Origin: origin, ...(body ? { 'Content-Type': 'application/json' } : {}), ...(key ? { Authorization: 'Bearer ' + key } : {}) }, body: body ? JSON.stringify(body) : undefined });
+  const res = await fetch(api + path, { method, headers: { 'User-Agent': USER_AGENT, Origin: origin, ...(body ? { 'Content-Type': 'application/json' } : {}), ...(key ? { Authorization: 'Bearer ' + key } : {}) }, body: body ? JSON.stringify(body) : undefined });
   return { status: res.status, json: await res.json().catch(() => null) };
 };
 for (let i = 0; ; i++) {
-  try { if ((await call('GET', '/api/health')).json?.ok) break; } catch { /* not up yet */ }
+  let health = null;
+  try { health = await call('GET', '/api/health'); } catch (err) { if (DEPLOYED) { console.error(`Could not reach ${api}: ${err?.cause?.code ?? err?.cause?.message ?? err}`); process.exit(2); } /* local: not up yet */ }
+  if (health?.json?.ok && (!DEPLOYED || health.json.configured)) break;
+  if (DEPLOYED) { console.error(`${api} is not ready: HTTP ${health?.status}, ${JSON.stringify(health?.json)}`); process.exit(2); }
   if (i > 80) { console.error('The server did not start:\n' + workerLog.slice(-2000)); worker.kill(); process.exit(2); }
   await new Promise((r) => setTimeout(r, 500));
 }
 
 const executablePath = process.env.CHROME ?? ['/usr/bin/google-chrome', '/usr/bin/chromium', '/usr/bin/chromium-browser'].find(existsSync);
-const browser = await chromium.launch({ executablePath, args: ['--no-sandbox', '--lang=en-GB'], env: { ...process.env, LANG: 'en_GB.UTF-8', LANGUAGE: 'en_GB', LC_ALL: 'en_GB.UTF-8' } });
+const browser = await chromium.launch({ executablePath, args: ['--no-sandbox', '--lang=en-GB'], env: { ...process.env, LANG: 'en_GB.UTF-8', LANGUAGE: 'en_GB', LC_ALL: 'en_GB.UTF-8' },
+  ...(DEPLOYED && process.env.HTTPS_PROXY ? { proxy: { server: process.env.HTTPS_PROXY, bypass: '127.0.0.1,localhost' } } : {}) });
 const shots = process.env.SHOTS;
 let step = 0;
 const snap = async (page, name) => {
@@ -51,12 +72,13 @@ const snap = async (page, name) => {
   await page.evaluate(() => new Promise((r) => { scrollTo(0, 0); requestAnimationFrame(() => requestAnimationFrame(r)); }));
 };
 const errors = [];
+let answered = 0; // calls from the pages that the server answered (the browser's own permission requests before them are not seen here)
 // A refusal the test provokes on purpose (401, 409, 429) is logged by the browser as a failed resource; that is the
 // point of those steps. What is never expected: a script error, any other console error, or a 5xx from the server.
 const watch = (page) => {
   page.on('pageerror', (e) => errors.push(String(e)));
   page.on('console', (m) => { if (m.type() === 'error' && !/^Failed to load resource/.test(m.text())) errors.push(m.text()); });
-  page.on('response', (r) => { if (r.url().startsWith(api) && r.status() >= 500) errors.push(`${r.status()} from ${r.request().method()} ${r.url()}`); });
+  page.on('response', (r) => { if (!r.url().startsWith(api)) return; answered += 1; if (r.status() >= 500) errors.push(`${r.status()} from ${r.request().method()} ${r.url()}`); });
   return page;
 };
 async function clean(page, where) {
@@ -64,10 +86,13 @@ async function clean(page, where) {
   const leak = /\bnull\b|\bundefined\b|\bNaN\b|\[object /.exec(text);
   assert.equal(leak, null, `${where}: the page shows “${leak?.[0]}” near “${leak ? text.slice(Math.max(0, leak.index - 40), leak.index + 40) : ''}”`);
 }
-/** A browser of its own, pointed at the server by the one line a deployment changes: config.js. */
+// Once the public site itself names the deployed server, its own config.js is used, untouched: that is what a visitor gets.
+const siteNamesServer = DEPLOYED ? await fetch(`${base}config.js?e2e=${Date.now()}`, { headers: { 'User-Agent': USER_AGENT } }).then((r) => r.text()).then((text) => text.includes(`'${DEPLOYED}'`)).catch(() => false) : false;
+if (DEPLOYED) console.log(siteNamesServer ? `${base} names ${DEPLOYED} in its own config.js: the pages run as a visitor gets them` : `${base} does not name ${DEPLOYED} yet: config.js is answered by this test, in its own browsers only`);
+/** A browser of its own, pointed at the server by the file a deployment changes: config.js. */
 async function device(viewport) {
-  const ctx = await browser.newContext({ viewport, locale: 'en-GB', deviceScaleFactor: Number(process.env.SHOT_SCALE ?? 1) });
-  await ctx.route('**/config.js', (route) => route.fulfill({ contentType: 'text/javascript', body: `export const API_BASE = '${api}';` }));
+  const ctx = await browser.newContext({ viewport, locale: 'en-GB', timezoneId: 'Asia/Kuala_Lumpur', deviceScaleFactor: Number(process.env.SHOT_SCALE ?? 1) }); // the clock of a visitor in Malaysia
+  if (!siteNamesServer) await ctx.route('**/config.js', (route) => route.fulfill({ contentType: 'text/javascript', body: `export const API_BASE = '${api}';` }));
   return ctx;
 }
 const cut = (ctx) => ctx.route(api + '/**', (route) => route.abort());
@@ -79,12 +104,13 @@ try {
   const pocket = await device({ width: 390, height: 844 }), phone = watch(await pocket.newPage());
 
   // 1. Looking costs the server nothing: the list is ranked in the browser, and no demo space exists until it is needed.
+  const usedBefore = (await call('GET', '/api/health')).json.usedToday, spacesBefore = usedBefore.spaces;
   await page.goto(base);
   await page.locator('table.plan tbody tr').first().waitFor();
   assert.equal(await page.locator('.badge.ask').count(), 25);
   await page.getByText('Server mode: links are signed and payments are recorded by a server. Your demo space is started with your first action.').waitFor();
   await page.getByText('Independent demo · Simulated payments · No money moves.').waitFor();
-  assert.equal((await call('GET', '/api/health')).json.usedToday.spaces, 0, 'no space was started by opening the page');
+  assert.equal((await call('GET', '/api/health')).json.usedToday.spaces, spacesBefore, 'no space was started by opening the page');
   await clean(page, 'first visit in server mode');
 
   // 2. The fundraiser makes a link. The server signs it; the page has no key to sign with.
@@ -110,7 +136,8 @@ try {
   // 3. The donor opens the link on another device. Everything on this page came through the link and the server.
   await phone.goto(link);
   await phone.getByRole('heading', { name: `${animal} needs help with one vet bill` }).waitFor();
-  await phone.getByText(new RegExp(`^Hello ${donorName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\. Thank you for your gift of RM `)).waitFor();
+  const greeted = `Hello ${donorName}${donorName.endsWith('.') ? '' : '.'} Thank you for your gift of RM `;          // "Hello Aina B. Thank you", one full stop
+  await phone.getByText(new RegExp('^' + greeted.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'))).waitFor();
   assert.ok(await phone.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), 'the donor page fits a phone');
   await clean(phone, 'donor page in server mode');
   await snap(phone, 'donor-page');
@@ -160,6 +187,10 @@ try {
   await snap(page, 'ledger');
   await page.getByRole('button', { name: /Record payout of RM [\d.,]+ to the clinic/ }).click();
   await page.locator('#entries .badge.disbursed').waitFor();
+  assert.equal(await page.getByText('All 3 entries check out.').count(), 0, 'a check of three lines is not left standing beside four');
+  await page.getByRole('button', { name: 'Verify the chain' }).click();
+  await page.getByText('All 4 entries check out.').waitFor();
+  await snap(page, 'ledger-paid-out');
   // The donor's page, still open on the other device, follows the payout without a reload.
   await phone.getByText(/^Paid to Klinik Haiwan Contoh/).waitFor({ timeout: POLL });
 
@@ -227,10 +258,50 @@ try {
   await page.locator('#server-down').getByText('Not connected.').waitFor();
   await page.getByText('The ledger could not be loaded from the server, so nothing is shown here.').waitFor();
   await clean(page, 'ledger page with the server away');
+
+  // 10b. With the server away the visitor may carry on in the browser-only demo. It is offered, not done for them;
+  //      it is another ledger, kept in this browser; every page says so; and one click goes back to the server.
+  await page.goto(base + 'index.html');
+  assert.equal(await page.locator('#without-server').count(), 0, 'nothing switches by itself');
+  await page.locator('#server-down').getByRole('button', { name: 'use the browser-only demo for now' }).click();
+  await page.locator('#without-server').getByText('Browser-only demo.').waitFor();
+  await page.locator('#mode-line').getByText(/^Browser-only mode, chosen on this device until \d\d:\d\d because the server did not answer/).waitFor();
+  await page.getByText('This demo keeps its data in your browser only.').waitFor();
+  assert.equal(await page.locator('#server-down').count(), 0);
+  assert.equal(await page.locator('.badge.ask').count(), 25, 'the demo campaign is there, ranked by the same model');
+  const aside = page.locator('table.plan tbody tr', { has: page.getByRole('button', { name: 'Create appeal' }) }).first();
+  await aside.getByRole('button', { name: 'Create appeal' }).click();
+  await page.getByRole('button', { name: 'Create link' }).click();
+  await page.getByText('Appeal link ready').waitFor();
+  const asideLink = (await page.locator('.linkbox').innerText()).trim();
+  await page.locator('#detail-dialog').getByRole('button', { name: 'Close' }).click();
+  await snap(page, 'without-server');
+  const tab = watch(await desk.newPage());                                // the same browser: that is where this ledger is
+  await tab.goto(asideLink);
+  await tab.getByRole('button', { name: /^Give RM / }).waitFor();
+  await tab.waitForTimeout(1200);
+  await tab.getByRole('button', { name: /^Give RM / }).click();
+  await tab.getByRole('button', { name: 'Simulate: payment succeeded' }).click();
+  await tab.getByText(/^Assigned to .*’s bill/).waitFor();
+  await tab.getByText('In this demo the ledger is kept in this browser', { exact: false }).waitFor();
+  await clean(tab, 'donor page of the browser-only demo, with a server configured');
+  // A link the server signed does not open here, and the page says why and how to get back.
+  await tab.goto('about:blank'); await tab.goto(link2);
+  await tab.getByText('This browser is set to the browser-only demo, where a link that the server signed does not work.').waitFor();
+  await tab.close();
+  await page.goto(base + 'ledger.html');
+  await page.locator('#without-server').waitFor();
+  await page.locator('#entries .badge.paid').first().waitFor();
+  assert.ok(await page.evaluate(() => Object.keys(localStorage).some((k) => k.startsWith('second-gift:v1:'))), 'the browser-only demo keeps its own data, apart from the server’s');
+  const held = (await call('GET', `/api/spaces/${mine.id}/entries`, { key: mine.adminKey })).json.entries.length;
+  await clean(page, 'ledger page of the browser-only demo, with a server configured');
+
   await mend(desk); await mend(pocket);
-  await page.reload();
+  await page.locator('#without-server').getByRole('button', { name: 'Try the server again' }).click();
   await page.locator('#entries .badge.skipped').waitFor();
   assert.equal(await page.locator('#server-down').count(), 0, 'and all is back when the server is');
+  assert.equal(await page.locator('#without-server').count(), 0);
+  assert.equal((await call('GET', `/api/spaces/${mine.id}/entries`, { key: mine.adminKey })).json.entries.length, held, 'what was done in the browser-only demo never reached the server’s ledger');
 
   // 11. The connection drops in the middle of a payment, before the bank heard of it: the page claims nothing,
   //     and "Check again" finds the checkout still open.
@@ -277,6 +348,8 @@ try {
   await phone.getByRole('alert').getByText('This link belongs to a demo space that no longer exists.').waitFor();
 
   assert.deepEqual(errors, [], 'no script errors on any page');
+  const usedAfter = (await call('GET', '/api/health')).json.usedToday;
+  console.log(`the pages made ${answered} calls that the server answered; by the server’s own count this run wrote ${usedAfter.writes - usedBefore.writes} database rows and started ${usedAfter.spaces - usedBefore.spaces} demo space(s)`);
   console.log('e2e (server mode): all steps passed');
 } catch (err) {
   if (errors.length) console.error('Errors the pages reported:\n  ' + errors.join('\n  '));
@@ -284,7 +357,7 @@ try {
   throw err;
 } finally {
   await browser.close();
-  site.close();
-  worker.kill();
-  await rm(state, { recursive: true, force: true }).catch(() => {});
+  site?.close();
+  worker?.kill();
+  if (state) await rm(state, { recursive: true, force: true }).catch(() => {});
 }

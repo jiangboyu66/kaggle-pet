@@ -6,6 +6,19 @@
 <title>Second Gift: how it works</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 100 100%27%3E%3Ctext y=%27.9em%27 font-size=%2790%27%3E🐾%3C/text%3E%3C/svg%3E">
 <link rel="stylesheet" href="css/style.css">
+<!-- Every module this page needs, so the browser fetches them together and not one import at a time. tests/pages.test.mjs keeps the list true. -->
+<link rel="modulepreload" href="config.js">
+<link rel="modulepreload" href="js/app.js">
+<link rel="modulepreload" href="js/core/abuse-sim.js">
+<link rel="modulepreload" href="js/core/crypto.js">
+<link rel="modulepreload" href="js/core/features.js">
+<link rel="modulepreload" href="js/core/guard.js">
+<link rel="modulepreload" href="js/core/ledger.js">
+<link rel="modulepreload" href="js/core/model.js">
+<link rel="modulepreload" href="js/core/payments.js">
+<link rel="modulepreload" href="js/core/rules.js">
+<link rel="modulepreload" href="js/demo.js">
+<link rel="modulepreload" href="js/remote.js">
 </head>
 <body>
 <main style="max-width:780px">
@@ -50,6 +63,8 @@
       <li><strong>Ranking by “most likely to give” is not enough.</strong> On the first charity it raised no more than picking people at random, because people who give often give little.</li>
       <li><strong>How many people answer differs from charity to charity.</strong> <span id="level-note">The second charity’s donors answered far less often than the model expected.</span> So the money the app expects is shown as a range, you can enter your own “gifts per 100 asks”, and after 100 finished appeals the app offers to set it from your own results.</li>
       <li><strong>One shelter cannot test a ranking on its own results.</strong> Gifts are too rare. With 10,000 asks our check catches a useless ranking about half the time and confirms a good one about one time in five. Confirming a good one reliably takes about 50,000 asks, which is a platform-sized file. The app says so and does not pretend to know earlier.</li>
+      <li><strong>The four list sizes were our choice, so we also walked every size.</strong> From the top 2% to the top 98% of both files, in steps of 2%, the model and the hand rule together were never clearly behind the hand rule. The model alone was, at every size from 6% to 20% of the second charity’s file. At the very top of that file the two together cannot be told from the hand rule.</li>
+      <li><strong>The result does not rest on a few large gifts.</strong> We counted every gift in the test data at no more than $100, $50 and $25 and compared again at the top 20%. On the first charity the model’s lead over the hand rule did not shrink: $109 per 1,000 asks with gifts as given, $151 with no gift counted above $25. On the second charity the large gifts are where the model alone loses: $542 behind as given, level once no gift counts above $50. The two together were level with the hand rule as given and ahead at $50 and $25. We made this check after the main results; it is a check on them, not a new test.</li>
       <li><strong>A bigger model was not worth it.</strong> Gradient boosting on the same inputs was no better beyond noise. A version with 470 columns scored higher only by using US census fields no shelter has. We removed both.</li>
       <li><strong>Matching grants help, but cannot be aimed.</strong> In the randomised experiment behind test 2, a match offer raised the response rate. A model to pick who should get the match did not beat chance, so we do not ship one.</li>
     </ul>
@@ -89,7 +104,7 @@
       <li>Only people on record as having agreed to be contacted are asked. In a file with a consent column, an empty or unclear cell is not a yes. A donor’s “don’t ask me again” is a ledger entry the list obeys.</li>
       <li>Appeal links are signed. A link edited to point at another bill or donor is refused.</li>
       <li>A payment confirmation counts only if it carries a valid signature made in the last five minutes, is in ringgit, names the collecting account and matches the amount that was pledged. The same confirmation delivered twice is counted once. One that does not fit goes to a person and moves no money.</li>
-      <li>Limits per device and per link stop scripted pledges. When a server keeps the ledger it also keeps the counters, per network address, where a page cannot clear them. Very large, instant or out-of-range gifts wait for a person, and do not count towards the bill until that person has looked. A donor who goes back to change the amount does not use the link up.</li>
+      <li>Limits per device and per link stop scripted pledges. When a server keeps the ledger it also keeps the counters, per network address within one organisation’s ledger, where a page cannot clear them. Very large, instant or out-of-range gifts wait for a person, and do not count towards the bill until that person has looked. A donor who goes back to change the amount does not use the link up.</li>
       <li>Every ledger entry carries the fingerprint of the one before it, so a later edit is detectable. Try it on the ledger page.</li>
     </ul>
     <h3 id="bot-test-title">Try the limits against scripted bots</h3>
@@ -116,7 +131,7 @@ import { frame, h, $, fill, loadModel, serverMode } from './js/app.js';
 import { runAbuseSim } from './js/core/abuse-sim.js';
 frame('about.html');
 if (serverMode) {
-  fill($('#storage-line'), h('strong', {}, 'Storage. '), 'This page is running in server mode: the ledger is kept in a database on a server, which also holds the key that signs links and payment confirmations. Your donor list and settings stay in your browser. Every visitor gets a demo space of their own, removed after 30 days without use.');
+  fill($('#storage-line'), h('strong', {}, 'Storage. '), 'This page is running in server mode: the ledger is kept in a database on a server, which also holds the key that signs links and payment confirmations. Your donor list and settings stay in your browser. Every visitor gets a demo space of their own, removed after 30 days without use. If the server gives no answer, the pages say “Not connected”, show nothing as recorded, and offer a browser-only demo as a choice; nothing switches by itself.');
   fill($('#protect-line'), h('strong', {}, 'What the server protects, and what it does not. '), 'The signing key never reaches a page, so a page cannot mark a gift as paid, change a ledger line or clear the limits. The “test the safeguards” buttons on the donor page and the ledger page let you try. The demo has no sign-in: whoever holds a demo space’s key in their browser is its fundraiser, its checker and its payer at once, which is right for a demo and wrong for real money. A real deployment needs staff accounts. The server’s limits count per network address, which shared networks blur, so a real deployment should add the payment provider’s own fraud screening.');
 }
 $('#run-bots').onclick = () => {

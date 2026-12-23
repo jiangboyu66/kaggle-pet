@@ -73,7 +73,7 @@ if (health.json?.service !== 'second-gift') {
 check(health.status === 200 && health.json?.ok === true, 'the server answers and its database is reachable', JSON.stringify(health.json));
 check(health.json?.configured === true, 'the signing secret is set');
 check(health.headers.get('access-control-allow-origin') === origin, `browsers on ${origin} may call it`, 'ALLOWED_ORIGINS does not include this site');
-console.log(`        providers: ${(health.json?.providers ?? []).join(', ')} · rows written today: ${health.json?.usedToday?.writes ?? '?'}`);
+console.log(`        providers: ${(health.json?.providers ?? []).join(', ')} · rows written today: ${health.json?.usedToday?.writes ?? '?'}${health.json?.usedToday?.thisNetwork === undefined ? '' : `, of which from this network address: ${health.json.usedToday.thisNetwork}`}`);
 if (!health.json?.configured) { console.log('\nThe server is not set up yet. Set SIGNING_SECRET and try again.'); process.exit(1); }
 
 const made = await call('POST', '/api/spaces');

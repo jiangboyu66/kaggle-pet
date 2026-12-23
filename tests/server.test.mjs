@@ -39,6 +39,13 @@ async function spaceWithAppeal(s, { donorId = 'D-001', billId = 'bill-kopi', lad
   assert.equal(r.status, 200, JSON.stringify(r.json));
   return { ...made, key: made.adminKey, appealId, token: r.json.results[0].token };
 }
+/** One more appeal in a space that exists, for another donor. */
+async function addAppeal(s, sp, { donorId, billId = 'bill-kopi', ladder = [2000, 3000, 5000] }) {
+  const appealId = id('ap');
+  const r = await s.call('POST', `/api/spaces/${sp.space}/appeals`, { key: sp.key, body: { appeals: [{ appealId, donorId, billId, ladder, fees: 'billplz_basic', greet: { name: 'Aina B.', lastGiftSen: 2000, lastMonth: 24310 } }] } });
+  assert.equal(r.status, 200, JSON.stringify(r.json));
+  return { ...sp, appealId, token: r.json.results[0].token };
+}
 const openLink = (s, token, extra = {}) => s.call('POST', '/api/donor/open', { body: { token }, ...extra });
 async function pledge(s, token, { giftSen = 2000, donationId = id('don'), wait = 5000, ...rest } = {}, extra = {}) {
   await openLink(s, token, extra);
@@ -49,7 +56,7 @@ async function pledge(s, token, { giftSen = 2000, donationId = id('don'), wait =
 const settle = (s, token, paymentId, outcome = 'succeeded', more = {}) => s.call('POST', '/api/donor/settle', { body: { token, paymentId, outcome, ...more } });
 const ledgerOf = async (s, sp) => (await s.call('GET', `/api/spaces/${sp.space}/entries`, { key: sp.key })).json.entries;
 const types = (entries) => entries.map((e) => e.type);
-const command = (s, sp, op, args) => s.call('POST', `/api/spaces/${sp.space}/commands`, { key: sp.key, body: { op, args } });
+const command = (s, sp, op, args, extra = {}) => s.call('POST', `/api/spaces/${sp.space}/commands`, { key: sp.key, body: { op, args }, ...extra });
 /** Signs an event the way the simulated bank does. Only someone holding the server's secret can do this. */
 async function signedDelivery(event, at) {
   const key = await hmacHex(SECRET, 'second-gift/payment events'), rawBody = canonical(event);
@@ -272,27 +279,29 @@ test('refunds: a full refund is recorded once, and only before the money has lef
   assert.match((await command(s, other, 'refund', [q.json.payment.paymentId])).json.error, /has not been paid/);
 });
 
-test('limits are counted on the server: per network address, per link, and after failed payments', async () => {
+test('limits are counted on the server: per network address within a space, per link, and after failed payments', async () => {
   const s = setup();
-  const links = [];
-  for (let i = 0; i < 3; i++) links.push(await spaceWithAppeal(s, { donorId: 'D-10' + i, ip: '198.51.100.20' }));
+  const a = await spaceWithAppeal(s, { donorId: 'D-100', ip: '198.51.100.20' });
+  const links = [a, await addAppeal(s, a, { donorId: 'D-101' }), await addAppeal(s, a, { donorId: 'D-102' })];
   // Three tries on one link in a day, then the link is closed for the day.
-  const a = links[0];
   for (let i = 0; i < 3; i++) assert.equal((await pledge(s, a.token)).status, 200);
   const fourth = await pledge(s, a.token);
   assert.deepEqual([fourth.status, fourth.json.blocked], [429, ['This link has been used too many times today.']]);
-  // Five pledges in ten minutes from one address, whichever link they use.
+  // Five pledges in ten minutes from one address, whichever link of the space they use.
   assert.equal((await pledge(s, links[1].token)).status, 200);
   const sixth = await pledge(s, links[1].token);
   assert.deepEqual([sixth.status, sixth.json.blocked], [429, ['Too many attempts from this device. Try again in a few minutes.']]);
   assert.equal((await pledge(s, links[2].token, {}, { ip: '198.51.100.21' })).status, 200, 'another address is not affected');
+  // Someone else on the same address (an office, a class, a mobile carrier) has a space of their own and is not affected.
+  const neighbour = await spaceWithAppeal(s, { donorId: 'D-100', ip: '198.51.100.20' });
+  assert.equal((await pledge(s, neighbour.token)).status, 200, 'another space on the same address is not affected');
   // Nothing a page sends can clear the counters: there is no route for it.
   assert.equal((await s.call('POST', '/api/limits/clear')).status, 404);
   s.clock.skip(11 * MIN);
   assert.equal((await pledge(s, links[1].token)).status, 200, 'the ten minutes pass');
-  // Four failed payments in an hour from one address: no fifth try.
-  const t = setup(), fails = [];
-  for (let i = 0; i < 5; i++) fails.push(await spaceWithAppeal(t, { donorId: 'D-20' + i, ip: '198.51.100.30' }));
+  // Four failed payments in an hour from one address in one space: no fifth try.
+  const t = setup(), first = await spaceWithAppeal(t, { donorId: 'D-200', ip: '198.51.100.30' }), fails = [first];
+  for (let i = 1; i < 5; i++) fails.push(await addAppeal(t, first, { donorId: 'D-20' + i }));
   for (let i = 0; i < 4; i++) {
     const p = await pledge(t, fails[i].token);
     assert.equal((await settle(t, fails[i].token, p.json.payment.paymentId, 'failed')).json.status, 'applied');
@@ -300,6 +309,8 @@ test('limits are counted on the server: per network address, per link, and after
   }
   const fifth = await pledge(t, fails[4].token);
   assert.deepEqual([fifth.status, fifth.json.blocked], [429, ['Too many failed payments from this device.']]);
+  const nextDoor = await spaceWithAppeal(t, { donorId: 'D-200', ip: '198.51.100.30' });
+  assert.equal((await pledge(t, nextDoor.token)).status, 200, 'and their failures do not close another space on the same address');
   // Going back to change the amount is not a failure, and gives the try back to the link.
   const u = setup(), sp = await spaceWithAppeal(u);
   for (let i = 0; i < 4; i++) {
@@ -308,6 +319,47 @@ test('limits are counted on the server: per network address, per link, and after
     await settle(u, sp.token, p.json.payment.paymentId, 'failed', { cancelled: true });
     u.clock.skip(3 * MIN);
   }
+});
+
+test('one network address cannot use up the day’s allowance for everyone', async () => {
+  const s = setup();
+  const sp = await spaceWithAppeal(s);                                    // from the address every call here uses unless it names another
+  const mine = (await s.call('GET', '/api/health')).json.usedToday, theirs = (await s.call('GET', '/api/health', { ip: '198.51.100.41' })).json.usedToday;
+  assert.ok(mine.thisNetwork > 0 && mine.thisNetwork <= mine.writes, JSON.stringify(mine));
+  assert.deepEqual([theirs.thisNetwork, theirs.writes], [0, mine.writes], 'each address sees the total and its own share');
+  // The share of the address that started the space is used up; the total is far from it.
+  const day = new Date(s.clock.now()).toISOString().slice(0, 10);
+  const shares = s.db.raw.prepare('SELECT day FROM usage WHERE day LIKE ?').all(day + '#%');
+  assert.equal(shares.length, 1, 'one row for the one address that has written');
+  s.db.raw.prepare('UPDATE usage SET writes = ? WHERE day = ?').run(SERVER_LIMITS.rowsWrittenPerOriginPerDay, shares[0].day);
+  const capped = await command(s, sp, 'submitBill', [{}]);
+  assert.deepEqual([capped.status, capped.json.code], [429, 'capacity'], JSON.stringify(capped.json));
+  assert.match(capped.json.error, /^Your network has used its share/);
+  assert.equal((await s.call('POST', '/api/spaces')).json.code, 'capacity', 'nor a new space from there');
+  assert.equal((await s.call('GET', `/api/spaces/${sp.space}/entries`, { key: sp.key })).status, 200, 'reading still works');
+  // Everyone else carries on, in that space too: a donor on another network can still give.
+  const p = await pledge(s, sp.token, {}, { ip: '198.51.100.41' });
+  assert.equal(p.status, 200, JSON.stringify(p.json));
+  assert.equal((await s.call('POST', '/api/spaces', { ip: '198.51.100.41' })).status, 201);
+  s.clock.skip(DAY);
+  assert.equal((await s.call('POST', '/api/spaces')).status, 201, 'the next day starts from zero');
+  // Old counts are cleared away with the housekeeping that rides on a new space.
+  s.clock.skip(40 * DAY);
+  assert.equal((await s.call('POST', '/api/spaces', { ip: '198.51.100.42' })).status, 201);
+  assert.equal(s.db.raw.prepare('SELECT COUNT(*) AS n FROM usage WHERE day < ?').get(day + '~').n, 0, 'counts older than a month are gone');
+});
+
+test('a donor whose network address changes between opening the link and paying is not held for it', async () => {
+  // Seen on the first deployment: the test machine's requests left from a different address each time, and every gift
+  // was held as "submitted within a second of opening the page". Phones that change network do the same.
+  const s = setup();
+  const sp = await spaceWithAppeal(s);
+  assert.equal((await openLink(s, sp.token, { ip: '203.0.113.5' })).status, 200);
+  s.clock.skip(5000);
+  const p = await s.call('POST', '/api/donor/pledge', { ip: '198.51.100.77', body: { token: sp.token, donationId: id('don'), giftSen: 2000, secondsOnPage: 5 } });
+  assert.deepEqual([p.status, p.json.held], [200, false], JSON.stringify(p.json));
+  assert.equal((await s.call('POST', '/api/donor/settle', { ip: '192.0.2.9', body: { token: sp.token, paymentId: p.json.payment.paymentId, outcome: 'succeeded' } })).json.status, 'applied');
+  assert.deepEqual(types(await ledgerOf(s, sp)), ['pledged', 'paid', 'allocated']);
 });
 
 test('a gift made faster than a person could is held for a check, whatever the page claims', async () => {

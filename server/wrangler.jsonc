@@ -9,8 +9,16 @@
   "workers_dev": true,
   "preview_urls": false,
   "observability": { "enabled": true },
-  // The database. With no id here, Wrangler creates it on the first deploy and remembers it.
-  "d1_databases": [{ "binding": "DB", "database_name": "second-gift" }],
+  // The database. The id names the database made by the first deploy of the public demo's server (23 December 2026).
+  // It is an identifier, not a secret. To deploy to another Cloudflare account, delete the "database_id" line:
+  // Wrangler then creates a database on the first deploy and writes its id here.
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "second-gift",
+      "database_id": "ee3032b1-8099-4893-aeb6-63a57e58b360"
+    }
+  ],
   "vars": {
     // The public site that may call this server from a browser, and where donors are sent back to.
     "SITE_URL": "https://jiangboyu66.github.io/kaggle-pet",

@@ -35,9 +35,11 @@ You need a free Cloudflare account and a computer with Node.js 22 or newer. Crea
 1. In a terminal, in the folder `server/`, run `npm install`, then `npx wrangler login` (a browser window opens for you to sign in), then `npx wrangler deploy`. The last command creates the server and its database and prints the server's address. Keep the whole line: it has the Worker's name, then your account's `workers.dev` subdomain, then `workers.dev`.
 2. Give the server its secret: a random text of 32 characters or more, which you paste when `npx wrangler secret put SIGNING_SECRET` asks for it. Do not write it down in the repository, in a chat or in an email. If it is lost, set a new one: links made before then stop working, and a payment in progress at that moment is not recorded. The ledgers already stored are untouched.
 3. From the repository's main folder run `npm run check-server -- <the server's address>`. Every line should say `ok`.
-4. Put the server's address in `site/config.js`, publish the site again (`bash scripts/publish-pages.sh`), and check that the footer of every page now says "Server mode".
+4. In `site/config.js`, put the site's origin in `SITE` and the server's address in `SERVER`, publish the site again (`bash scripts/publish-pages.sh`), and check that the footer of every page now says "Server mode". Pages served from that origin use the server; a copy of the pages opened from anywhere else runs in browser-only mode.
 
-To go back, empty the address in `site/config.js` and publish again.
+To go back, set `SERVER` to `''` in `site/config.js` and publish again.
+
+**State on 23 December 2026:** these four steps are done for the public demo. The server is at `https://second-gift.second-gift.workers.dev`, in the owner's Cloudflare account, and the public site uses it.
 
 **Optional: Billplz's sandbox.** With a Billplz *sandbox* account (separate from a real Billplz account) and three more secrets, a donor's checkout goes through Billplz's test environment. Steps are in `server/README.md`. This adapter has not yet been run against the real sandbox: make one test gift before showing it to anyone.
 
@@ -50,7 +52,7 @@ Each of these needs a developer, and some need a lawyer or an accountant first (
 1. **Choose who collects.** One registered organisation must be the merchant with the payment provider. The software does not hold funds; that organisation does, including any surplus when gifts exceed a bill. Decide in writing what happens to a surplus if the rescuer has no next bill.
 2. **Give people accounts.** The demo has no sign-in. Whoever opens the page is the fundraiser, the bill checker and the payer at once, and "a bill is checked by someone else" compares typed names. A real deployment needs staff accounts, with adding a bill, checking a bill, recording a payout and releasing a held gift as separate permissions.
 3. **Open a real payment provider account** in the collecting organisation's name. Point the server's adapter at the provider's production address, make test payments in the provider's test mode first, and run the existing tests against it. At Billplz, bank transfer (FPX) works from the first day, while cards and the wallet group, where its price list shows DuitNow QR, need a separate application: apply early, because small gifts are cheapest by QR. A refund there is a separate transfer the organisation sends back to the donor, and it cannot be reversed (sources in `docs/unit-economics.md`).
-4. **Turn off browser-only mode** and remove the "demo space" idea: one organisation, one ledger, backed up.
+4. **Turn off browser-only mode**, with the offer of it that the "Not connected" note makes when the server gives no answer (`site/js/app.js`), and remove the "demo space" idea: one organisation, one ledger, backed up.
 5. **Move the site off GitHub Pages.** GitHub's terms say Pages is not for sites that handle sensitive transactions or run as an online business.
 6. **Send appeals through a channel donors agreed to.** The demo writes the links and messages but sends nothing. Keep the opt-out list with the gift log: a donor who clicks “Don’t ask me again” must stay off every later list.
 7. **Keep two jobs staffed.** Someone must check each new bill against its invoice and with the clinic. Someone must look at gifts held for review and record payouts to clinics. Neither job is automated, on purpose.
@@ -59,15 +61,24 @@ Each of these needs a developer, and some need a lawyer or an accountant first (
 
 ## D. What to watch
 
-None of this is switched on today. Each line says what it would take.
+The repository carries its own watch. `scripts/monitor.mjs` reads the public site and the server's `/api/health` and nothing else, and GitHub runs it every hour (`.github/workflows/monitor.yml`). One run checks that the site answers, that every file of the site loads, that the model online is the file in the repository, that the server answers pages from the site, reaches its database and has its signing secret, and how much of the day's free allowance is used. A failed run shows red under the repository's **Actions** tab, with a table that says which check failed.
 
-| What | Why | How | State |
+| What | Why | How | State on 23 December 2026 |
 |---|---|---|---|
-| The site answers | Judges and donors must be able to open it | Any free uptime checker pointed at the site's address, alerting by email | **To be configured** by the owner |
-| The server answers | In server mode nothing is recorded while it is down | The same checker pointed at `<server address>/api/health`, which also reports the day's usage. On a `workers.dev` address the checker must send a name of its own in its `User-Agent`, or Cloudflare may refuse it with "error 1010" | **To be configured**, after the server is deployed |
-| The day's free allowance | Past it the server stops until 08:00 Malaysia time | The numbers in `/api/health`, and Cloudflare's dashboard | **To be configured**, after the server is deployed |
+| The site answers | Judges and donors must be able to open it | The hourly watch | **Ready, not yet switched on.** GitHub runs a schedule from the default branch only, so the hourly runs start when the file reaches `main`. It has run once on GitHub's machine, on 23 December 2026 (run 51173705641 under Actions): every check passed, and the server answered that machine in 0.7 seconds |
+| The server answers | In server mode nothing is recorded while it is down | The hourly watch, which says what it is in its `User-Agent`, as a `workers.dev` address requires | The same |
+| The model online is the notebook's export | A stale or damaged model file would rank the wrong people | The hourly watch compares the public file with the one in the repository, byte for byte | The same |
+| The day's free allowance | Past it the server stops until 08:00 Malaysia time | The hourly watch warns at 80% and fails at 100%; Cloudflare's dashboard has the billed counts | The same |
+| The server runs the code in the repository | A fix that is not deployed protects nobody | The hourly watch warns when the versions differ | The same. Today it warns: online 1.0.0, repository 1.0.2 |
 | Spending | No paid service is used, so there is nothing to cap today | If a paid plan or a paid message service is added: a hard monthly limit and an alert, set in that service's own billing page, before the first message | Not needed yet |
 | Gifts held for review, bills waiting for a check | They need a person | The "Bills and ledger" page lists both | Manual |
+
+Four things the owner should know about the watch:
+
+1. **Who hears about a failure.** GitHub emails the person who created the workflow file or last changed its schedule, if that person's notification settings allow it (GitHub, Settings, Notifications, Actions). Whether that email arrives has not been seen yet. To be sure, open the Actions tab once a week during the judging period.
+2. **It can stop by itself.** GitHub pauses a schedule in a public repository after 60 days without a commit, and writes to the owner first. Any commit, or the "Enable workflow" button under Actions, starts it again. This is from GitHub's documentation as the assistant knows it; the page was not opened during this project.
+3. **It is not exact.** A scheduled run can start late when GitHub is busy, and one lost connection is retried once before it counts as a failure.
+4. **To run it by hand:** `node scripts/monitor.mjs`, or the "Run workflow" button under Actions, Monitor.
 
 ## E. Questions for local professionals
 
@@ -88,7 +99,7 @@ We are not lawyers or accountants. Please put these to people who are, in Malays
 
 ## F. Updating, going back and recovering
 
-The steps for the server come from Cloudflare's documentation (read 22 December 2026). **We have not carried them out: the server is not deployed.** The steps for the site are the ones used to publish the demo.
+The steps for the server come from Cloudflare's documentation (read 22 December 2026). The owner deployed the server with them on 23 December 2026. **Going back to an earlier version of the server and restoring its database have not been carried out.** The steps for the site are the ones used to publish the demo.
 
 **Update the site.** Change the files in `site/`, then run `bash scripts/publish-pages.sh` from the repository's main folder. The script runs the tests first and publishes nothing if one fails. The new version is usually online within a few minutes. Publishing does not touch what visitors have stored in their own browsers.
 
@@ -110,7 +121,8 @@ This overwrites the database. Every ledger line written after that minute disapp
 
 | What you see | What it means | What to do |
 |---|---|---|
-| The footer says "Not connected", and pages say nothing was recorded | The server did not answer. The site shows nothing as recorded while that lasts | Open `<the server's address>/api/health`. If the day's free allowance is used up, the server answers again at 08:00 Malaysia time. Otherwise look at the Worker's page in Cloudflare's dashboard |
+| A red note at the top says "Not connected", and pages say nothing was recorded | The server did not answer. The site shows nothing as recorded while that lasts. From that note a visitor can choose the browser-only demo for the next 12 hours | Open `<the server's address>/api/health`. If the day's free allowance is used up, the server answers again at 08:00 Malaysia time. Otherwise look at the Worker's page in Cloudflare's dashboard |
+| A yellow note at the top says "Browser-only demo" | Someone using this browser chose it from the "Not connected" note. What it shows is a ledger kept in this browser, not the server's | Click **Try the server again** in that note. The choice also ends by itself after 12 hours |
 | "Verify the chain" names an entry that does not match its fingerprint | A stored ledger line was changed after it was written. The app records no payout while this lasts | Record nothing. In the demo, click **Reset the demo**. With real data, put the database back to a time before the change and compare with the provider's list, as above |
 | A donor's link says it has been changed, has expired, or cannot be read | The link was altered or cut off, is older than 30 days, or the server's secret was replaced after the link was made | Create a new appeal for that donor. An old link cannot be made valid again |
 | The list says the model could not be loaded and that it is ranked by the hand rule | `site/model/model.json` is missing, or is a file the app cannot check | Publish again from a version whose tests pass. The app never shows scores from a file it could not check |

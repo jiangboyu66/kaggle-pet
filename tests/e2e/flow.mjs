@@ -60,7 +60,7 @@ async function payAs(page, button, { wait = 2100 } = {}) {
 }
 
 try {
-  const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 }, deviceScaleFactor: Number(process.env.SHOT_SCALE ?? 1), locale: 'en-GB' }); // SHOT_SCALE=2 for pictures people will look at
+  const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 }, deviceScaleFactor: Number(process.env.SHOT_SCALE ?? 1), locale: 'en-GB', timezoneId: 'Asia/Kuala_Lumpur' }); // SHOT_SCALE=2 for pictures people will look at
   const page = watch(await ctx.newPage());
 
   // 1. A first visit needs no file and no reading: the made-up campaign is already there. The other pages say what to do.
@@ -649,7 +649,8 @@ try {
   for (const width of [1280, 390, 360]) {
     await page.setViewportSize({ width, height: 900 });
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), `the about page does not scroll sideways at ${width}px`);
-    assert.ok(await page.evaluate(() => [...document.querySelectorAll('main .table-wrap')].every((w) => w.scrollWidth <= w.clientWidth)), `every table on the about page fits at ${width}px`);
+    assert.deepEqual(await page.evaluate(() => [...document.querySelectorAll('main .table-wrap')].filter((w) => w.scrollWidth > w.clientWidth)
+      .map((w) => `${w.closest('[id]')?.id ?? '?'}: “${w.querySelector('tr').innerText.replace(/\s+/g, ' ').slice(0, 50)}” is ${w.scrollWidth - w.clientWidth}px too wide`)), [], `every table on the about page fits at ${width}px`);
     if (shots) await page.screenshot({ path: `${shots}/about-${width}.png`, fullPage: true });
   }
   await page.setViewportSize({ width: 1280, height: 900 });
@@ -695,12 +696,12 @@ try {
   await p3.getByText(/Added Gave Today\. Ranked 2 of 2: Thank, don’t ask\. Gave today\./).waitFor();
   // Someone whose consent is not known is kept on the list and never asked.
   await p3.getByRole('button', { name: 'Add a donor by hand' }).click();
-  await p3.getByLabel('Name or ID').fill('Not Sure');
+  await p3.getByLabel('Name or ID').fill('Not Sure N.');                // a name that ends in a full stop is not given a second one
   await p3.getByLabel('No, or not sure').check();
   await p3.getByRole('button', { name: 'Save donor' }).click();
-  await p3.getByText(/Added Not Sure\. Ranked \d of 3: No consent\. Nothing on file says this donor has agreed to be contacted\./).waitFor();
-  await p3.locator('table.plan tbody tr', { hasText: 'Not Sure' }).locator('.badge.no_consent').waitFor();
-  assert.equal(await p3.locator('table.plan tbody tr', { hasText: 'Not Sure' }).getByRole('button', { name: 'Create appeal' }).count(), 0);
+  await p3.getByText(/Added Not Sure N\. Ranked \d of 3: No consent\. Nothing on file says this donor has agreed to be contacted\./).waitFor();
+  await p3.locator('table.plan tbody tr', { hasText: 'Not Sure N.' }).locator('.badge.no_consent').waitFor();
+  assert.equal(await p3.locator('table.plan tbody tr', { hasText: 'Not Sure N.' }).getByRole('button', { name: 'Create appeal' }).count(), 0);
   await clean(p3, 'dates in Kuala Lumpur before 08:00');
   await kl.close();
 
