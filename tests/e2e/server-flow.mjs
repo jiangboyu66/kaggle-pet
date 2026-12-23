@@ -19,7 +19,7 @@ import { extname, join, normalize } from 'node:path';
 import assert from 'node:assert/strict';
 
 const ROOT = new URL('../../site/', import.meta.url).pathname, SERVER = new URL('../../server/', import.meta.url).pathname;
-const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.woff2': 'font/woff2', '.txt': 'text/plain' };
+const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.woff2': 'font/woff2', '.webp': 'image/webp', '.txt': 'text/plain' };
 const DEPLOYED = (process.env.API ?? '').replace(/\/+$/, ''), PUBLIC_SITE = process.env.SITE ? process.env.SITE.replace(/\/?$/, '/') : '';
 if (!DEPLOYED !== !PUBLIC_SITE) { console.error('API and SITE go together: a deployed server answers only the site it was set up for.'); process.exit(2); }
 

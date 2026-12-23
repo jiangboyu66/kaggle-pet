@@ -13,7 +13,7 @@ import { existsSync } from 'node:fs';
 import { extname, join, normalize } from 'node:path';
 
 const ROOT = new URL('../site/', import.meta.url).pathname;
-const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.woff2': 'font/woff2', '.txt': 'text/plain' };
+const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.woff2': 'font/woff2', '.webp': 'image/webp', '.txt': 'text/plain' };
 const PUBLIC = process.env.SITE_URL ? process.env.SITE_URL.replace(/\/*$/, '/') : '';
 let site = null;
 if (!PUBLIC) {

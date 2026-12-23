@@ -4,18 +4,18 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Second Gift: help with one vet bill</title>
-<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23b93a0b'/%3E%3Cg transform='translate(16 16.4) scale(1.12) translate(-16 -16.6)'%3E%3Cg fill='none' stroke='%23fff' stroke-width='2.3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M16 15.2C13 9.2 6.6 9.4 7 14c.4 4.2 6 4 9 1.2Z'/%3E%3Cpath d='M16 15.2c3-6 9.4-5.8 9-1.2-.4 4.2-6 4-9 1.2Z'/%3E%3Cpath d='M16 15.2 12.2 23.4M16 15.2l3.8 8.2'/%3E%3C/g%3E%3Ccircle cx='16' cy='15.2' r='2.2' fill='%23fff'/%3E%3C/g%3E%3C/svg%3E">
-<meta name="theme-color" content="#282828">
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23547546'/%3E%3Cg transform='translate(16 16.4) scale(1.12) translate(-16 -16.6)'%3E%3Cg fill='none' stroke='%23fff' stroke-width='2.3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M16 15.2C13 9.2 6.6 9.4 7 14c.4 4.2 6 4 9 1.2Z'/%3E%3Cpath d='M16 15.2c3-6 9.4-5.8 9-1.2-.4 4.2-6 4-9 1.2Z'/%3E%3Cpath d='M16 15.2 12.2 23.4M16 15.2l3.8 8.2'/%3E%3C/g%3E%3Ccircle cx='16' cy='15.2' r='2.2' fill='%23fff'/%3E%3C/g%3E%3C/svg%3E">
+<meta name="theme-color" content="#1f2933">
 <!-- The opening line is styled here and the stylesheet is asked for after it, in the body, so that on a slow phone
      these words are on screen as soon as this file has arrived. Same values as css/style.css; a test keeps them equal. -->
 <style>
 *{box-sizing:border-box}
-body{margin:0;background:#fcfbf9;color:#262626;font:16px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif}
+body{margin:0;background:#eef1f4;color:#27323c;font:16px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif}
 main{max-width:520px;margin:0 auto;padding:1.25rem 1rem 1rem}
-.opening{margin:.4em 0 .8em;color:#595959}
+.opening{margin:.4em 0 .8em;color:#5b6670}
 .skeleton{display:grid;gap:.7rem;margin:1rem 0}
-.skeleton span{display:block;height:1rem;border-radius:8px;background:#f2ede9}
-.skeleton span:nth-child(1){height:8.5rem;border-radius:16px}.skeleton span:nth-child(2){width:78%;height:1.6rem}.skeleton span:nth-child(4){width:62%}
+.skeleton span{display:block;height:1rem;border-radius:8px;background:#dde3e9}
+.skeleton span:nth-child(1){height:11rem;border-radius:18px}.skeleton span:nth-child(2){width:78%;height:1.6rem}.skeleton span:nth-child(4){width:62%}
 </style>
 <!-- Every module this page needs, so the browser fetches them together and not one import at a time. tests/pages.test.mjs keeps the list true. -->
 <link rel="modulepreload" href="config.js">
@@ -32,9 +32,9 @@ main{max-width:520px;margin:0 auto;padding:1.25rem 1rem 1rem}
 <link rel="modulepreload" href="js/gateway.js">
 <link rel="modulepreload" href="js/remote.js">
 <!-- The heading font is asked for last, after everything the page needs to work: no heading is shown before that code has run. -->
-<link rel="preload" href="fonts/dm-serif-display-latin.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="fonts/geist-bold-latin.woff2" as="font" type="font/woff2" crossorigin>
 </head>
-<body>
+<body class="donor">
 <main class="narrow"><div id="app" aria-live="polite"><p class="opening muted">Opening the appeal…</p><div class="skeleton" aria-hidden="true"><span></span><span></span><span></span><span></span></div></div></main>
 <link rel="stylesheet" href="css/style.css">
 <script type="module" src="js/ui/give.js"></script>
