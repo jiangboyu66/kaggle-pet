@@ -94,6 +94,10 @@ test("the donor page paints its opening line from styles of its own, which are t
   const inline = head.match(/<style>([\s\S]*?)<\/style>/)?.[1];
   assert.ok(inline, 'the head carries the few styles the opening line needs');
   assert.ok(Buffer.byteLength(inline) < 1000, 'and they stay few');
+  // They must never outrank the stylesheet on the page the script draws later: no ids, and classes only the opening line has.
+  const selectors = inline.replace(/\{[^}]*\}/g, ',').split(',').map((s) => s.trim()).filter(Boolean);
+  for (const s of selectors) assert.match(s, /^(\*|body|main|\.opening|\.skeleton( span(:nth-child\(\d\))?)?)$/, `“${s}” is a selector that only the opening line, or everything, can match`);
+  assert.ok(/<p class="opening [^"]*">Opening the appeal/.test(body), 'the opening line carries the class those styles name');
   // Same values as the stylesheet, so nothing moves or changes colour when it arrives.
   const token = (name) => css.match(new RegExp(`--${name}:([^;]+);`))[1].trim();
   const squeeze = (s) => s.replace(/var\(--([a-z-]+)\)/g, (_, n) => token(n)).replace(/\s+/g, '').replace(/;}/g, '}');

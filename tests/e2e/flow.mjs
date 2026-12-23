@@ -207,6 +207,14 @@ try {
   await phone.getByRole('button', { name: 'Give RM 50' }).waitFor();
   await clean(phone, 'donor page');
   assert.ok(await phone.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), 'the donor page fits a phone');
+  // The page's own first-paint styles were for its opening line only. Once the appeal is drawn they must change nothing:
+  // the greeting looks as the same paragraph would outside the part of the page those styles could reach.
+  assert.deepEqual(await phone.evaluate(() => {
+    const look = (el) => { const c = getComputedStyle(el); return [c.color, c.marginTop, c.marginBottom, c.fontWeight].join(' '); };
+    const real = document.querySelector('#app > p.greeting'), probe = document.body.appendChild(Object.assign(document.createElement('p'), { className: 'greeting' }));
+    const same = look(real) === look(probe); probe.remove();
+    return { opening: document.querySelectorAll('.opening, .skeleton').length, greeting: same };
+  }), { opening: 0, greeting: true }, 'the opening line is gone and left no style behind');
   await snap(phone, 'donor-page');
   await phone.getByText(/^Hello Judge Test Donor\. Thank you for your gift of RM 50 in /).waitFor();   // the donor is met as someone who gave before, by their whole name
   await phone.getByText('Milo was found weak and feverish').waitFor();
