@@ -75,7 +75,7 @@
 <dialog id="bill-dialog" aria-labelledby="bd-title">
   <form method="dialog" id="bill-form">
     <h2 id="bd-title">Add a vet bill</h2>
-    <p class="small muted">What a rescuer fills in. The bill cannot receive gifts until someone else has checked it with the clinic.</p>
+    <p class="small muted">What a rescuer fills in. The bill cannot receive gifts until someone else has checked it with the clinic. Gifts pay the clinic what is still owed: a bill that is already paid in full cannot be added, and nobody is paid back.</p>
     <div class="form-grid">
       <div><label for="bd-animal">Animal’s name</label><input id="bd-animal" type="text" maxlength="40" required></div>
       <div><label for="bd-kind">Kind</label><select id="bd-kind"></select></div>
@@ -84,6 +84,8 @@
       <div><label for="bd-clinic">Clinic</label><input id="bd-clinic" type="text" maxlength="80" required></div>
       <div><label for="bd-invoice">Invoice number</label><input id="bd-invoice" type="text" maxlength="40" required></div>
       <div><label for="bd-amount">Amount on the invoice (RM)</label><input id="bd-amount" type="number" min="10" max="50000" step="0.01" inputmode="decimal" required></div>
+      <div><label for="bd-paid">Already paid on this invoice (RM)</label><input id="bd-paid" type="number" min="0" max="50000" step="0.01" inputmode="decimal" placeholder="0"></div>
+      <p class="small full" id="bd-owed" role="status" style="margin:0"></p>
       <div><label for="bd-rescuer">Rescuer or shelter</label><input id="bd-rescuer" type="text" maxlength="60" required></div>
       <div class="full"><label for="bd-photo">Photo (optional)</label><input id="bd-photo" type="file" accept="image/*"><p class="small muted" style="margin:.2rem 0 0">Shrunk and kept in this browser only. Use a picture you took yourself.</p></div>
     </div>

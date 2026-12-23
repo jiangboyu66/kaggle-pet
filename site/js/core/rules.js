@@ -72,6 +72,18 @@ export function giftToCover(needSen, preset = FEE_PRESETS.billplz_basic, tipSen 
   return sen;
 }
 
+/**
+ * The amounts to offer for one bill: the donor's own, but none above what the bill still needs. Where one was above it,
+ * the last amount becomes the gift that covers the rest of the bill after the provider's fee. A fixed rule, not a model.
+ * @returns {{ladder:number[], coverSen:number, fitted:boolean}} `fitted` is true when an amount was lowered
+ */
+export function fitLadder(ladder, needSen, preset = FEE_PRESETS.billplz_basic) {
+  if (!(needSen > 0)) return { ladder: [...ladder], coverSen: 0, fitted: false };
+  const coverSen = giftToCover(needSen, preset), under = ladder.filter((a) => a < coverSen);
+  const fitted = under.length < ladder.length && ladder.some((a) => a > coverSen);
+  return { ladder: under.length < ladder.length ? [...under, coverSen] : [...ladder], coverSen, fitted };
+}
+
 function niceSen(sen) {
   const rm = sen / 100;
   const step = rm < 50 ? 5 : rm < 200 ? 10 : 50;
@@ -106,6 +118,7 @@ export function askLadder(lastGiftSen) {
  *   estimate after fees and message cost; 'rule' by the largest past gift alone. Without a model the mode is 'rule'.
  *   Whenever the model is loaded, in every mode, a donor whose expected gift does not cover the message is skipped.
  *   responseRate: the share of past donors who give when asked, for this group and this channel (0.02 = 2 in 100).
+ *   responseAsks: how many asks that share rests on, when known. With it, zero is an answer ("nobody gave") and not "no figure".
  *   The model's chances are rescaled so that their average over the file equals it. Leave it out to keep the level
  *   the model learned from the test data. Rescaling does not change the order of donors, only who is worth a paid message.
  * @returns {object[]} one row per donor, best first
@@ -138,7 +151,13 @@ export function planAsks(model, donors, opts) {
 
   const scored = rows.filter((r) => r.modelChance !== undefined);
   const meanChance = scored.length ? scored.reduce((t, r) => t + r.modelChance, 0) / scored.length : 0;
-  const scale = opts.responseRate > 0 && meanChance > 0 ? opts.responseRate / meanChance : 1;
+  // The group's own level, where they gave one. A figure that rests on a known number of asks is pulled towards the
+  // model's level by half a gift, as in `responseLevel`: "0 gifts of 100 asks" lowers every chance and makes none of them zero.
+  const typed = Number.isFinite(opts.responseRate) && opts.responseRate >= 0 ? Math.min(1, opts.responseRate) : null;
+  const sample = opts.responseAsks > 0 ? opts.responseAsks : 0;
+  const level = typed === null || !(meanChance > 0) || !(typed > 0 || sample > 0) ? null
+    : sample ? (typed * sample + LEVEL_PRIOR_GIFTS) / (sample + LEVEL_PRIOR_GIFTS / meanChance) : typed;
+  const scale = level === null ? 1 : level / meanChance;
   for (const row of scored) {
     row.chance = Math.min(1, row.modelChance * scale);
     row.expectedSen = row.chance * row.sizeSen;
@@ -175,7 +194,7 @@ export function planAsks(model, donors, opts) {
   // People to ask come first, then the rest grouped by reason. Within a group the best stay on top.
   const group = { ask: 0, over_budget: 1, not_worth_it: 2, long_lapsed: 3, too_recent: 4, opted_out: 5, no_consent: 6, no_history: 7 };
   return [...ranked, ...rows.filter((r) => r.settled)]
-    .map((r, i) => ({ ...r, mode, hasModel: !!model, order: i, responseScale: scale, meanModelChance: meanChance }))
+    .map((r, i) => ({ ...r, mode, hasModel: !!model, order: i, responseScale: scale, meanModelChance: meanChance, levelUsed: level }))
     .sort((x, y) => group[x.decision] - group[y.decision] || x.order - y.order);
 }
 
@@ -223,6 +242,37 @@ export function modelBeatsRule(outcomes, { share = 0.2, minAsks = RANKING_MIN_AS
   return { verdict: lo > 0 ? 'model_ahead' : hi < 0 ? 'rule_ahead' : 'no_clear_difference', asks: n, diff, lo, hi, model: model / k, rule: rule / k };
 }
 
+/** A 95% Wilson interval for `gifts` out of `n`. */
+function wilson(gifts, n) {
+  const z = 1.96, p = gifts / n, denom = 1 + (z * z) / n;
+  const centre = (p + (z * z) / (2 * n)) / denom, half = (z * Math.sqrt((p * (1 - p)) / n + (z * z) / (4 * n * n))) / denom;
+  return { lo: Math.max(0, centre - half), hi: Math.min(1, centre + half) };
+}
+
+/**
+ * Reads what a fundraiser typed about their own results: gifts per 100 asks and, if they know it, how many asks that
+ * rests on. Three things are kept apart: nothing typed (`none`), something that cannot be a figure (`invalid`), and an
+ * answer (`ok`), which may be zero. Zero with no number of asks is read as "0 gifts of 100 asks": the cautious reading,
+ * and said on the page. What the plan then uses is in `planAsks` (opts.responseRate, opts.responseAsks).
+ * @param {string|number|null} rawRate  gifts per 100 asks
+ * @param {string|number|null} rawAsks  how many asks, optional
+ */
+export function ownResponse(rawRate, rawAsks) {
+  const text = (v) => (v === null || v === undefined ? '' : String(v).trim()), r = text(rawRate), a = text(rawAsks);
+  if (r === '' && a === '') return { state: 'none' };
+  if (r === '') return { state: 'invalid', problem: 'Gifts per 100 asks is empty. Fill it in, or clear the number of asks too.' };
+  const per100 = Number(r);
+  if (!Number.isFinite(per100) || per100 < 0 || per100 > 100) return { state: 'invalid', problem: `Gifts per 100 asks: enter a number from 0 to 100. “${r}” cannot be used.` };
+  let asks = null;
+  if (a !== '') {
+    asks = Number(a);
+    if (!Number.isInteger(asks) || asks < 1 || asks > 10_000_000) return { state: 'invalid', problem: `Number of asks: enter a whole number from 1 to 10,000,000. “${a}” cannot be used.` };
+  }
+  const assumedAsks = asks === null && per100 === 0, n = asks ?? (assumedAsks ? LEVEL_MIN_ASKS : null);
+  const gifts = n === null ? null : (per100 / 100) * n;
+  return { state: 'ok', per100, asks: n, assumedAsks, gifts, ...(n === null ? { lo: null, hi: null } : wilson(gifts, n)) };
+}
+
 /** A group's own response level is offered as a setting once this many asks have an outcome. */
 export const LEVEL_MIN_ASKS = 100;
 /** Strength of the pull towards the test-data level, in gifts. Chosen in the notebook (section 8). */
@@ -240,9 +290,7 @@ export function responseLevel(outcomes) {
   const expected = outcomes.reduce((t, o) => t + (o.modelChance ?? 0), 0);
   const base = { asks: n, gifts, expected, minAsks: LEVEL_MIN_ASKS, smoothed: (gifts + LEVEL_PRIOR_GIFTS) / (expected + LEVEL_PRIOR_GIFTS) };
   if (!n) return { ...base, rate: null, lo: null, hi: null, ratio: null };
-  const z = 1.96, p = gifts / n, denom = 1 + (z * z) / n;
-  const centre = (p + (z * z) / (2 * n)) / denom, half = (z * Math.sqrt((p * (1 - p)) / n + (z * z) / (4 * n * n))) / denom;
-  return { ...base, rate: p, lo: Math.max(0, centre - half), hi: Math.min(1, centre + half), ratio: expected > 0 ? gifts / expected : null };
+  return { ...base, rate: gifts / n, ...wilson(gifts, n), ratio: expected > 0 ? gifts / expected : null };
 }
 
 /**

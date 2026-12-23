@@ -82,7 +82,7 @@
             <input id="upload" type="file" accept=".csv,text/csv,text/plain" hidden>
             <div id="log-status" role="status"></div>
             <p class="small muted" style="margin:1rem 0 .4rem">The file is not uploaded anywhere. This is a public demo: try it with made-up or anonymised rows, not with real donors. <button id="clear-donors" class="link" type="button">Clear</button> takes everybody off the list.</p>
-            <details class="small muted" id="csv-help"><summary>What the CSV should look like</summary><p>A CSV with one row per gift: who gave, the date and the amount. Column names in English or Malay are recognised (<code>donor_id</code>, <code>name</code>, <code>nama</code>, <code>date</code>, <code>tarikh</code>, <code>amount</code>, <code>jumlah</code> and the like); if yours are not, the page asks you to point at them. Dates can be 2026-01-31 or 31/01/2026. A <code>consent</code> column with yes or no keeps everyone who did not say yes off the list.</p></details>
+            <details class="small muted" id="csv-help"><summary>What the CSV should look like</summary><p>A CSV with one row per gift: who gave, the date and the amount. Column names in English or Malay are recognised (<code>donor_id</code>, <code>name</code>, <code>nama</code>, <code>date</code>, <code>tarikh</code>, <code>amount</code>, <code>jumlah</code> and the like); if yours are not, the page asks you to point at them. Dates can be 2026-01-31 or 31/01/2026. A <code>consent</code> column with yes or no keeps everyone who did not say yes off the list. Without that column you can look at the list, but nobody from the file is asked until a named person records that they all agreed.</p></details>
           </div>
           <div class="question" data-q="people" data-step="People" role="group" aria-labelledby="h-people" hidden>
             <h3 id="h-people">How many people can you ask this month?</h3>
@@ -109,10 +109,11 @@
             <h3 id="h-figures">Do you know how your donors respond?</h3>
             <p>Nobody does until they have asked some. While both fields are empty, the money is shown as a range between the two organisations the model was tested on.</p>
             <div class="fields">
-              <div><label for="response">Gifts per 100 asks</label><input id="response" type="number" min="0.01" max="100" step="0.1" inputmode="decimal" placeholder="auto"></div>
+              <div><label for="response">Gifts per 100 asks</label><input id="response" type="number" min="0" max="100" step="0.1" inputmode="decimal" placeholder="auto"></div>
+              <div><label for="response-asks">Out of how many asks? <span class="muted">(optional)</span></label><input id="response-asks" type="number" min="1" max="10000000" step="1" inputmode="numeric" placeholder="not known"></div>
               <div><label for="typical">Typical gift (RM)</label><input id="typical" type="number" min="1" max="10000" step="1" inputmode="decimal" placeholder="auto"></div>
             </div>
-            <p class="small muted" style="margin:1rem 0 0">“Gifts per 100 asks” is how many past donors give when you ask them. A low figure means a paid message stops being worth sending to small donors.</p>
+            <p class="small muted" style="margin:1rem 0 0">“Gifts per 100 asks” is how many past donors give when you ask them. A low figure means a paid message stops being worth sending to small donors. Zero is an answer too: say how many asks it rests on, or the app reads it as none of 100.</p>
           </div>
           <div id="settings-note"></div>
           <div class="quiz-foot">
@@ -129,6 +130,7 @@
       <div class="shelf-head"><h2 id="h-list">Who to ask this month</h2><button class="dark" id="change-answers" type="button">Change your answers</button></div>
       <div class="chips" id="answers" role="group" aria-label="What this list rests on"></div>
       <ul class="circles" id="summary"></ul>
+      <p class="small muted" id="figure-source"></p>
       <div id="notes"></div>
       <div class="finder" id="finder">
         <div class="tabs" id="tabs" role="group" aria-label="Which donors to show"></div>
@@ -143,8 +145,8 @@
   <section class="band" aria-labelledby="h-add">
     <div class="wrap">
       <div class="band-text">
-        <h2 id="h-add">Paid a vet bill from your own pocket?</h2>
-        <p>Put it on file. Once a second person has checked the invoice with the clinic, past donors can be asked to help with it, and you can follow every ringgit on the ledger.</p>
+        <h2 id="h-add">A vet bill you still owe the clinic?</h2>
+        <p>Put it on file. Once a second person has checked with the clinic what is still unpaid, past donors can be asked to help with it, and you can follow every ringgit on the ledger. The money goes to the clinic. A bill you have already paid in full cannot be raised again.</p>
         <a class="pill sun go" href="ledger.html#add">Add a vet bill</a>
       </div>
       <div class="mosaic" aria-hidden="true"><img src="img/photos/band-calico.webp" alt="" width="480" height="640" loading="lazy"><img src="img/photos/band-dog.webp" alt="" width="480" height="640" loading="lazy"><img src="img/photos/band-tuxedo.webp" alt="" width="480" height="640" loading="lazy"></div>
