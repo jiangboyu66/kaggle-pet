@@ -64,9 +64,12 @@ test('every page fetches the heading font the stylesheet names, and the font is 
   for (const page of PAGES) {
     const html = await read(page);
     if (page === 'give.html') {
-      // The donor's page is the one opened on slow phones. Measured on the public demo with a slowed processor and a
-      // 400 kbit/s line, preloading the font there put first text 0.9 s later; without it the font arrives after the page works.
-      assert.ok(!/rel="preload"/.test(html), 'the donor page does not preload the font: it must not compete with what makes the page usable');
+      // The donor's page is the one opened on slow phones, and it shows no heading until its code has run. So the font is
+      // asked for after that code, not before it. Measured on the public demo (slowed processor, 400 kbit/s): asked for
+      // first, the font put the Give button 0.4 s later; not asked for until a heading was drawn, it was still on its
+      // way when the page was already usable, so the heading would change face in front of the donor.
+      assert.ok(html.includes(`<link rel="preload" href="${fonts[0]}" as="font" type="font/woff2" crossorigin>`), 'the donor page asks for the font');
+      assert.ok(html.indexOf('rel="preload"') > html.lastIndexOf('rel="modulepreload"'), 'the donor page asks for the font after the code it needs to work');
       continue;
     }
     assert.ok(html.includes(`<link rel="preload" href="${fonts[0]}" as="font" type="font/woff2" crossorigin>`), `${page} preloads the font, so a heading does not change face after it is shown`);
