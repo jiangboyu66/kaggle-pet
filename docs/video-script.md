@@ -2,13 +2,13 @@
 
 ## What is ready
 
-`scripts/make-walkthrough.mjs` films the product as it runs and writes `walkthrough.mp4`: 2 minutes 50 seconds, 1920×1080, no sound, with the words below shown as captions under the picture. Run it with `npm run film -- <folder>` (it needs Chrome and ffmpeg). With `BASE=<address of the public demo>` it films the public demo, after checking that the demo serves exactly the files in `site/`.
+`scripts/make-walkthrough.mjs` films the product as it runs and writes `walkthrough.mp4`: 2 minutes 51 seconds, 1920×1080, no sound, with the words below shown as captions under the picture. Run it with `npm run film -- <folder>` (it needs Chrome and ffmpeg). With `BASE=<address of the public demo>` it films the public demo, after checking that the demo serves exactly the files in `site/`.
 
-The film of 23 December 2026 was shot that way, against https://jiangboyu66.github.io/kaggle-pet/, so the address bar and the appeal link in the picture are the public ones. It was shot again that afternoon, after the pages got a new look, and once more at 19:30 Malaysia time, after they got the second one; the words and their order did not change. The demo was in server mode: the link in the picture was signed by the deployed server, the simulated bank that confirms the payment runs there, and the ledger lines shown are the ones the server holds. The script reads the mode from the pages and uses the captions that are true for it; filmed against a copy in browser-only mode, four captions differ.
+The film of 23 December 2026 was shot that way, against https://jiangboyu66.github.io/kaggle-pet/, so the address bar and the appeal link in the picture are the public ones. It was shot again each time the pages got a new look that day, the last time at 23:21 Malaysia time with the third one; the words and their order did not change. The demo was in server mode: the link in the picture was signed by the deployed server, the simulated bank that confirms the payment runs there, and the ledger lines shown are the ones the server holds. The script reads the mode from the pages and uses the captions that are true for it; filmed against a copy in browser-only mode, four captions differ.
 
-Everything the product shows in the film is real: a browser opens the pages, clicks, types and pays through the simulated checkout, and each picture is a screenshot of that browser. The film adds only its own frame: the caption band, the pointer, the outline of a phone, the bubble around the message the app wrote, two charts copied from the notebook, the cost table read from `docs/writeup.md`, and the closing card.
+Everything the product shows in the film is real: a browser opens the pages, clicks, types and pays through the simulated checkout, and each picture is a screenshot of that browser. The film adds only its own frame: the caption band, the pointer, the outline of a phone, the bubble around the message the app wrote, two charts copied from the notebook, the cost table read from `docs/writeup.md`, and the closing card with one of the site's photographs.
 
-Before the camera starts, the script puts one vet bill on file through the product's own form (Comel, a cat, RM 260 at a made-up clinic). The film opens with that bill waiting to be checked.
+Before the camera starts, the script puts one vet bill on file through the product's own form (Comel, a cat, RM 260 at a made-up clinic). The film opens on the first page, then goes to that bill, which is waiting to be checked. It has no photograph on purpose: a photograph somebody adds stays in their own browser, so a donor on another device would see the drawing of a cat, and the film should not promise more. The gift in part 3 goes to Milo, one of the four bills the demo starts with, which has a photograph. All photographs in the film are public-domain stock pictures (`docs/third-party.md`); the closing card says so.
 
 The film has five parts, in the order the judges' first pass needs: the problem and who pays, a new input that changes the decision, a simulated payment recorded once, the tests with the ranges where the model loses, and cost and limits.
 
@@ -41,30 +41,30 @@ Either way: upload to YouTube as Public or Unlisted, then open the link in a pri
 | 0:05–0:10 | 1 · The problem, and who pays | Second Gift asks the right past donors to pay one vet bill. |
 | 0:10–0:16 | 1 · The problem, and who pays | A second person checks each bill with the clinic before it can take gifts. |
 | 0:16–0:21 | 1 · The problem, and who pays | The money goes to the clinic, never to a person. |
-| 0:22–0:30 | 2 · A new input changes the decision | From a gift log, a small model in the browser orders past donors by what one ask should bring in. |
-| 0:30–0:37 | 2 · A new input changes the decision | Here is a donor it has never seen: three gifts, the last fourteen months ago. |
+| 0:22–0:31 | 2 · A new input changes the decision | From a gift log, a small model in the browser orders past donors by what one ask should bring in. |
+| 0:31–0:37 | 2 · A new input changes the decision | Here is a donor it has never seen: three gifts, the last fourteen months ago. |
 | 0:37–0:44 | 2 · A new input changes the decision | She is asked, for fifty ringgit. The page says who left the list, and why. |
 | 0:44–0:50 | 2 · A new input changes the decision | Next to it: what the one-line hand rule would do with the same donors. |
 | 0:50–0:57 | 2 · A new input changes the decision | Change how many people you can ask, and it says who is no longer asked. |
 | 0:57–1:02 | 2 · A new input changes the decision | People who said no, or never said yes, are set aside. |
 | 1:02–1:09 | 3 · A simulated payment, recorded once | The server signs her personal link; the app writes a short message. The group sends it itself. |
 | 1:09–1:15 | 3 · A simulated payment, recorded once | On her phone: one animal, one checked bill, and what is still missing. |
-| 1:15–1:19 | 3 · A simulated payment, recorded once | She gives fifty ringgit. Payments are simulated: no money moves. |
-| 1:19–1:23 | 3 · A simulated payment, recorded once | Two clicks on pay still make one payment. |
+| 1:15–1:20 | 3 · A simulated payment, recorded once | She gives fifty ringgit. Payments are simulated: no money moves. |
+| 1:20–1:23 | 3 · A simulated payment, recorded once | Two clicks on pay still make one payment. |
 | 1:23–1:28 | 3 · A simulated payment, recorded once | The receipt shows the provider’s fee and what reaches the bill. |
-| 1:28–1:33 | 3 · A simulated payment, recorded once | The server counts a repeated confirmation once and refuses a made-up one. |
-| 1:33–1:39 | 3 · A simulated payment, recorded once | Every step is a new line in the server’s ledger. Nothing is edited. |
+| 1:28–1:34 | 3 · A simulated payment, recorded once | The server counts a repeated confirmation once and refuses a made-up one. |
+| 1:34–1:39 | 3 · A simulated payment, recorded once | Every step is a new line in the server’s ledger. Nothing is edited. |
 | 1:39–1:44 | 3 · A simulated payment, recorded once | The payout goes to the clinic, never above the bill. |
-| 1:44–1:53 | 4 · Does the model help? | Does the model help? On ninety-six thousand unseen donors of a US charity, asking the likeliest givers was no better than random. |
-| 1:53–1:59 | 4 · Does the model help? | Our model raised about ten percent more than the best hand rule. |
-| 1:59–2:08 | 4 · Does the model help? | On a second charity the model alone lost to that rule at the top of the list, by more than a third. |
-| 2:08–2:16 | 4 · Does the model help? | So the app ranks by model and rule together: never clearly behind the rule at any list size, |
-| 2:16–2:25 | 4 · Does the model help? | and not clearly ahead of it at the top of the second list. One later cut went against it. |
+| 1:44–1:54 | 4 · Does the model help? | Does the model help? On ninety-six thousand unseen donors of a US charity, asking the likeliest givers was no better than random. |
+| 1:54–1:59 | 4 · Does the model help? | Our model raised about ten percent more than the best hand rule. |
+| 1:59–2:09 | 4 · Does the model help? | On a second charity the model alone lost to that rule at the top of the list, by more than a third. |
+| 2:09–2:17 | 4 · Does the model help? | So the app ranks by model and rule together: never clearly behind the rule at any list size, |
+| 2:17–2:25 | 4 · Does the model help? | and not clearly ahead of it at the top of the second list. One later cut went against it. |
 | 2:25–2:32 | 5 · Cost and limits | Hosting and inference cost nothing: static files, a free-plan server, a model in the browser. |
 | 2:32–2:39 | 5 · Cost and limits | The real costs are payment fees and paid messages. In the floor case the project fails. |
 | 2:39–2:44 | 5 · Cost and limits | Limits: American test data, simulated payments, and no Malaysian donor asked yet. |
 
-368 words, 2:50 in all. Times are from the run of 23 December 2026 and move by a second or two when the film is made again; `narration.md` and `walkthrough.srt` next to the film hold the exact ones.
+368 words, 2:51 in all. Times are from the run of 23 December 2026 and move by a second or two when the film is made again; `narration.md` and `walkthrough.srt` next to the film hold the exact ones.
 
 ## Where each spoken claim comes from
 

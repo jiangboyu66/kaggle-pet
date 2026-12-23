@@ -10,7 +10,9 @@ Entry for the Kaggle hackathon [PetFinder.my - AI Fur Good](https://www.kaggle.c
 - **Server (optional):** [`server/`](server/README.md)
 - **Tests on GitHub's machines:** [![Tests](https://github.com/jiangboyu66/kaggle-pet/actions/workflows/tests.yml/badge.svg)](https://github.com/jiangboyu66/kaggle-pet/actions/workflows/tests.yml) on every push; an [hourly watch](.github/workflows/monitor.yml) on the public demo and its server
 
-**Independent demo · Simulated payments · No money moves.** The donors are synthetic, and the animals, rescuers and clinics are fictional. This project is not affiliated with or operated by PetFinder.my. It is an evaluation prototype: no rescue group has used it and no Malaysian donor has been asked.
+**Independent demo · Simulated payments · No money moves.** The donors are synthetic, and the animals' stories, the rescuers and the clinics are fictional; the photographs are public-domain stock pictures. This project is not affiliated with or operated by PetFinder.my. It is an evaluation prototype: no rescue group has used it and no Malaysian donor has been asked.
+
+[![The first page: two photographs with the questions the product answers, and the vet bills that need help](docs/media/screenshot-1-first-page.jpg)](https://jiangboyu66.github.io/kaggle-pet/)
 
 ## What it does
 
@@ -78,7 +80,7 @@ Needs Node 22.13 or newer. The site has no build step.
 
 ```sh
 npm install        # only needed for the browser tests and the film
-npm test           # 139 unit tests: notebook-to-JavaScript parity, the ledger, the rules, the server against an in-memory database, the pages' module lists
+npm test           # 140 unit tests: notebook-to-JavaScript parity, the ledger, the rules, the server against an in-memory database, the pages' module lists
 npm run serve      # http://localhost:8080, browser-only mode
 npm run e2e        # a real browser drives the whole flow in browser-only mode
 npm run e2e:server # the same against the server in Cloudflare's local runtime, fundraiser and donor on separate devices (needs `npm install` in server/)
@@ -102,7 +104,7 @@ To rebuild the model, run the notebook; it downloads the two public datasets it 
 | `site/` | The static site. `index.html` (who to ask), `give.html` (donor), `ledger.html` (bills, checking and ledger), `about.html` |
 | `site/js/core/` | Logic with no page code: features, scoring, rules, signed links, payment interface, ledger, abuse checks, CSV reader |
 | `site/model/model.json` | The model, exactly as exported by the notebook |
-| `site/css/style.css`, `site/fonts/`, `site/img/` | The look: one hand-written stylesheet with fifteen Lucide icons inside it (ISC), one heading font (Geist Bold, SIL Open Font License, a 9 KB subset) and seven drawn animals (Fluent Emoji, MIT), all served from the site itself. The palette follows PawPath (MIT). No library, no font service. `docs/third-party.md` names each source and its licence |
+| `site/css/style.css`, `site/fonts/`, `site/img/` | The look: one hand-written stylesheet with three Lucide icons inside it (ISC), two fonts (Bitter for headings, Inter for text, both SIL Open Font License, 34 KB together), eleven public-domain photographs (CC0) and seven drawn animals for bills without a photograph (Fluent Emoji, MIT), all served from the site itself. No library, no font service. `docs/third-party.md` names each source and its licence |
 | `site/config.js` | Where the ledger lives: the public site's address and the server's. Any other copy of the pages runs in browser-only mode |
 | `server/` | The optional server: a Cloudflare Worker and D1 database that sign links, verify payment events and keep the ledger. It imports `site/js/core/` |
 | `notebook/` | The analysis. `.py` is the source (jupytext); `.ipynb` is the executed copy |

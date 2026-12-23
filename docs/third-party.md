@@ -73,7 +73,7 @@ The animals in the photographs are strangers' pets and street animals. They are 
 
 | File in `site/img/photos/` | Where it is shown | Page it came from | Photographer | Bytes | SHA-256 |
 |---|---|---|---|---|---|
-| `hero-cat.webp` | First page, left | https://wordpress.org/photos/photo/9736b17473/ | Monica Vargas | 50,744 | `a66d96e6eba4164a9fd618a79503a707466559566ae54dc73ae650ed4485193c` |
+| `hero-cat.webp` | First page, left; the cover; the film's closing card | https://wordpress.org/photos/photo/9736b17473/ | Monica Vargas | 50,744 | `a66d96e6eba4164a9fd618a79503a707466559566ae54dc73ae650ed4485193c` |
 | `hero-dog.webp` | First page, right | https://wordpress.org/photos/photo/2156b11128/ | spinkay17 | 86,170 | `4c14a7fab459c17fc43356c1ace6b246b2393349da6d2039b717813328706a4f` |
 | `milo.webp` | The bill for Milo | https://wordpress.org/photos/photo/9316aebb3c/ | Ricardo Ulate Alpizar | 50,272 | `a62d1db01e556229c7fb0720b1be544dfc79e57f8945924e4ef890e18fe589e3` |
 | `oyen.webp` | The bill for Oyen; the donor page without a link | https://wordpress.org/photos/photo/4646afe11d/ | Emmanuel Salazar Arias | 40,492 | `ab4927b1971aa5123ec4e8c7b3bd54b12dcdc7e72dfd6a4edbfcf63f8842c0b9` |

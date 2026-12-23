@@ -11,7 +11,7 @@ The hosts say most rescuers pay vet bills from their own pocket, some owe their 
 ## What we built
 
 1. **A rescuer adds a vet bill.** It takes no gifts until a second person has checked the invoice with the clinic.
-2. **The fundraiser's page orders past donors** from a gift log (donor, date, amount) by what one ask should bring in. It sets aside anyone who gave in the last 90 days, opted out, or has no recorded consent. It opens on a made-up campaign: change the number of asks or add a donor, and it says who joins the list, who leaves, and why.
+2. **The fundraiser's page orders past donors** from a gift log (donor, date, amount) by what one ask should bring in. It sets aside anyone who gave in the last 90 days, opted out, or has no recorded consent. It opens on a made-up campaign: change the number of asks or add a donor, and it says who joins, who leaves, and why.
 3. **The donor gets a signed personal link** showing one animal, one checked bill, amounts around their last gift and the cheapest payment method. They can give, skip or opt out.
 4. **The ledger follows the money:** promised, paid, assigned, paid out to the clinic, or refunded, and shows the donor the same steps.
 
@@ -25,7 +25,7 @@ The hosts say most rescuers pay vet bills from their own pocket, some owe their 
 
 ## What is simulated
 
-Payments (a simulated bank). Sending (messages are written, not sent). Donors (synthetic); animals, rescuers and clinics (fictional). The bill checker's identity (a typed name; no sign-in). There are no sponsors.
+Payments (a simulated bank). Sending (messages are written, not sent). Donors (synthetic); animals, rescuers and clinics (fictional; stock photographs). The bill checker's identity (a typed name; no sign-in). There are no sponsors.
 
 **The server** (`server/`: a Cloudflare Worker and database, free plan) signs links, keeps the ledger, and records a gift only from a payment event whose signature, time, amount, currency and payee it has verified, once however often it arrives. The public demo uses it: on 23 December 2026 a real browser drove the public pages end to end on two devices against the deployed server. Its Billplz sandbox adapter has not met the real sandbox. If the server is away, a visitor can choose a browser-only copy, where a page holding the key could forge anything.
 
@@ -66,7 +66,7 @@ Across both charities and four list sizes, the blend was ahead of the rule in si
 
 ## Safeguards
 
-A bill needs a second person's check; one invoice, once. Payouts go only to the bill's clinic, never above the bill, never while the ledger's hash chain fails. Limits apply per device, link and donor; large or instant gifts wait for a person. The server counts those limits itself, refuses a made-up payment confirmation, and its database refuses a second line for one payment (135 automated tests).
+A bill needs a second person's check; one invoice, once. Payouts go only to the bill's clinic, never above the bill, never while the ledger's hash chain fails. Limits apply per device, link and donor; large or instant gifts wait for a person. The server counts those limits itself, refuses a made-up payment confirmation, and its database refuses a second line for one payment (140 automated tests).
 
 The "How it works" page runs scripted attacks in the visitor's browser. Blocked: link replay 297 of 300, many devices 197 of 200, card testing 146 of 150; slow large-amount bots, 100 of 100 held for review; ordinary simulated pledges stopped, 0 of 2,276. A patient bot paying ordinary amounts gets through, and no human has tried to break it.
 
@@ -85,7 +85,7 @@ An active user is a past donor the organisation may contact that month (consente
 
 Mid and High give the response of the two US mailings (1.8% and 5.1% of those asked); nothing here is Malaysian. On those donations the app's 200 raised 1.5 to 3 times what 200 random asks did; the table assumes no such gain.
 
-Hosting and inference are RM 0: static files (77 KB per donor visit), the model in the browser, no paid API. The server runs on Cloudflare's free plan, which allows 100,000 requests a day and fails requests past that instead of billing; measured against a local database, the High case needs about 1,100 a month. People are not costed, as the hosts allow: someone checks each bill and each held gift.
+Hosting and inference are RM 0: static files (133 KB per donor visit), the model in the browser, no paid API. The server runs on Cloudflare's free plan, which allows 100,000 requests a day and fails requests past that instead of billing; measured against a local database, the High case needs about 1,100 a month. People are not costed, as the hosts allow: someone checks each bill and each held gift.
 
 A WhatsApp message (RM 0.35) repays itself only above 1.2% response at RM 30 a gift; the app skips donors below that. FPX's flat RM 1.25 to RM 2.50 takes 6% to 12.5% of a RM 20 gift, DuitNow QR 1.2% to 1.5%, so each amount is routed to the cheaper method. At the Floor, 1,000 donors bring RM 3 and this project fails. Sources: `docs/unit-economics.md`.
 
