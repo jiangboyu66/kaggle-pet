@@ -67,7 +67,7 @@ body:not(.donor) main > .note { max-width:calc(1360px - 2.5rem); margin:1rem aut
 .pill { display:inline-flex; align-items:center; justify-content:center; gap:.55rem; min-height:48px; padding:.7rem 1.5rem; border-radius:999px; font-weight:600; line-height:1.25; text-decoration:none; background:var(--ink); color:#fff; transition:background-color .18s, color .18s, box-shadow .18s; }
 .pill:hover { background:#2f3832; }
 .pill.sun { background:var(--sun); color:var(--sun-ink); } .pill.sun:hover { background:#fff; }
-.pill.glass { background:rgba(12,17,14,.72); } .pill.glass:hover { background:#0c110e; }
+.pill.glass { background:rgba(14,20,16,.62); color:#fff; box-shadow:inset 0 0 0 1.5px rgba(255,255,255,.42); } .pill.glass:hover { background:#0c110e; }
 .pill.line { background:none; color:var(--ink); box-shadow:inset 0 0 0 1.5px var(--ink); } .pill.line:hover { background:var(--ink); color:#fff; }
 .pill.go { --i:var(--i-arrow-right); }
 .pill.go::after, button.act::after { transition:transform .22s var(--ease); } .pill.go:hover::after, button.act:hover::after { transform:translateX(.22em); }
@@ -75,7 +75,7 @@ body:not(.donor) main > .note { max-width:calc(1360px - 2.5rem); margin:1rem aut
 /* The top of the first page: two photographs side by side, each with one thing to do. */
 .split { display:grid; grid-template-columns:1fr 1fr; }
 .half { position:relative; isolation:isolate; overflow:hidden; display:flex; align-items:flex-end; min-height:clamp(24rem,60vh + 6.5rem,40rem); background:#3a423c; color:#fff; }
-.half > img { position:absolute; inset:0; width:100%; height:100%; object-fit:cover; z-index:-2; }
+.half > img { position:absolute; inset:0; width:100%; height:100%; object-fit:cover; object-position:50% 15%; z-index:-2; }
 /* The shade belongs to the words, not to the photo: it starts just above them, whatever their height, and the rest of the picture stays clear. */
 .half-text { position:relative; --pad:clamp(1.4rem,1rem + 2.2vw,3.2rem); width:100%; padding:var(--pad); }
 .half-text::before { content:""; position:absolute; inset:-5rem 0 0; z-index:-1; background:linear-gradient(180deg,rgba(9,13,10,0),rgba(9,13,10,.2) 2.8rem,rgba(9,13,10,.5) calc(5rem + var(--pad)),rgba(9,13,10,.68) 64%,rgba(9,13,10,.88)); }
@@ -83,7 +83,8 @@ body:not(.donor) main > .note { max-width:calc(1360px - 2.5rem); margin:1rem aut
 .half p { margin:0 0 1.3rem; max-width:33rem; font-size:1.06rem; line-height:1.45; color:#f2f5f2; }
 .pills { display:flex; flex-wrap:wrap; gap:.7rem; }
 .half:nth-child(1) .half-text { padding-left:max(var(--pad),calc((100vw - 1400px) / 2 + var(--pad))); }
-@media (max-width:860px) { .split { grid-template-columns:1fr; } .half { min-height:min(29rem,68vh); } .half p { font-size:1rem; margin-bottom:1rem; } .half .pill { min-height:46px; padding:.6rem 1.2rem; } }
+/* One above the other: the photo ends before the block does, so the face stays clear of the words. */
+@media (max-width:860px) { .split { grid-template-columns:1fr; } .half { min-height:min(30rem,70vh); background:#1c231e; } .half > img { height:76%; object-position:50% 0; -webkit-mask-image:linear-gradient(#000 60%,transparent); mask-image:linear-gradient(#000 60%,transparent); } .half p { font-size:1rem; margin-bottom:1rem; } .half .pill { min-height:46px; padding:.6rem 1.2rem; } }
 
 /* A row of photo cards that scrolls sideways, with its title on the left and two round buttons under it. */
 .shelf { margin:0 0 clamp(2.5rem,2rem + 2vw,4.5rem); } .card + .shelf { margin-top:clamp(2.2rem,1.8rem + 1.5vw,3.6rem); }
@@ -263,7 +264,7 @@ dialog h2 { font-size:1.9rem; letter-spacing:-.025em; }
   dialog input[type=text], dialog input[type=number], dialog input[type=date], dialog select { height:40px; min-height:40px; padding-top:.4rem; padding-bottom:.4rem; }
   dialog button { min-height:40px; }
 }
-.gift-rows > div { display:flex; gap:.5rem; margin-bottom:.5rem; }
+.gift-rows > div { display:flex; gap:.5rem; margin-bottom:.5rem; } .gift-rows input { min-width:0; } .gift-rows button { flex:none; }
 
 /* The donor's page. The bill is a photograph with its words; the amounts stand beside it on a wide screen. */
 #bill-head, .sheet { background:var(--card); border-radius:var(--radius); padding:0 1.35rem 1.35rem; margin:0 0 1rem; overflow:hidden; }
@@ -298,12 +299,13 @@ details.tests summary { color:var(--muted); font-size:.9rem; }
 /* The bills, two to a row where there is room, each with its photograph at the side. */
 #bills { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,34rem),1fr)); gap:1.4rem; margin-bottom:1.4rem; }
 #bills > .card { display:grid; margin:0; padding:0; overflow:hidden; } #bills > :not(.card) { grid-column:1 / -1; margin:0; }
-.bill { display:grid; grid-template-columns:minmax(0,16rem) minmax(0,1fr); min-height:21rem; }
-.bill > .side { position:relative; background:var(--sun-soft); }
+/* The photo keeps its own shape: a bill with much to say makes a tall card, and a photo stretched to that height would show one eye. */
+.bill { display:grid; grid-template-columns:minmax(0,17rem) minmax(0,1fr); align-items:start; }
+.bill > .side { position:relative; aspect-ratio:4/5; margin:1.1rem 0 1.1rem 1.1rem; border-radius:18px; overflow:hidden; background:var(--sun-soft); }
 .bill > .side img { position:absolute; inset:0; width:100%; height:100%; object-fit:cover; } .bill > .side img.art { object-fit:contain; padding:14%; }
 .bill > .main { padding:1.4rem 1.5rem 1.5rem; min-width:0; }
 .bill h3 { display:flex; flex-wrap:wrap; align-items:center; gap:.4rem .7rem; font:800 1.7rem/1.1 var(--display); letter-spacing:-.02em; margin:0 0 .3rem; } .bill h3 .badge { font-family:var(--sans); letter-spacing:0; } .bill h3 + p { margin:0 0 .5rem; color:var(--ink); font-weight:500; }
-@media (max-width:640px) { .bill { grid-template-columns:1fr; } .bill > .side { aspect-ratio:16/10; } }
+@media (max-width:640px) { .bill { grid-template-columns:1fr; } .bill > .side { aspect-ratio:16/10; margin:0; border-radius:0; } }
 #bills .stats { grid-template-columns:repeat(2,minmax(0,1fr)); gap:.6rem; } #bills .stats:not(:last-child) { margin-bottom:1rem; }
 #bills .stat { padding:.75rem .9rem; border-radius:12px; } #bills .stat b { font-size:1.35rem; margin-bottom:.2rem; } #bills .stat .small { font-size:.82rem; }
 /* A picture beside its words: the words take the room that is left and never drop below the picture. */

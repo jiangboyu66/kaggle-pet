@@ -403,8 +403,11 @@ function render() {
     const above = asked.filter((r) => r.aboveTestedAmounts);
     if (hasModel && above.length) notes.push(h('div', { class: 'note info' }, `${plural(above.length, 'person', 'people')} to ask ${above.length === 1 ? 'has' : 'have'} given more than ${rm(above[0].amountCapSen)} in one gift. The model was fitted on smaller gifts and counts anything larger as ${rm(above[0].amountCapSen)}, so it understates what they may give.`));
 
-    const rows = plan.slice(0, Math.max(shown, Math.min(asked.length + NEXT_FEW, ASKS_SHOWN)));
     const askOf = new Map(states.map((a) => [a.donorId, a]).reverse());
+    // The top of the list, and under it everyone an appeal was made for, wherever they rank now: their answer is what the fundraiser is waiting for.
+    const top = Math.max(shown, Math.min(asked.length + NEXT_FEW, ASKS_SHOWN));
+    let kept = 0;
+    const rows = plan.flatMap((r, i) => (i < top || (askOf.has(r.id) && ++kept <= ASKS_SHOWN) ? [[r, i + 1]] : []));
     const synthetic = list.some((d) => d.synthetic);
     const cell = (name, label, ...content) => h('td', { class: 'c-' + name + (/chance|expected|last|largest|months|ask|^n$/.test(name) ? ' num' : ''), 'data-label': label }, content);
     const ago = (r) => (r.daysAgo !== null && r.daysAgo < TOO_RECENT_DAYS ? `${r.daysAgo} d ago` : r.recency === undefined ? '–' : `${r.recency} mo ago`);
@@ -418,8 +421,8 @@ function render() {
       h('thead', {}, h('tr', {}, h('th', { class: 'num' }, '#'), h('th', {}, 'Donor', synthetic ? h('span', { class: 'rule-tag', title: 'Made-up people, for trying the flow' }, 'synthetic') : null), h('th', {}, 'Decision'),
         h('th', { class: 'num' }, 'Chance'), h('th', { class: 'num' }, 'Expected'), h('th', { class: 'num c-largest' }, 'Largest gift'), h('th', { class: 'num' }, 'Last gift'), h('th', { class: 'num c-months' }, 'Last gave'),
         h('th', { class: 'num' }, 'Ask for', ruleTag()), h('th', { class: 'c-rail' }, 'Pay by', ruleTag()), h('th', {}, h('span', { class: 'sr-only' }, 'Action')))),
-      h('tbody', {}, rows.map((r, i) => h('tr', { id: 'row-' + r.id, class: r.id === highlightId ? 'highlight' : null },
-        cell('n', null, i + 1),
+      h('tbody', {}, rows.map(([r, place]) => h('tr', { id: 'row-' + r.id, class: r.id === highlightId ? 'highlight' : null },
+        cell('n', null, place),
         cell('donor', null, h('div', { class: 'who' }, face(r), h('div', {}, h('button', { class: 'link', title: r.name ?? r.id, onclick: () => showDetail(r) }, r.name ?? r.id), r.name && r.name !== r.id ? h('span', { class: 'id' }, r.id) : null))),
         cell('decision', null, badge(r), hasModel && r.outsideTestedRange && r.decision === 'ask' ? h('span', { title: 'Outside the range the model was tested on' }, ' ⚠') : null),
         cell('chance', 'Chance', r.chance !== undefined ? pct(r.chance) : '–'),
@@ -430,7 +433,7 @@ function render() {
         cell('ask', 'Ask for', r.ladder ? rm(r.ladder[0]) : '–'),
         cell('rail', 'Pay by', r.rail ? RAIL_SHORT[r.rail.id] : '–'),
         cell('act', null, askOf.has(r.id) ? h('button', { onclick: () => createAppeal(r) }, 'See appeal') : r.decision === 'ask' ? h('button', { class: 'act', onclick: () => createAppeal(r) }, 'Create appeal') : null)))))),
-      restLine(plan, rows.length),
+      restLine(plan, rows, top),
       h('p', { class: 'small muted' }, 'Chance and expected gift come from the model. The amount to ask for, the payment method, and the rules about who is never asked (gave in the last 90 days, silent for over 3 years, opted out) are fixed rules. ', h('a', { href: 'about.html' }, 'How this was tested')),
       selfCheck(plan, states));
   } catch (err) { fail(err); }
@@ -442,15 +445,18 @@ function face(r) {
   return h('span', { class: 'face' + ['', ' b', ' c', ' d'][tint], 'data-initials': letters, 'aria-hidden': 'true' });
 }
 /** Under a list that shows only its top: how many donors are left out, for which reasons, and a button that shows them. */
-function restLine(plan, shownRows) {
-  const rest = plan.slice(shownRows);
+function restLine(plan, rows, top) {
+  const inView = new Set(rows.map(([r]) => r.id)), rest = plan.slice(top).filter((r) => !inView.has(r.id));
   if (!rest.length) return null;
   const why = new Map();
   for (const r of rest) why.set(r.decision, (why.get(r.decision) ?? 0) + 1);
   const all = rest.length <= MORE_ROWS;
   return h('div', { class: 'rest', id: 'rest' },
-    h('p', {}, h('strong', {}, `${plural(rest.length, 'more donor', 'more donors')}, best first. `), [...why].map(([d, n]) => h('span', { class: 'tally ' + d }, h('b', {}, n.toLocaleString('en')), ' ' + REST[d]))),
-    h('button', { id: 'show-rest', onclick: () => { shown = Math.max(shown, shownRows) + MORE_ROWS; render(); } }, all ? `Show all ${plan.length.toLocaleString('en')} donors` : `Show ${MORE_ROWS} more`));
+    h('p', {}, h('strong', {}, `${plural(rest.length, 'more donor', 'more donors')}, best first. `), [...why].flatMap(([d, n]) => [h('span', { class: 'tally ' + d }, h('b', {}, n.toLocaleString('en')), ' ' + REST[d]), ' '])),
+    h('button', { id: 'show-rest', onclick: () => {
+      shown = top + MORE_ROWS; render();
+      document.querySelectorAll('table.plan tbody tr')[top]?.querySelector('button')?.focus({ preventScroll: true });   // the button is gone: a keyboard goes on from the first donor it revealed
+    } }, all ? `Show all ${plan.length.toLocaleString('en')} donors` : `Show ${MORE_ROWS} more`));
 }
 const stat = (value, label, id) => h('div', { class: 'stat', id: id ? 'stat-' + id : null }, h('b', {}, value), h('span', { class: 'small muted' }, label));
 

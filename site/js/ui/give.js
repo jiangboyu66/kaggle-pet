@@ -25,7 +25,14 @@ const tip = () => (tipOn ? TIP_SEN : 0);
 const people = (n) => (n === 1 ? '1 person' : `${n} people`);
 
 /** Puts the page together: the animal and its bill, and under it (beside it, on a wide screen) what the donor can do. */
-const show = (hello, ...rest) => fill(app, h('div', { class: 'donor-cols' }, hello, header(), h('div', {}, rest)));
+const show = (hello, ...rest) => {
+  fill(app, h('div', { class: 'donor-cols' }, hello, header(), h('div', {}, rest)));
+  // The answer to a tap (a checkout, a thank-you, a refusal) can begin above the part of the page a phone shows at that moment.
+  const reply = busy && app.querySelector('.donor-cols > :last-child > *');
+  if (!reply) return;
+  const top = reply.getBoundingClientRect().top, edge = Math.max(0, $('.masthead').getBoundingClientRect().bottom);
+  if (top < edge) scrollBy(0, top - edge - 12);
+};
 
 /** A line for the donor about their own last gift. The name and the gift travel with the link; the server keeps neither. */
 function greeting() {

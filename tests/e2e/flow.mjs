@@ -25,7 +25,7 @@ const shots = process.env.SHOTS;
 let step = 0;
 const snap = async (page, name) => {
   if (!shots) return;
-  await page.evaluate(() => document.fonts.ready);   // the heading font, which the donor's page asks for late
+  await page.evaluate(() => { scrollTo(0, 0); return document.fonts.ready; });   // from the top, where the header belongs, and with the heading font, which the donor's page asks for late
   await page.screenshot({ path: `${shots}/${String(++step).padStart(2, '0')}-${name}.png`, fullPage: true, animations: 'disabled' });
   // A full-page screenshot leaves Chrome with a stale scroll position that snaps back on the next input,
   // so the click after it can land beside its target. Scrolling to the top and waiting a frame clears that.
@@ -49,6 +49,38 @@ async function inView(page, locator, what) {
   const box = await locator.boundingBox(), width = page.viewportSize().width;
   assert.ok(box && box.x >= 0 && box.x + box.width <= width + 0.5, `${what} is fully on screen at ${width}px (x ${box?.x}, width ${box?.width})`);
 }
+/** Every picture on the page has arrived, the ones further down included. */
+async function pictures(page, where) {
+  await page.evaluate(() => { for (const img of document.images) img.loading = 'eager'; });
+  await page.waitForFunction(() => [...document.images].every((img) => img.complete), null, { timeout: 10_000 });
+  assert.deepEqual(await page.evaluate(() => [...document.images].filter((img) => !img.naturalWidth).map((img) => img.src)), [], `${where}: every picture shows`);
+}
+/** The words on the two large photographs: the lowest contrast of each line with the picture behind it, pixel by pixel, the words themselves hidden. */
+async function wordsOnPhotos(page) {
+  await page.evaluate(() => document.fonts.ready);
+  const lines = await page.evaluate(() => {
+    document.querySelectorAll('.half-text > *').forEach((el) => { el.style.visibility = 'hidden'; });
+    return [...document.querySelectorAll('.half-text > :is(h1, h2, p)')].flatMap((el) => {
+      const range = document.createRange(), look = getComputedStyle(el); range.selectNodeContents(el);
+      return [...range.getClientRects()].map((r) => ({ what: el.tagName, large: parseFloat(look.fontSize) >= 24, color: look.color, x: r.x, y: r.y + scrollY, w: r.width, h: r.height }));
+    });
+  });
+  const png = (await page.screenshot({ fullPage: true, animations: 'disabled', clip: { x: 0, y: 0, width: page.viewportSize().width, height: 1600 } })).toString('base64');
+  const read = await page.evaluate(async ({ png, lines }) => {
+    const img = new Image(); img.src = 'data:image/png;base64,' + png; await img.decode();
+    const c = document.createElement('canvas'); c.width = img.width; c.height = img.height;
+    const g = c.getContext('2d', { willReadFrequently: true }), scale = img.width / innerWidth; g.drawImage(img, 0, 0);
+    const channel = (v) => (v / 255 <= 0.03928 ? v / 255 / 12.92 : ((v / 255 + 0.055) / 1.055) ** 2.4), light = (r, gr, b) => 0.2126 * channel(r) + 0.7152 * channel(gr) + 0.0722 * channel(b);
+    return lines.map((l) => {
+      const px = g.getImageData(l.x * scale, l.y * scale, Math.max(1, l.w * scale), Math.max(1, l.h * scale)).data, ink = light(...l.color.match(/\d+/g).map(Number));
+      let lowest = 21;
+      for (let i = 0; i < px.length; i += 16) { const back = light(px[i], px[i + 1], px[i + 2]); lowest = Math.min(lowest, (Math.max(ink, back) + 0.05) / (Math.min(ink, back) + 0.05)); }
+      return { what: l.what, needs: l.large ? 3 : 4.5, lowest: Math.round(lowest * 10) / 10 };
+    });
+  }, { png, lines });
+  await page.evaluate(() => document.querySelectorAll('.half-text > *').forEach((el) => { el.style.visibility = ''; }));
+  return read;
+}
 /** Opens a link as a new visit, even when the page is already showing it. */
 async function fresh(page, url) { await page.goto('about:blank'); await page.goto(url); }
 /** Pays through the sandbox checkout as a donor who took a moment to read. */
@@ -69,7 +101,61 @@ try {
     await page.goto(base + path);
     await page.getByText(text).first().waitFor();
     await clean(page, `first visit ${path || 'index.html'}`);
+    await pictures(page, `first visit ${path || 'index.html'}`);
   }
+
+  // 1b. The first page's photographs and links, as a visitor of their own, so that the lists below start untouched.
+  const visit = await browser.newContext({ viewport: { width: 1280, height: 720 }, locale: 'en-GB', timezoneId: 'Asia/Kuala_Lumpur' });
+  const visitor = watch(await visit.newPage());
+  await visitor.goto(base);
+  await visitor.locator('table.plan tbody tr').first().waitFor();
+  for (const [width, height] of [[1280, 720], [1920, 1080], [768, 1024], [390, 844]]) {
+    await visitor.setViewportSize({ width, height });
+    const lines = await wordsOnPhotos(visitor);
+    assert.ok(lines.length >= 7, `the words were found at ${width}px`);
+    assert.deepEqual(lines.filter((l) => l.lowest < l.needs), [], `the words on the photographs can be read at ${width}px, at their weakest pixel`);
+  }
+  await visitor.setViewportSize({ width: 1280, height: 900 });
+  // The row of bills moves with its buttons, and each button is off at its own end.
+  const row1 = visitor.locator('#need'), forward = visitor.getByRole('button', { name: 'More bills' }), backward = visitor.getByRole('button', { name: 'Earlier bills' });
+  assert.equal(await visitor.locator('#need .pet:not(.add)').count(), 4);
+  assert.ok(await backward.isDisabled() && await forward.isEnabled());
+  await forward.click();
+  await visitor.waitForFunction(() => document.querySelector('.shelf-nav .round:not(.back)').disabled);
+  assert.ok(await row1.evaluate((el) => el.scrollLeft > 50) && await backward.isEnabled());
+  await inView(visitor, visitor.locator('#need .pet.add'), 'the last card, once the row has moved,');
+  await backward.click();
+  await visitor.waitForFunction(() => document.querySelector('.shelf-nav .round.back').disabled);
+  // A card leads to its bill.
+  await visitor.locator('#need .pet', { hasText: 'Kopi' }).click();
+  await visitor.locator('#card-bill-kopi').waitFor();
+  await visitor.waitForFunction(() => { const r = document.querySelector('#card-bill-kopi').getBoundingClientRect(); return r.top >= document.querySelector('.masthead').getBoundingClientRect().bottom && r.top < innerHeight; });
+  await visitor.goBack();
+  // The dark band's button opens the form for a new bill.
+  await visitor.locator('.band').getByRole('link', { name: 'Add a vet bill' }).click();
+  await visitor.locator('#bill-dialog').getByLabel('Animal’s name').waitFor();
+  await visitor.goBack();
+  // A donor page opened without a link offers an example: a real link for the first person on the list. Going back finds
+  // the first page, which stays, with that person asked.
+  await visitor.locator('table.plan tbody tr').first().waitFor();
+  const firstName = await visitor.locator('table.plan tbody tr .who button').first().innerText();
+  await visitor.goto(base + 'give.html');
+  await visitor.getByRole('link', { name: 'Open an example' }).click();
+  await visitor.getByRole('heading', { name: /needs help with one vet bill/ }).waitFor();
+  await visitor.getByText(`Hello ${firstName}`).first().waitFor();
+  await pictures(visitor, 'the donor page of the example');
+  await visitor.goBack();
+  await visitor.locator('table.plan tbody tr', { hasText: firstName }).first().locator('.badge.asked').waitFor();
+  assert.equal(new URL(visitor.url()).hash, '', 'the example does not open by itself again');
+  assert.equal(await visitor.locator('.badge.asked').count(), 1);
+  // "What a donor sees" on the first page opens the same one: looking twice does not make a second appeal.
+  await visitor.getByRole('link', { name: 'What a donor sees' }).click();
+  await visitor.getByText(`Hello ${firstName}`).first().waitFor();
+  await visitor.goBack();
+  await visitor.locator('.badge.asked').first().waitFor();
+  assert.equal(await visitor.locator('.badge.asked').count(), 1);
+  await visit.close();
+
   await page.goto(base);
   await page.getByText('Independent demo · Simulated payments · No money moves.').waitFor();   // on every page, in these words
   await page.locator('table.plan tbody tr').first().waitFor();
@@ -94,6 +180,14 @@ try {
   assert.ok(await page.locator('#rule-compare td.differs').count() >= 2, 'people only one of the two lists asks are marked');
   await page.locator('#rule-compare summary').click();
   assert.equal(await page.getByLabel('Rank by').inputValue(), 'blend', 'the list starts on the ranking the notebook recommends');
+  // The list opens on its top and says who is left out and why. "Show all" brings them in, and a keyboard goes on from the first of them.
+  const rowsNow = () => page.locator('table.plan tbody tr').count();
+  assert.equal(await rowsNow(), 30, 'the 25 to ask and the next few');
+  assert.match(await page.locator('#rest').innerText(), /^90 more donors, best first\. 76 worth asking later\s+6 gave in the last 90 days\s+8 said no, or never said yes\s+Show all 120 donors$/);
+  await page.getByRole('button', { name: 'Show all 120 donors' }).click();
+  assert.equal(await rowsNow(), 120);
+  assert.equal(await page.locator('#rest').count(), 0, 'nobody is left out any more');
+  assert.ok(await page.locator('table.plan tbody tr').nth(30).getByRole('button').first().evaluate((b) => b === document.activeElement), 'the first donor it revealed has the focus');
   for (const width of [1920, 1440, 1439, 1280, 1101, 1100, 1024, 768, 390, 360]) {
     await page.setViewportSize({ width, height: 900 });
     await inView(page, page.getByRole('button', { name: 'Create appeal' }).first(), 'the first “Create appeal” button');
@@ -211,7 +305,7 @@ try {
   // the greeting looks as the same paragraph would outside the part of the page those styles could reach.
   assert.deepEqual(await phone.evaluate(() => {
     const look = (el) => { const c = getComputedStyle(el); return [c.color, c.marginTop, c.marginBottom, c.fontWeight].join(' '); };
-    const real = document.querySelector('#app > p.greeting'), probe = document.body.appendChild(Object.assign(document.createElement('p'), { className: 'greeting' }));
+    const real = document.querySelector('#app p.greeting'), probe = document.body.appendChild(Object.assign(document.createElement('p'), { className: 'greeting' }));
     const same = look(real) === look(probe); probe.remove();
     return { opening: document.querySelectorAll('.opening, .skeleton').length, greeting: same };
   }), { opening: 0, greeting: true }, 'the opening line is gone and left no style behind');
@@ -238,7 +332,10 @@ try {
   await phone.getByText('Sandbox: there is no bank').waitFor();
   await snap(phone, 'checkout');
   await phone.getByRole('button', { name: 'Simulate: payment succeeded' }).dblclick();
-  await phone.getByText(/Thank you\. Milo is RM 49\.25 closer\./).waitFor();
+  const thanks = phone.getByRole('heading', { name: 'Thank you. Milo is RM 49.25 closer.' });
+  await thanks.waitFor();
+  const thanksBox = await thanks.boundingBox();                       // the answer to the tap begins where the donor is looking, not above it
+  assert.ok(thanksBox.y >= 0 && thanksBox.y + thanksBox.height <= 844, 'the thank-you starts in view: ' + JSON.stringify(thanksBox));
   await phone.getByText('Assigned to Milo’s bill').waitFor();
   await phone.getByText(/Not yet paid to Klinik Haiwan Contoh Satu/).waitFor();
   await phone.getByText('RM 49.25 raised so far by 1 person.').waitFor();
@@ -262,6 +359,8 @@ try {
   // 8. The gift reaches the fundraiser's own list: the donor is now thanked, not asked, and the appeal counts as answered.
   await page.reload();
   await row.locator('.badge.too_recent').waitFor();
+  assert.equal(await rowsNow(), 31, 'the list is folded again, and the donor who answered stays in view under its top');
+  assert.ok(Number(await row.locator('.c-n').innerText()) > 100, 'with their real place on the list');
   await row.getByRole('button', { name: 'Judge Test Donor' }).click();
   await page.locator('#detail').getByText(/Gave today\. Nobody is asked again within 90 days of a gift/).waitFor();
   await clean(page, 'why dialog after a gift');
