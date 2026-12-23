@@ -263,14 +263,7 @@ try {
   await desk.loc.getByLabel('Invoice number').fill('KHE-0099');
   await desk.loc.getByLabel('Amount on the invoice (RM)').fill('260');
   await desk.loc.getByLabel('Rescuer or shelter').fill('Rescuer D');
-  // A drawn picture stands in for a photo: the public demo shows no real animal.
-  const drawn = await desk.frame().evaluate(() => {
-    const c = document.createElement('canvas'); c.width = 640; c.height = 420;
-    const g = c.getContext('2d'); g.fillStyle = '#f3dcc0'; g.fillRect(0, 0, 640, 420);
-    g.font = '230px serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('🐈', 320, 235);
-    return c.toDataURL('image/png').split(',')[1];
-  });
-  await desk.loc.locator('#bd-photo').setInputFiles({ name: 'comel.png', mimeType: 'image/png', buffer: Buffer.from(drawn, 'base64') });
+  // No photo is added: the public demo shows no real animal, and the page then shows its own drawing of a cat.
   await desk.loc.getByRole('button', { name: 'Put the bill on file' }).click();
   await desk.loc.getByText('The bill is on file.').waitFor();
   await desk.frame().goto(base);
