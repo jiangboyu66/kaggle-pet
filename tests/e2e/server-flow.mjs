@@ -206,12 +206,15 @@ try {
   // The donor's page, still open on the other device, follows the payout without a reload.
   await phone.getByText(/^Paid to Klinik Haiwan Contoh/).waitFor({ timeout: POLL });
 
-  // 7. A vet bill goes on file and is checked by someone else, through the same server.
+  // 7. A vet bill goes on file and is checked by someone else, through the same server. RM 90 of its invoice was paid
+  //    before: the bill is the RM 160 the clinic is still owed, and the server keeps what was paid (since 1.0.3).
   await page.getByRole('button', { name: 'Add a vet bill' }).click();
-  for (const [id, value] of [['animal', 'Comel'], ['need', 'Dental surgery'], ['clinic', 'Klinik Haiwan Contoh Empat'], ['invoice', 'KHE-0099'], ['amount', '250'], ['rescuer', 'Rescuer D']]) await page.locator('#bd-' + id).fill(value);
+  for (const [id, value] of [['animal', 'Comel'], ['need', 'Dental surgery'], ['clinic', 'Klinik Haiwan Contoh Empat'], ['invoice', 'KHE-0099'], ['amount', '250'], ['paid', '90'], ['rescuer', 'Rescuer D']]) await page.locator('#bd-' + id).fill(value);
+  await page.locator('#bd-owed').getByText('Still owed to the clinic: RM 160. That is what donors are asked for, and it goes to the clinic.').waitFor();
   await page.getByRole('button', { name: 'Put the bill on file' }).click();
   const waiting = page.locator('.verify', { hasText: 'Comel' });
   await waiting.waitFor();
+  assert.match(flat(await waiting.innerText()), /RM 160 still owed to the clinic \(invoice RM 250, of which RM 90 is said to be paid already\)\./);
   await waiting.getByLabel('Checked by').fill('Rescuer D');
   for (const box of await waiting.getByRole('checkbox').all()) await box.check();
   await waiting.getByRole('button', { name: 'Verify: open for gifts' }).click();
@@ -220,6 +223,10 @@ try {
   for (const box of await waiting.getByRole('checkbox').all()) await box.check();
   await waiting.getByRole('button', { name: 'Verify: open for gifts' }).click();
   await page.locator('#entries .badge.bill-verified').waitFor();
+  await page.reload();                                               // in server mode the browser keeps no ledger: after a reload the bill is read from the server
+  const comel = page.locator('#bills .bill', { hasText: 'Comel' });
+  await comel.getByText(/Checked by Officer Lim on /).waitFor();
+  assert.match(flat(await comel.innerText()), /RM 90 of the invoice was paid before; this bill is what the clinic was still owed\./, 'what was paid before came back from the server');
 
   // 8. The limits are the server's. Three tries on one link in a day; the page offers no way to clear them.
   for (const outcome of ['failed', 'failed']) {
