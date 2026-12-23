@@ -17,12 +17,12 @@ Entry for the Kaggle hackathon [PetFinder.my - AI Fur Good](https://www.kaggle.c
 ## What it does
 
 1. **A rescuer adds a vet bill:** the animal, the clinic, the invoice number and the amount. It takes no gifts until a second person has checked it.
-2. **A fundraiser loads the gift log** the organisation already has: donor, date, amount. Column names in English or Malay are recognised. The page opens on a made-up campaign, so there is something to try at once; every change of a setting says who is now asked, who no longer is and why, next to what the hand rule alone would do.
+2. **A fundraiser loads the gift log** the organisation already has: donor, date, amount. Column names in English or Malay are recognised. The page opens on a made-up campaign, so there is something to try at once. Four short steps, one question at a time, set how the list is built; every change says who is now asked, who no longer is and why, and what the hand rule alone would do. The people to ask are shown as cards or as a table.
 3. **A small model, running in the browser,** estimates the money one ask would bring in from each past donor (chance of a gift × size of the gift). The list is ordered by that estimate and by the hand rule “largest past gift first” together.
 4. **Fixed rules set people aside:** anyone who gave in the last 90 days, has been silent for over three years, opted out, did not agree to be contacted, or would not repay a paid message. Other fixed rules suggest an amount around the donor’s last gift and the payment method with the lowest fee.
 5. **The app writes the appeals:** a signed personal link and a short message per donor, one at a time or the whole month as a CSV for the organisation’s own sending tool.
 6. **The donor pays** through a simulated checkout, can add RM 2 for the platform, can say “not this time” or “don’t ask me again”, and can follow the gift afterwards.
-7. **An append-only ledger records each step:** promised, paid, assigned to the bill, paid out to the clinic, refunded. A clinic is never paid more than its bill.
+7. **An append-only ledger records each step:** promised, paid, assigned to the bill, paid out to the clinic, refunded. The page shows it gift by gift or line by line. A clinic is never paid more than its bill.
 
 ## Two modes
 
@@ -32,7 +32,7 @@ Two lines in [`site/config.js`](site/config.js) decide where the ledger lives: t
 - **Browser-only mode** (any copy that is not the public site: your own machine, a fork). The ledger, the signing key and the simulated bank are in the visitor's browser. Nothing can go down and nothing costs anything, but a page that holds the key could forge anything, so the safeguards are a demonstration.
 - **If the server gives no answer**, the pages say "Not connected" and show nothing as recorded. From that note a visitor can choose the browser-only demo for the next 12 hours; every page then says which demo it is, and one click goes back.
 
-The server is deployed on Cloudflare's free plan, at `https://second-gift.second-gift.workers.dev`, and answers the public site only. It is tested three ways: unit tests against an in-memory database; a real browser on two devices against Cloudflare's local runtime; and, on 23 December 2026, the same two-device browser test through the public pages against the deployed server (every step passes; on the version deployed now, 1.0.2, nine runs out of nine, and 20 of 20 checks of `scripts/check-server.mjs`). Its Billplz adapter has **not been run against Billplz's real sandbox**.
+The server is deployed on Cloudflare's free plan, at `https://second-gift.second-gift.workers.dev`, and answers the public site only. It is tested three ways: unit tests against an in-memory database; a real browser on two devices against Cloudflare's local runtime; and, on 23 and 24 December 2026, the same two-device browser test through the public pages against the deployed server (every step passes; on the version deployed now, 1.0.2, sixteen runs out of sixteen, and 20 of 20 checks of `scripts/check-server.mjs`). Its Billplz adapter has **not been run against Billplz's real sandbox**.
 
 ## Does the model work?
 
@@ -104,7 +104,7 @@ To rebuild the model, run the notebook; it downloads the two public datasets it 
 | `site/` | The static site. `index.html` (who to ask), `give.html` (donor), `ledger.html` (bills, checking and ledger), `about.html` |
 | `site/js/core/` | Logic with no page code: features, scoring, rules, signed links, payment interface, ledger, abuse checks, CSV reader |
 | `site/model/model.json` | The model, exactly as exported by the notebook |
-| `site/css/style.css`, `site/fonts/`, `site/img/` | The look: one hand-written stylesheet with three Lucide icons inside it (ISC), two fonts (Bitter for headings, Inter for text, both SIL Open Font License, 34 KB together), eleven public-domain photographs (CC0) and seven drawn animals for bills without a photograph (Fluent Emoji, MIT), all served from the site itself. No library, no font service. `docs/third-party.md` names each source and its licence |
+| `site/css/`, `site/fonts/`, `site/img/` | The look: two hand-written stylesheets (`style.css` for every page, `desk.css` for the organisation's three) with twenty-one Lucide icons inside them (ISC), two fonts (Bitter for headings, Inter for text, both SIL Open Font License, 34 KB together), fifteen public-domain photographs (CC0) and seven drawn animals for bills without a photograph (Fluent Emoji, MIT), all served from the site itself. No library, no font service. `docs/third-party.md` names each source and its licence |
 | `site/config.js` | Where the ledger lives: the public site's address and the server's. Any other copy of the pages runs in browser-only mode |
 | `server/` | The optional server: a Cloudflare Worker and D1 database that sign links, verify payment events and keep the ledger. It imports `site/js/core/` |
 | `notebook/` | The analysis. `.py` is the source (jupytext); `.ipynb` is the executed copy |

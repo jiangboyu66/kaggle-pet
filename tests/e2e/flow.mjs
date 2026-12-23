@@ -86,6 +86,12 @@ async function fits(page, where) {
   const [wide, open] = await page.evaluate(() => [document.documentElement.scrollWidth, innerWidth]);
   assert.ok(wide <= open, `${where} does not scroll sideways at ${open}px (it is ${wide}px wide)`);
 }
+/** Cards beside each other are equally full: none has a hole above its last lines because a neighbour is taller. */
+async function even(page, where) {
+  const holes = await page.evaluate(() => [...document.querySelectorAll('.track.people .foot')].map((foot) => [foot.closest('.donor-card').querySelector('h4').textContent,
+    Math.round(foot.getBoundingClientRect().top - foot.previousElementSibling.getBoundingClientRect().bottom)]).filter(([, px]) => px > 26));
+  assert.deepEqual(holes, [], `${where}: no card has an empty middle at ${page.viewportSize().width}px`);
+}
 /** Words as they are read, on one line. */
 const flat = (text) => text.replace(/\s+/g, ' ').trim();
 /** The figure under a round sign, once it has stopped counting. */
@@ -218,7 +224,7 @@ async function path() {
   await page.getByLabel('Gifts per 100 asks').fill('0.5');
   await page.waitForFunction(() => document.querySelectorAll('.badge.not_worth_it').length > 50);
   await lookAt(page, 'Cards');                                        // the cards name the reason, and the people it holds for
-  await page.locator('#leave').getByText(/^A message would cost more than it brings in · \d\d$/).waitFor();
+  await page.locator('#leave').getByText(/^A message would cost more than it brings in\s·\s\d\d$/).waitFor();
   await snap(page, 'paid-channel-low-response');
   await lookAt(page, 'Table');
   await question(page, 'reach');
@@ -774,6 +780,10 @@ async function path() {
   assert.equal(await page.locator('.badge.ask').count(), 0, 'everyone to ask now shows as asked');
   await clean(page, 'after preparing the month');
   await snap(page, 'month-prepared');
+  await lookAt(page, 'Cards');                                          // two of these bills have a drawing instead of a photograph
+  assert.ok(await page.locator('.track.people img.art').count() > 0 && await page.locator('.track.people img:not(.art)').count() > 0);
+  await even(page, 'cards with drawings among the photographs');
+  await lookAt(page, 'Table');
 
   // 18. About page shows the validation table from the model file.
   await page.goto(base + 'about.html');
@@ -888,7 +898,7 @@ async function lookAround() {
   });
   assert.ok(counted.length > 3 && counted.at(-1) === 120 && counted.every((v, i) => v <= 120 && v >= (counted[i - 1] ?? 0)), 'the number of donors counts up to 120: ' + counted);
   // The picture on a card is the animal the gift would help, and the appeal starts from that bill.
-  const second3 = visitor.locator('#row-of-first .donor-card').first(), animalOn = /for (\w+)’s bill/.exec(flat(await second3.innerText()))[1];
+  const second3 = visitor.locator('#row-of-first .donor-card').first(), animalOn = /Ask for RM [\d,]+ for (\w+)/.exec(flat(await second3.innerText()))[1];
   await second3.getByRole('button', { name: 'Create appeal' }).click();
   assert.ok((await visitor.locator('#bill-pick label:has(input:checked)').innerText()).startsWith(animalOn + ':'), `the bill chosen already is ${animalOn}’s`);
   await visitor.keyboard.press('Escape');
@@ -967,6 +977,7 @@ async function lookAround() {
       if (!last) await visitor.getByRole('button', { name: 'Next question' }).click();
     }
     await fits(visitor, 'the first page with its questions and cards');
+    await even(visitor, 'the people to ask');
     await inView(visitor, visitor.locator('#row-of-first').getByRole('button', { name: 'Create appeal' }).first(), 'the first “Create appeal” button on a card');
   }
   await visitor.setViewportSize({ width: 1280, height: 900 });

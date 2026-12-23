@@ -512,7 +512,7 @@ function leaveAlone(people, most) {
   return h('section', { class: 'group', id: 'leave', 'aria-labelledby': 'g-leave' }, h('div', { class: 'group-head' }, h('h3', { id: 'g-leave' }, 'Leave alone'), h('p', {}, 'Fixed rules, not the model, keep these people off the list.')),
     h('div', { class: 'leave' }, LEAVE.map(([why, words]) => {
       const rows = people.filter(([r]) => r.decision === why), left = rows.length - most;
-      return rows.length ? h('div', { class: 'why-' + why }, h('h4', {}, words, h('span', {}, ` · ${rows.length.toLocaleString('en')}`)), h('ul', { class: 'names' }, rows.slice(0, most).map(([r]) => donorName(r, showDetail, line[why]?.(r))),
+      return rows.length ? h('div', { class: 'why-' + why }, h('h4', {}, words, h('span', {}, `\u00a0·\u00a0${rows.length.toLocaleString('en')}`)), h('ul', { class: 'names' }, rows.slice(0, most).map(([r]) => donorName(r, showDetail, line[why]?.(r))),
         left > 0 ? h('li', {}, h('button', { class: 'person more', type: 'button', onclick: () => { if (tab !== 'leave') pickTab('leave'); else { cardsShown += 200; drawPeople(); } } }, `and ${plural(left, 'other')}`)) : null)) : null;
     })));
 }

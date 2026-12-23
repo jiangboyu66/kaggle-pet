@@ -14,8 +14,9 @@ export const dayOf = (at) => new Date(at).toLocaleDateString('en-MY', { day: 'nu
 const since = (r) => (r.recency === undefined ? null : r.daysAgo !== null && r.daysAgo < TOO_RECENT_DAYS ? plural(r.daysAgo, 'day') : plural(r.recency, 'month'));
 const past = (r) => {
   if (r.lastGiftSen === undefined) return 'No gift on file.';
-  const n = r.features?.n_gifts, last = `${rm(r.lastGiftSen)}, in ${monthName(r.lastMonth)}.`;
-  return n ? `Gave ${n === 1 ? 'once' : n === 2 ? 'twice' : `${n.toLocaleString('en')} times`}, ${rm(Math.round(r.features.total * 100))} in all. Last time ${last}` : `Last gave ${last}`;
+  const n = r.features?.n_gifts, last = `${rm(r.lastGiftSen)} in ${monthName(r.lastMonth).replace(/^(...)\w*/, '$1')}.`;
+  // Two lines on every card, so that cards beside each other have their facts at the same height.
+  return n ? [h('span', {}, `Gave ${n === 1 ? 'once' : n === 2 ? 'twice' : `${n.toLocaleString('en')} times`}, ${rm(Math.round(r.features.total * 100))} in all.`), ' ', h('span', {}, `Last time ${last}`)] : `Last gave ${last}`;
 };
 /** What an appeal has led to so far, in two or three words, and how the tag that says so looks. */
 export function outcome(a, r) {
@@ -44,7 +45,7 @@ export function donorCard(r, { place, bill, appeal, marked, onWhy, onAppeal }) {
         r.largestGiftSen !== undefined ? [rm(r.largestGiftSen), 'largest gift so far'] : null,
         ago ? [ago, 'since the last gift'] : null]) : null,
       r.ladder && (r.decision === 'ask' || r.decision === 'over_budget' || appeal) ? h('div', { class: 'foot' },
-        h('p', { class: 'ask-for' }, r.decision === 'ask' || appeal ? 'Ask for' : 'Would ask for', h('b', {}, rm((appeal?.ladder ?? r.ladder)[0])), bill ? `for ${bill.animal}’s bill` : null),
+        h('p', { class: 'ask-for' }, r.decision === 'ask' || appeal ? 'Ask for' : 'Would ask for', h('b', {}, rm((appeal?.ladder ?? r.ladder)[0])), bill ? `for ${bill.animal}` : null),
         appeal ? h('button', { onclick: () => onAppeal(r) }, 'See appeal') : r.decision === 'ask' ? h('button', { class: 'act', onclick: () => onAppeal(r) }, 'Create appeal') : null)
         : h('p', { class: 'past' }, r.reason)));
 }

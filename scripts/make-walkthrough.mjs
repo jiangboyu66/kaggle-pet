@@ -313,7 +313,7 @@ try {
   const cardText = flat(await mine.innerText());
   assert.match(cardText, /^Place \d+ Sofia T\. /, 'the new donor has a place on the list to ask: ' + cardText);
   assert.match(cardText, /since the last gift 14 months/, 'fourteen months after the last gift: ' + cardText);
-  assert.match(cardText, /Ask for RM 50 for \w+’s bill Create appeal/, 'and is asked for RM 50: ' + cardText);
+  assert.match(cardText, /Ask for RM 50 for \w+ Create appeal/, 'and is asked for RM 50: ' + cardText);
   const changed = desk.loc.locator('#what-changed');
   assert.match(flat(await changed.locator('#now-asked').innerText()), /^Now asked: 1 Sofia T\. place \d+ of 25$/, 'the page says the new donor is now asked');
   assert.match(flat(await changed.locator('.left-list').innerText()), /^No longer asked: 1 .+ Worth asking, but beyond the number of people you set/, 'and who made room, with the reason');
