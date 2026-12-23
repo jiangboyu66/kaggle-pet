@@ -8,7 +8,7 @@ import { extname, join, normalize } from 'node:path';
 import assert from 'node:assert/strict';
 
 const ROOT = new URL('../../site/', import.meta.url).pathname;
-const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json' };
+const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.woff2': 'font/woff2', '.txt': 'text/plain' };
 const server = createServer(async (req, res) => {
   const path = normalize(decodeURIComponent(new URL(req.url, 'http://x').pathname)).replace(/^(\.\.[/\\])+/, '');
   try {
@@ -25,13 +25,14 @@ const shots = process.env.SHOTS;
 let step = 0;
 const snap = async (page, name) => {
   if (!shots) return;
-  await page.screenshot({ path: `${shots}/${String(++step).padStart(2, '0')}-${name}.png`, fullPage: true });
+  await page.evaluate(() => document.fonts.ready);   // the heading font, which the donor's page asks for late
+  await page.screenshot({ path: `${shots}/${String(++step).padStart(2, '0')}-${name}.png`, fullPage: true, animations: 'disabled' });
   // A full-page screenshot leaves Chrome with a stale scroll position that snaps back on the next input,
   // so the click after it can land beside its target. Scrolling to the top and waiting a frame clears that.
   await page.evaluate(() => new Promise((r) => { scrollTo(0, 0); requestAnimationFrame(() => requestAnimationFrame(r)); }));
 };
 /** What is on screen now, without the rest of the page: the right picture when a dialog is open. */
-const view = async (page, name) => { if (shots) await page.screenshot({ path: `${shots}/view-${name}.png` }); };
+const view = async (page, name) => { if (shots) { await page.evaluate(() => document.fonts.ready); await page.screenshot({ path: `${shots}/view-${name}.png`, animations: 'disabled' }); } };
 // A one-pixel PNG, for trying the photo field.
 const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64');
 const errors = [];
@@ -206,6 +207,14 @@ try {
   await phone.getByRole('button', { name: 'Give RM 50' }).waitFor();
   await clean(phone, 'donor page');
   assert.ok(await phone.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), 'the donor page fits a phone');
+  // The page's own first-paint styles were for its opening line only. Once the appeal is drawn they must change nothing:
+  // the greeting looks as the same paragraph would outside the part of the page those styles could reach.
+  assert.deepEqual(await phone.evaluate(() => {
+    const look = (el) => { const c = getComputedStyle(el); return [c.color, c.marginTop, c.marginBottom, c.fontWeight].join(' '); };
+    const real = document.querySelector('#app > p.greeting'), probe = document.body.appendChild(Object.assign(document.createElement('p'), { className: 'greeting' }));
+    const same = look(real) === look(probe); probe.remove();
+    return { opening: document.querySelectorAll('.opening, .skeleton').length, greeting: same };
+  }), { opening: 0, greeting: true }, 'the opening line is gone and left no style behind');
   await snap(phone, 'donor-page');
   await phone.getByText(/^Hello Judge Test Donor\. Thank you for your gift of RM 50 in /).waitFor();   // the donor is met as someone who gave before, by their whole name
   await phone.getByText('Milo was found weak and feverish').waitFor();
@@ -651,7 +660,7 @@ try {
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), `the about page does not scroll sideways at ${width}px`);
     assert.deepEqual(await page.evaluate(() => [...document.querySelectorAll('main .table-wrap')].filter((w) => w.scrollWidth > w.clientWidth)
       .map((w) => `${w.closest('[id]')?.id ?? '?'}: “${w.querySelector('tr').innerText.replace(/\s+/g, ' ').slice(0, 50)}” is ${w.scrollWidth - w.clientWidth}px too wide`)), [], `every table on the about page fits at ${width}px`);
-    if (shots) await page.screenshot({ path: `${shots}/about-${width}.png`, fullPage: true });
+    if (shots) await page.screenshot({ path: `${shots}/about-${width}.png`, fullPage: true, animations: 'disabled' });
   }
   await page.setViewportSize({ width: 1280, height: 900 });
   await clean(page, 'about');
@@ -709,7 +718,7 @@ try {
   console.log('e2e: all steps passed');
 } catch (err) {
   // Leave a picture of every open page next to the other screenshots, to show where the path broke.
-  if (shots) for (const [i, c] of browser.contexts().entries()) for (const [k, pg] of c.pages().entries()) await pg.screenshot({ path: `${shots}/failed-${i}-${k}.png`, fullPage: true }).catch(() => {});
+  if (shots) for (const [i, c] of browser.contexts().entries()) for (const [k, pg] of c.pages().entries()) await pg.screenshot({ path: `${shots}/failed-${i}-${k}.png`, fullPage: true, animations: 'disabled' }).catch(() => {});
   if (errors.length) console.error('script errors seen before the failure:', errors);
   throw err;
 } finally {

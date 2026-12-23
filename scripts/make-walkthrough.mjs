@@ -34,8 +34,8 @@ const PUBLIC = process.env.BASE ? new URL(process.env.BASE.replace(/\/?$/, '/'))
 const LOCAL_API = PUBLIC ? '' : (process.env.API ?? '').replace(/\/+$/, '');
 
 // ---- a small local server: the product, the stage, and the notebook's pictures -------------------------
-const ROOTS = [['/_stage/', join(HERE, 'walkthrough/')], ['/_media/', join(HERE, '../docs/media/')], ['/', join(HERE, '../site/')]];
-const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.png': 'image/png' };
+const ROOTS = [['/_stage/', join(HERE, 'walkthrough/')], ['/_media/', join(HERE, '../docs/media/')], ['/_font/', join(HERE, '../site/fonts/')], ['/', join(HERE, '../site/')]];
+const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.png': 'image/png', '.woff2': 'font/woff2', '.txt': 'text/plain' };
 const server = createServer(async (req, res) => {
   const path = normalize(decodeURIComponent(new URL(req.url, 'http://x').pathname)).replace(/^(\.\.[/\\])+/, '');
   const [prefix, root] = ROOTS.find(([p]) => path.startsWith(p));
@@ -58,7 +58,8 @@ const executablePath = process.env.CHROME ?? ['/usr/bin/google-chrome', '/usr/bi
 // The browser is set up as one in Malaysia would be: day-first dates, Kuala Lumpur time.
 const browser = await chromium.launch({ executablePath, args: ['--no-sandbox', '--lang=en-GB'], env: { ...process.env, LANG: 'en_GB.UTF-8', LANGUAGE: 'en_GB', LC_ALL: 'en_GB.UTF-8' },
   ...(PUBLIC && process.env.HTTPS_PROXY ? { proxy: { server: process.env.HTTPS_PROXY, bypass: '127.0.0.1,localhost' } } : {}) });
-const ctx = await browser.newContext({ viewport: { width: W, height: H }, deviceScaleFactor: 1920 / W, timezoneId: 'Asia/Kuala_Lumpur', locale: 'en-GB' });
+// Reduced motion: the pages' short entrance movement is switched off, so that no picture is taken halfway through it.
+const ctx = await browser.newContext({ viewport: { width: W, height: H }, deviceScaleFactor: 1920 / W, timezoneId: 'Asia/Kuala_Lumpur', locale: 'en-GB', reducedMotion: 'reduce' });
 if (PUBLIC) {
   // The film must show the code in this repository: every file of site/ has to be the same at the public address.
   const walk = async (dir) => (await Promise.all((await readdir(dir, { withFileTypes: true })).map((e) => (e.isDirectory() ? walk(join(dir, e.name)) : [join(dir, e.name)])))).flat();
@@ -71,7 +72,7 @@ if (PUBLIC) {
   assert.deepEqual(different, [], `the public demo differs from site/ in these files; publish first (bash scripts/publish-pages.sh) and wait for the new version`);
   console.log(`the public demo at ${PUBLIC.href} serves the same ${files.length} files as site/`);
   // The stage and the pictures are answered from local files, under the public origin, so that the pages inside it are first-party.
-  await ctx.route((url) => url.origin === PUBLIC.origin && /^\/_(stage|media)\//.test(url.pathname), async (route) => {
+  await ctx.route((url) => url.origin === PUBLIC.origin && /^\/_(stage|media|font)\//.test(url.pathname), async (route) => {
     const path = new URL(route.request().url()).pathname, [prefix, dir] = ROOTS.find(([q]) => path.startsWith(q));
     try { await route.fulfill({ status: 200, contentType: TYPES[extname(path)] ?? 'text/html', body: await readFile(join(dir, path.slice(prefix.length))) }); }
     catch { await route.fulfill({ status: 404, body: 'not found' }); }
@@ -131,7 +132,8 @@ async function moveTo(x, y) {
   for (let i = 1; i <= steps; i++) { await place(at.x + (x - at.x) * ease(i / steps), at.y + (y - at.y) * ease(i / steps)); await shot(0.05); }
   at = { x, y };
 }
-const settle = async (view) => { await view.frame().evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))); await stage.waitForTimeout(90); };
+// Two frames for the page to draw, then any font it has just asked for (the donor's page fetches its heading font late, on purpose).
+const settle = async (view) => { await view.frame().evaluate(async () => { await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))); await document.fonts.ready; }); await stage.waitForTimeout(90); };
 
 // The two windows onto the product. "top" and "bottom" are where each one sits on the stage.
 const desk = { frame: () => stage.frame({ name: 'desk' }), loc: stage.frameLocator('#desk'), top: ADDRESS_H, bottom: VIEW_H };
@@ -221,6 +223,11 @@ async function clickTwice(view, locator, { rest = 0.6, after, ...how } = {}) {
 }
 try {
   await stage.goto(stageUrl);
+  // The closing card carries the product's own mark, read from the stylesheet so that there is one drawing of it.
+  const mark = (await readFile(join(HERE, '../site/css/style.css'), 'utf8')).match(/--mark:url\("([^"]+)"\)/)?.[1];
+  assert.ok(mark, 'the stylesheet carries the mark');
+  await stage.evaluate((src) => { document.querySelector('#end-mark').src = src; }, mark);
+  await stage.evaluate(() => document.fonts.ready);
   await stage.evaluate((how) => { document.querySelector('#end-how').textContent = how; },
     PUBLIC ? `This recording was made by a script that clicks through the public demo at the address above, as it was on ${new Date().toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'Asia/Kuala_Lumpur' })}.`
       : 'This recording was made by a script that clicks through the real pages, served from a local copy of the files behind the live demo.');

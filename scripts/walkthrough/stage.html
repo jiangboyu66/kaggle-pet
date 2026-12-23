@@ -9,47 +9,50 @@
      pointer, phone outline, the bubble around the message the app wrote, the pictures from the notebook, the
      cost table and the closing card. -->
 <style>
+  /* The product's heading face, from the site's own file (the film script answers /_font/ from site/fonts/). */
+  @font-face { font-family:"DM Serif Display"; font-style:normal; font-weight:400; font-display:block; src:url("/_font/dm-serif-display-latin.woff2") format("woff2"); }
   /* overflow:clip, not hidden: a page inside an iframe that scrolls something into view must not move the stage. */
-  html, body { margin:0; width:1152px; height:648px; overflow:clip; background:#111827; color:#1f2937;
+  html, body { margin:0; width:1152px; height:648px; overflow:clip; background:#282828; color:#262626;
     font:16px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif; }
-  #view { position:absolute; left:0; top:0; width:1152px; height:560px; overflow:clip; background:#faf7f2; }
+  #view { position:absolute; left:0; top:0; width:1152px; height:560px; overflow:clip; background:#fcfbf9; }
   #view > * { position:absolute; inset:0; visibility:hidden; }
   body[data-mode="desk"] #desk-scene, body[data-mode="phone"] #phone-scene, body[data-mode="chart"] #chart-scene,
   body[data-mode="card"] #card-scene, body[data-mode="end"] #end-scene { visibility:visible; }
-  .addr { font:12.5px/1 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace; color:#374151; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
-  #desk-addr { position:absolute; left:0; top:0; width:1152px; height:26px; box-sizing:border-box; padding:7px 14px 0; background:#e9e4da; border-bottom:1px solid #d6cfc2; }
+  .addr { font:12.5px/1 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace; color:#595959; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  #desk-addr { position:absolute; left:0; top:0; width:1152px; height:26px; box-sizing:border-box; padding:7px 14px 0; background:#f2ede9; border-bottom:1px solid #e3dbd0; }
   #desk { position:absolute; left:0; top:26px; width:1152px; height:534px; border:0; background:#fff; }
 
-  #phone-scene { background:linear-gradient(160deg,#f3ece1,#e7dccb); }
+  #phone-scene { background:linear-gradient(160deg,#f7f1e8,#ecdfcd); }
   #phone-scene .side { position:absolute; left:70px; top:64px; width:440px; }
-  .kicker { margin:0 0 .6rem; font-size:.85rem; letter-spacing:.06em; text-transform:uppercase; color:#5b6472; font-weight:600; }
-  #bubble { background:#fff; border-radius:16px 16px 16px 4px; padding:14px 16px; box-shadow:0 2px 10px rgba(31,41,55,.12);
+  .kicker { margin:0 0 .6rem; font-size:.85rem; letter-spacing:.06em; text-transform:uppercase; color:#595959; font-weight:600; }
+  #bubble { background:#fff; border-radius:16px 16px 16px 4px; padding:14px 16px; box-shadow:0 2px 10px rgba(40,34,28,.12);
     font-size:15px; line-height:1.45; overflow-wrap:anywhere; white-space:pre-wrap; }
-  .note { margin:.8rem 0 0; font-size:.9rem; color:#5b6472; }
-  .phone { position:absolute; left:640px; top:16px; width:390px; height:600px; padding:12px 12px 0; background:#111827;
-    border-radius:38px 38px 0 0; box-shadow:0 10px 40px rgba(31,41,55,.35); }
-  #phone-addr { height:22px; box-sizing:border-box; padding:5px 12px 0; background:#e9e4da; border-radius:26px 26px 0 0; font-size:11.5px; text-align:center; }
+  .note { margin:.8rem 0 0; font-size:.9rem; color:#595959; }
+  .phone { position:absolute; left:640px; top:16px; width:390px; height:600px; padding:12px 12px 0; background:#282828;
+    border-radius:38px 38px 0 0; box-shadow:0 10px 40px rgba(40,34,28,.35); }
+  #phone-addr { height:22px; box-sizing:border-box; padding:5px 12px 0; background:#f2ede9; border-radius:26px 26px 0 0; font-size:11.5px; text-align:center; }
   #phone { display:block; width:390px; height:510px; border:0; background:#fff; }
 
   #chart-scene, #card-scene { background:#fff; }
-  #chart-src, #card-src { position:absolute; left:40px; right:40px; top:16px; margin:0; font-size:.95rem; color:#5b6472; text-align:center; }
+  #chart-src, #card-src { position:absolute; left:40px; right:40px; top:16px; margin:0; font-size:.95rem; color:#595959; text-align:center; }
   #chart { position:absolute; left:50%; top:52px; transform:translateX(-50%); max-width:1090px; max-height:496px; }
-  #card-scene h2 { position:absolute; left:0; right:0; top:44px; margin:0; text-align:center; font-size:1.45rem; }
+  #card-scene h2 { position:absolute; left:0; right:0; top:40px; margin:0; text-align:center; font:400 1.75rem/1.2 "DM Serif Display",Georgia,serif; }
   #card-scene table { position:absolute; left:50%; top:104px; transform:translateX(-50%); border-collapse:collapse; font-size:1.08rem; white-space:nowrap; }
-  #card-scene th, #card-scene td { padding:.6rem 1.25rem; border-bottom:1px solid #e4ddd2; text-align:right; }
+  #card-scene th, #card-scene td { padding:.6rem 1.25rem; border-bottom:1px solid #efe9e2; text-align:right; }
   #card-scene th:first-child, #card-scene td:first-child { text-align:left; }
-  #card-scene thead th { color:#5b6472; font-weight:600; }
-  #card-scene tr.zero td { background:#dcfce7; font-weight:600; }
-  #card-foot { position:absolute; left:0; right:0; top:432px; margin:0; text-align:center; font-size:1rem; color:#1f2937; }
+  #card-scene thead th { color:#595959; font-weight:600; }
+  #card-scene tr.zero td { background:#e3f5e8; font-weight:600; }
+  #card-foot { position:absolute; left:0; right:0; top:432px; margin:0; text-align:center; font-size:1rem; color:#262626; }
 
-  #end-scene { background:#111827; color:#fff; text-align:center; }
-  #end-scene h2 { margin:110px 0 1.2rem; font-size:2.6rem; }
+  #end-scene { background:#282828; color:#fff; text-align:center; }
+  #end-scene h2 { margin:104px 0 1.2rem; font:400 3.1rem/1.1 "DM Serif Display",Georgia,serif; display:flex; align-items:center; justify-content:center; gap:.38em; }
+  #end-mark { width:.95em; height:.95em; }
   #end-scene p { margin:.5rem auto; max-width:900px; font-size:1.25rem; }
-  #end-scene p.small { margin-top:2rem; font-size:.98rem; color:#cbd5e1; }
-  #end-scene b { color:#fde68a; font-weight:600; }
+  #end-scene p.small { margin-top:2rem; max-width:1060px; font-size:.98rem; color:#d9d2c8; }
+  #end-scene b { color:#ffd9b0; font-weight:600; }
 
-  #cap { position:absolute; left:0; top:560px; width:1152px; height:88px; background:#111827; color:#fff; display:flex; align-items:center; }
-  #cap-scene { flex:0 0 196px; padding-left:24px; box-sizing:border-box; font-size:.8rem; letter-spacing:.05em; text-transform:uppercase; color:#fde68a; font-weight:600; line-height:1.3; }
+  #cap { position:absolute; left:0; top:560px; width:1152px; height:88px; background:#282828; color:#fff; display:flex; align-items:center; }
+  #cap-scene { flex:0 0 196px; padding-left:24px; box-sizing:border-box; font-size:.8rem; letter-spacing:.05em; text-transform:uppercase; color:#ffd9b0; font-weight:600; line-height:1.3; }
   #cap-text { flex:1; padding:0 28px 0 8px; font-size:21px; line-height:1.32; }
 
   #cursor, #ring { pointer-events:none; }
@@ -74,7 +77,7 @@
   <div id="chart-scene"><p id="chart-src"></p><img id="chart" alt=""></div>
   <div id="card-scene"><p id="card-src"></p><h2 id="card-title"></h2><table id="card-table"></table><p id="card-foot"></p></div>
   <div id="end-scene">
-    <h2>Second Gift</h2>
+    <h2><img id="end-mark" alt="">Second Gift</h2>
     <p>Try it: <b>jiangboyu66.github.io/kaggle-pet</b></p>
     <p>Code and notebook: <b>github.com/jiangboyu66/kaggle-pet</b></p>
     <p class="small">Payments are simulated. Donors are synthetic; animals, rescuers and clinics are fictional.<br>Not affiliated with or operated by PetFinder.my.<br><span id="end-how"></span></p>
@@ -82,6 +85,6 @@
 </div>
 <div id="cap"><div id="cap-scene"></div><div id="cap-text"></div></div>
 <div id="ring"></div>
-<svg id="cursor" width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 2.5v17l4.6-4.2 3 6.6 2.6-1.2-3-6.5 6.3-.4z" fill="#111827" stroke="#fff" stroke-width="1.4" stroke-linejoin="round"/></svg>
+<svg id="cursor" width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 2.5v17l4.6-4.2 3 6.6 2.6-1.2-3-6.5 6.3-.4z" fill="#282828" stroke="#fff" stroke-width="1.4" stroke-linejoin="round"/></svg>
 </body>
 </html>

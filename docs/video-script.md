@@ -4,7 +4,7 @@
 
 `scripts/make-walkthrough.mjs` films the product as it runs and writes `walkthrough.mp4`: 2 minutes 50 seconds, 1920×1080, no sound, with the words below shown as captions under the picture. Run it with `npm run film -- <folder>` (it needs Chrome and ffmpeg). With `BASE=<address of the public demo>` it films the public demo, after checking that the demo serves exactly the files in `site/`.
 
-The film of 23 December 2026 was shot that way, against https://jiangboyu66.github.io/kaggle-pet/, so the address bar and the appeal link in the picture are the public ones. The demo was in server mode: the link in the picture was signed by the deployed server, the simulated bank that confirms the payment runs there, and the ledger lines shown are the ones the server holds. The script reads the mode from the pages and uses the captions that are true for it; filmed against a copy in browser-only mode, four captions differ.
+The film of 23 December 2026 was shot that way, against https://jiangboyu66.github.io/kaggle-pet/, so the address bar and the appeal link in the picture are the public ones. It was shot again that afternoon, after the pages got their new look; the words and their order did not change. The demo was in server mode: the link in the picture was signed by the deployed server, the simulated bank that confirms the payment runs there, and the ledger lines shown are the ones the server holds. The script reads the mode from the pages and uses the captions that are true for it; filmed against a copy in browser-only mode, four captions differ.
 
 Everything the product shows in the film is real: a browser opens the pages, clicks, types and pays through the simulated checkout, and each picture is a screenshot of that browser. The film adds only its own frame: the caption band, the pointer, the outline of a phone, the bubble around the message the app wrote, two charts copied from the notebook, the cost table read from `docs/writeup.md`, and the closing card.
 
@@ -41,8 +41,8 @@ Either way: upload to YouTube as Public or Unlisted, then open the link in a pri
 | 0:05–0:10 | 1 · The problem, and who pays | Second Gift asks the right past donors to pay one vet bill. |
 | 0:10–0:16 | 1 · The problem, and who pays | A second person checks each bill with the clinic before it can take gifts. |
 | 0:16–0:21 | 1 · The problem, and who pays | The money goes to the clinic, never to a person. |
-| 0:22–0:31 | 2 · A new input changes the decision | From a gift log, a small model in the browser orders past donors by what one ask should bring in. |
-| 0:31–0:37 | 2 · A new input changes the decision | Here is a donor it has never seen: three gifts, the last fourteen months ago. |
+| 0:22–0:30 | 2 · A new input changes the decision | From a gift log, a small model in the browser orders past donors by what one ask should bring in. |
+| 0:30–0:37 | 2 · A new input changes the decision | Here is a donor it has never seen: three gifts, the last fourteen months ago. |
 | 0:37–0:44 | 2 · A new input changes the decision | She is asked, for fifty ringgit. The page says who left the list, and why. |
 | 0:44–0:50 | 2 · A new input changes the decision | Next to it: what the one-line hand rule would do with the same donors. |
 | 0:50–0:57 | 2 · A new input changes the decision | Change how many people you can ask, and it says who is no longer asked. |
@@ -57,9 +57,9 @@ Either way: upload to YouTube as Public or Unlisted, then open the link in a pri
 | 1:39–1:44 | 3 · A simulated payment, recorded once | The payout goes to the clinic, never above the bill. |
 | 1:44–1:53 | 4 · Does the model help? | Does the model help? On ninety-six thousand unseen donors of a US charity, asking the likeliest givers was no better than random. |
 | 1:53–1:59 | 4 · Does the model help? | Our model raised about ten percent more than the best hand rule. |
-| 1:59–2:09 | 4 · Does the model help? | On a second charity the model alone lost to that rule at the top of the list, by more than a third. |
-| 2:09–2:17 | 4 · Does the model help? | So the app ranks by model and rule together: never clearly behind the rule at any list size, |
-| 2:17–2:25 | 4 · Does the model help? | and not clearly ahead of it at the top of the second list. One later cut went against it. |
+| 1:59–2:08 | 4 · Does the model help? | On a second charity the model alone lost to that rule at the top of the list, by more than a third. |
+| 2:08–2:16 | 4 · Does the model help? | So the app ranks by model and rule together: never clearly behind the rule at any list size, |
+| 2:16–2:25 | 4 · Does the model help? | and not clearly ahead of it at the top of the second list. One later cut went against it. |
 | 2:25–2:32 | 5 · Cost and limits | Hosting and inference cost nothing: static files, a free-plan server, a model in the browser. |
 | 2:32–2:39 | 5 · Cost and limits | The real costs are payment fees and paid messages. In the floor case the project fails. |
 | 2:39–2:44 | 5 · Cost and limits | Limits: American test data, simulated payments, and no Malaysian donor asked yet. |

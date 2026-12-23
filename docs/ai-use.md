@@ -18,6 +18,7 @@ Claude (Anthropic), model Claude Fable 5.2, used through Claude Code in a cloud 
 | Tests | Wrote the unit tests, the fixed cases that hold the JavaScript to the notebook, the two browser tests in `tests/e2e/`, the abuse simulation and the server measurement. |
 | Words | Drafted the write-up, README, architecture notes, unit economics, third-party record, handover notes, the video script and the owner's checklist. |
 | Pictures and film | Wrote the scripts that make the cover, the screenshots and the walkthrough film from the running product. No image was produced by an image-generation model. |
+| Look | Wrote the stylesheet and drew the mark (a bow, as an SVG). On 23 December 2026 the owner asked for a new look and pointed to an existing interface as the reference for its style. The assistant read that interface and took its general direction: a paper background, ink buttons, serif headings, hairline cards and restrained motion. No code, image, logo or font file came from it. The heading font is an open one (DM Serif Display, SIL Open Font License), recorded in `docs/third-party.md`. |
 | Review | Three review sessions (see below). Their findings were then fixed by the assistant. |
 
 ## The three reviews were not independent
@@ -30,13 +31,15 @@ An independent review has **not** been done. The prompt for one, to be run by th
 
 - Wrote the task brief and, later, a 48-hour execution brief that the work was checked against.
 - Chose the direction (asking lapsed donors for a second gift) from the options the assistant put forward.
-- Created the repository, made it public, and approved the merge into `main`.
+- Created the repository, made it public, and approved each merge into `main` (three so far), the last one together with switching on the hourly watch.
+- Deployed the server to their own Cloudflare account on 23 December 2026, set its signing secret, and deployed its update (version 1.0.2) the same day. The assistant holds no account and no key.
+- Asked for a new look on 23 December 2026 and named the interface it should take after, with the condition that its logo is not reused.
 - Decided to add a server and a payment provider's sandbox.
 - Allowed the cloud session to reach the data sources and the public demo.
 
 ## What only a person can do, and has not been done yet
 
-- Deploy the server (it needs the owner's Cloudflare account) and, optionally, open a Billplz sandbox account.
+- Open a Billplz sandbox account and connect it (optional; the adapter has only been run against Billplz's published examples).
 - Run the notebook on Kaggle and make it public.
 - Record a voice for the film, or upload it as it is, and submit the write-up.
 - Send the data-use notice for KDD Cup 1998.
@@ -55,7 +58,7 @@ An independent review has **not** been done. The prompt for one, to be run by th
 
 ## How the assistant's work was checked
 
-- 135 unit tests pass on the committed code, and two browser tests drive the whole flow: one in browser-only mode, one against the server with the fundraiser and the donor on separate devices. The second runs in Cloudflare's local runtime and, since 23 December 2026, also through the public pages against the deployed server.
+- 138 unit tests pass on the committed code, and two browser tests drive the whole flow: one in browser-only mode, one against the server with the fundraiser and the donor on separate devices. The second runs in Cloudflare's local runtime and, since 23 December 2026, also through the public pages against the deployed server.
 - Since 23 December 2026 the unit tests and the browser-only flow also run on GitHub's machines on every push (`.github/workflows/tests.yml`), where the assistant cannot touch the result. The first browser run there failed and found a real fault: tables that scrolled sideways under a wider system font.
 - The notebook was run from start to finish; the model file and the four fixture files it wrote are byte for byte the ones the site and the tests use.
 - A film script that asserts what it shows: `scripts/make-walkthrough.mjs` stops if the product does not show what the captions say.

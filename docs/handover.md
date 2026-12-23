@@ -65,11 +65,11 @@ The repository carries its own watch. `scripts/monitor.mjs` reads the public sit
 
 | What | Why | How | State on 23 December 2026 |
 |---|---|---|---|
-| The site answers | Judges and donors must be able to open it | The hourly watch | **Ready, not yet switched on.** GitHub runs a schedule from the default branch only, so the hourly runs start when the file reaches `main`. It has run once on GitHub's machine, on 23 December 2026 (run 51173705641 under Actions): every check passed, and the server answered that machine in 0.7 seconds |
+| The site answers | Judges and donors must be able to open it | The hourly watch | **On `main` since 23 December 2026, 15:39 Malaysia time**, when the owner approved it. The run that the merge itself started passed on GitHub's machine (run 51278208995 under Actions): every check, the server answering that machine in 0.5 seconds. **The hourly schedule has not been seen to run yet:** by 17:20 Malaysia time that day, two slots after the merge, GitHub had started no run marked `schedule`. GitHub's documentation, as the assistant knows it, says scheduled runs can start late and can be dropped when GitHub is busy. Until a run marked `schedule` is listed under Actions, Monitor, count the watch as switched on but unconfirmed, and use “Run workflow” there to check by hand |
 | The server answers | In server mode nothing is recorded while it is down | The hourly watch, which says what it is in its `User-Agent`, as a `workers.dev` address requires | The same |
 | The model online is the notebook's export | A stale or damaged model file would rank the wrong people | The hourly watch compares the public file with the one in the repository, byte for byte | The same |
 | The day's free allowance | Past it the server stops until 08:00 Malaysia time | The hourly watch warns at 80% and fails at 100%; Cloudflare's dashboard has the billed counts | The same |
-| The server runs the code in the repository | A fix that is not deployed protects nobody | The hourly watch warns when the versions differ | The same. Today it warns: online 1.0.0, repository 1.0.2 |
+| The server runs the code in the repository | A fix that is not deployed protects nobody | The hourly watch warns when the versions differ | The same. The owner deployed 1.0.2 on 23 December 2026, so online and repository agree and there is nothing to warn about |
 | Spending | No paid service is used, so there is nothing to cap today | If a paid plan or a paid message service is added: a hard monthly limit and an alert, set in that service's own billing page, before the first message | Not needed yet |
 | Gifts held for review, bills waiting for a check | They need a person | The "Bills and ledger" page lists both | Manual |
 
