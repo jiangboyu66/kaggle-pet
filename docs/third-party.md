@@ -41,7 +41,7 @@ Nothing here is under a licence that forbids commercial use. There are no pretra
 
 | Used in | Package | Version in the committed run | Licence |
 |---|---|---|---|
-| The product in the browser | none | | The site is hand-written HTML, CSS and JavaScript with no library and no build step. It carries eleven photographs, two font files, three icons and seven drawings that others made (see The look, below) and asks no other site for anything |
+| The product in the browser | none | | The site is hand-written HTML, CSS and JavaScript with no library and no build step. It carries fifteen photographs, two font files, twenty-one icons and seven drawings that others made (see The look, below) and asks no other site for anything |
 | The server | none at run time | | It uses what the Workers runtime provides (`fetch`, Web Crypto, `node:crypto`) |
 | Deploying the server | wrangler | 4.176.2 (`^4.45.0` asked for) | MIT OR Apache-2.0 |
 | Browser tests and the film | playwright-core | 1.63.0 | Apache-2.0 |
@@ -61,13 +61,13 @@ Nothing here is under a licence that forbids commercial use. There are no pretra
 
 ## The look: photographs, fonts, icons, drawings
 
-The owner asked for a new look three times on 23 December 2026. The third and current one follows the layout of a pet food maker's "Find a pet" page that the owner chose: two large photographs under a solid header, very large bold headings, and rows of photo cards. That page was opened and looked at; nothing in it was copied. Its name, logo, photographs, typeface, wording and brand colours are not in this project. The colours, the stylesheet and the drawings of the mark are ours.
+The owner asked for a new look four times on 23 and 24 December 2026. The layout, the photographs and the colours of the current one began with the third request, which named a pet food maker's "Find a pet" page: two large photographs under a solid header, very large bold headings, and rows of photo cards. The fourth request was about how the pages work and how their lists look, and named two websites. From the pet food maker's breed finder come the way of asking one question at a time along a line of steps, results as large cards with a picture and a few facts with the figure first, and a menu that opens as a wide panel. From an animal rescue's home page come the round signs with figures that count up. The breed finder was opened and walked through. The rescue's site asks visitors to prove that they are human, so it was seen only through a picture the owner sent and the text of its page. Nothing in either was copied: their names, logos, photographs, icons, typefaces, wording, figures and brand colours are not in this project. The stylesheets, the code and the drawings of the mark are ours.
 
 Four things in the site were made by others. Each is under a licence that allows commercial use, and each is free and open to any entrant. Nothing is fetched from another site when a page loads.
 
 ### Photographs
 
-The eleven photographs come from the **WordPress Photo Directory** (https://wordpress.org/photos/), where every photograph is published under **CC0 1.0** (https://creativecommons.org/publicdomain/zero/1.0/): its author has given up copyright, so it may be used, changed and passed on, also commercially, without asking and without a credit. We name the authors anyway. Each photograph's own page was opened on 23 December 2026 and shows the CC0 link.
+The fifteen photographs come from the **WordPress Photo Directory** (https://wordpress.org/photos/), where every photograph is published under **CC0 1.0** (https://creativecommons.org/publicdomain/zero/1.0/): its author has given up copyright, so it may be used, changed and passed on, also commercially, without asking and without a credit. We name the authors anyway. Each photograph's own page was opened on 23 or 24 December 2026 and shows the CC0 link.
 
 The animals in the photographs are strangers' pets and street animals. They are not PetFinder.my listings and not the competition's data. The names, illnesses and bills beside them are made up, and the foot of every page says so.
 
@@ -84,6 +84,10 @@ The animals in the photographs are strangers' pets and street animals. They are 
 | `band-tuxedo.webp` | First page, the dark band | https://wordpress.org/photos/photo/7546affa7c/ | Monica Vargas | 37,768 | `af5eecab649de63b31a22973bf346a38fe0f45320f8f596754808f555595239c` |
 | `head-ledger.webp` | Bills and ledger, the header | https://wordpress.org/photos/photo/916a7a831f/ | nicolaskankrini | 60,924 | `fe29c21755ad09aa135201cfa3a91d7e71d670a84cc06dce6c04e1d1792e683b` |
 | `head-about.webp` | How it works, the header | https://wordpress.org/photos/photo/6896b0c9dc/ | Monica Vargas | 59,986 | `f3b0c1522db69f363ac3efa20527eb51a24378ce067ec9cda49a31d3513af705` |
+| `step-log.webp` | First page, step 1 of the questions | https://wordpress.org/photos/photo/6406ae14ba/ | Ricardo Ulate Alpizar | 16,808 | `9eca301aaabce9a257854ce2a00546486c292635bae0701f796831708c1be846` |
+| `step-people.webp` | First page, step 2 | https://wordpress.org/photos/photo/2476aee2e3/ | Monica Vargas | 45,438 | `4ca238444c5648156765a0ea46ce6a4c4ea36a817688193bf2a6c23918a7c0a4` |
+| `step-message.webp` | First page, step 3 | https://wordpress.org/photos/photo/9616aea7b8/ | Justin Alvarado | 15,230 | `6389f7687d1c23e53f6eb631df61fed19d782ac7a8cacd931dccedb09ff2adcf` |
+| `step-rank.webp` | First page, step 4 | https://wordpress.org/photos/photo/7936a9f02f/ | diaz827 | 31,788 | `0816d07248951576bb65bf3df07123dee069701b76f42ecde2971387ec3d3e3e` |
 
 How each file was cut. The crop is given as fractions of the original's width and height (left, top, right, bottom); the size is in pixels; the last column is Pillow's WebP quality (method 6, Lanczos).
 
@@ -100,6 +104,10 @@ How each file was cut. The crop is given as fractions of the original's width an
 | `band-tuxedo.webp` | https://pd.w.org/2026/11/7546affa7cc63df97.25616320-1152x1536.jpg | 289,940 | `032d84e1e4ac2b2430436796921a9ba6345dde0a8c8c989328f774e740725167` | 0, 0.03, 1, 1 | 480 by 640 | 66 |
 | `head-ledger.webp` | https://pd.w.org/2026/08/916a7a831f759df3.22407626-1024x1024.jpg | 216,984 | `c3a8a80df0fab61a8beb0e4c2733dcd27a03d0d53ffd88bd13271541e8f8b04b` | 0, 0.2, 1, 0.8 | 1000 by 600 | 68 |
 | `head-about.webp` | https://pd.w.org/2026/11/6896b0c9dcb9bcce2.90964273-1152x1536.jpg | 308,769 | `05a9394cef79f0b7c6d3242cfd6a8fb36cf61c4f7e0df041634412c8c9199478` | 0, 0.16, 1, 0.61 | 1000 by 600 | 68 |
+| `step-log.webp` | https://pd.w.org/2026/10/6406ae14ba46ebae3.72727370-1152x1536.jpg | 196,851 | `27f36a508c42bc5a762d306e84d486c5075b086cefc4d6149ed77d479b2358ef` | 0.0533, 0.0175, 0.8867, 0.6425 | 520 by 520 | 66 |
+| `step-people.webp` | https://pd.w.org/2026/11/2476aee2e3e137fc5.29108215-1152x1536.jpg | 421,383 | `549bc021da8eac2eafd333217c47a8e51684a3892e25318ea71d1a330c393bf0` | 0.0016, 0.0312, 0.8784, 0.6888 | 520 by 520 | 58 |
+| `step-message.webp` | https://pd.w.org/2026/11/9616aea7b86091f33.75731161-1152x2048.jpeg | 252,536 | `d41ec5417cad29198582e8f93bc64fca7cc1f952c4c156731bac3fa3b70744a1` | 0, 0.1429, 0.8073, 0.5971 | 520 by 520 | 64 |
+| `step-rank.webp` | https://pd.w.org/2026/09/7936a9f02f4589272.76509746-1024x768.jpg | 221,370 | `1734963eae25a87bfcd3c953722d58836623358d5b340dae043c95db08c49e8e` | 0.3109, 0.0095, 0.7991, 0.6605 | 520 by 520 | 72 |
 
 | | |
 |---|---|
@@ -145,14 +153,14 @@ fonttools varLib.instancer inter-tmp.woff2 wght=400:700 -o inter-latin.woff2
 
 ### Icons
 
-The three small line icons (the arrow, the heart on the Give button, the mark on a drop-down) are from **Lucide** (https://lucide.dev), under the ISC licence, copyright 2026 Lucide Icons and Contributors. Some Lucide icons are derived from Feather and carry an MIT notice, copyright 2013 to the present Cole Bemis; both notices are in the copy of the licence we ship.
+The twenty-one line icons (arrows, the heart on the Give button, the signs in the yellow circles, the marks in the menu, the steps and the search box) are from **Lucide** (https://lucide.dev), under the ISC licence, copyright 2026 Lucide Icons and Contributors. Some Lucide icons are derived from Feather and carry an MIT notice, copyright 2013 to the present Cole Bemis; both notices are in the copy of the licence we ship.
 
 | | |
 |---|---|
 | Source | The npm package `lucide-static`, version 1.96.0, https://registry.npmjs.org/lucide-static/-/lucide-static-1.96.0.tgz, folder `icons/` |
-| Which ones | `arrow-right`, `heart`, `chevron-down` |
+| Which ones | `arrow-right`, `check`, `chart-column-increasing`, `chevron-down`, `clipboard-list`, `file-heart`, `hand-coins`, `hand-heart`, `heart`, `hospital`, `layout-grid`, `menu`, `message-circle-heart`, `pencil`, `receipt-text`, `rows-3`, `scale`, `search`, `shield-check`, `users-round`, `x` |
 | Cost and access | Free. No account |
-| What we ship | Each icon's paths, unchanged, written into `site/css/style.css` as an SVG data URL (the variables `--i-…`), so no icon file is fetched. The licence is beside the stylesheet, `site/css/LICENSE-lucide.txt` |
+| What we ship | Each icon's paths, unchanged, written into `site/css/style.css` and `site/css/desk.css` as SVG data URLs (the variables `--i-…`), so no icon file is fetched. The lines of the large signs are drawn thinner and those of the check marks thicker than in the original. The licence is beside the stylesheets, `site/css/LICENSE-lucide.txt` |
 | Passed on by us? | Yes, as the licence allows, with its notice |
 
 | File | Bytes | SHA-256 |

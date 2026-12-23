@@ -228,7 +228,7 @@ function setupDonorDialog() {
     const at = plan.findIndex((r) => r.id === id), row = plan[at];
     tab = 'all'; query = $('#find').value = ''; rowsShown = Math.max(rowsShown, at + 1);
     const where = `Ranked ${at + 1} of ${plan.length}: ${DECISION[row.decision]}.`;
-    const hint = row.decision === 'over_budget' ? ' Raise “How many people can you ask?” to include them.' : row.decision === 'ask' ? '' : ' ' + row.reason;
+    const hint = row.decision === 'over_budget' ? ' Raise “How many people can you ask this month?” to include them.' : row.decision === 'ask' ? '' : ' ' + row.reason;
     fill($('#log-status'), h('div', { class: 'note ok' }, `Added ${name}${name.endsWith('.') ? '' : '.'} ${where}${hint} Their place in the list is marked in yellow.`));
     lastAction = `You added ${name} by hand.`;
     render();
@@ -473,7 +473,7 @@ function drawPeople(fresh = false) {
   if (!list.length) return void redraw(box, h('div', { class: 'empty' }, h('h3', {}, 'No donors yet'), h('p', {}, 'Load the demo file, upload a CSV, or add one donor by hand.'), h('button', { class: 'primary', onclick: () => openQuestion('log') }, 'Go to the gift log')));
   for (const r of plan) of[groupOf(r)] += 1;
   if (!of[tab]) tab = 'all';
-  redraw($('#tabs'), TABS.filter(([id]) => of[id]).map(([id, words]) => h('button', { type: 'button', id: 'tab-' + id, 'aria-pressed': String(id === tab && !query), onclick: () => pickTab(id) }, words, h('span', {}, of[id].toLocaleString('en')))));
+  redraw($('#tabs'), TABS.filter(([id]) => of[id]).map(([id, words]) => h('button', { type: 'button', id: 'tab-' + id, 'aria-pressed': String(id === tab && !query), onclick: () => pickTab(id) }, words, ' ', h('span', {}, of[id].toLocaleString('en')))));
   redraw($('#views'), switcher('How to show them', [['cards', 'Cards', 'cards'], ['table', 'Table', 'rows']], view, pickView));
 
   const places = plan.map((r, i) => [r, i + 1]), q = query.toLocaleLowerCase('en');
@@ -605,7 +605,7 @@ function selfCheck(plan, states) {
     : rank.verdict === 'not_enough_data'
     ? `Ranking check: compares the ranking in use with the hand rule on your own results once ${rank.needed.toLocaleString('en')} appeals have finished. With fewer, gifts are too rare to tell two rankings apart. Even then it can catch a ranking that does harm more easily than confirm one that helps, and it learns little if only the top of the list was ever asked. This check is for a platform-sized file.`
     : rank.verdict === 'model_ahead' ? `Ranking check on ${plural(rank.asks, 'ask')}: the top fifth under the ranking in use brought in ${money(rank.diff)} more per ask than the hand rule’s top fifth (95% interval ${money(rank.lo)} to ${money(rank.hi)}). Keep it.`
-    : rank.verdict === 'rule_ahead' ? `Ranking check on ${plural(rank.asks, 'ask')}: the hand rule’s top fifth brought in ${money(-rank.diff)} more per ask than the ranking in use (95% interval ${money(-rank.hi)} to ${money(-rank.lo)}). Switch “Rank by” to the hand rule.`
+    : rank.verdict === 'rule_ahead' ? `Ranking check on ${plural(rank.asks, 'ask')}: the hand rule’s top fifth brought in ${money(-rank.diff)} more per ask than the ranking in use (95% interval ${money(-rank.hi)} to ${money(-rank.lo)}). Under “Who should come first?”, choose the largest past gift.`
     : `Ranking check on ${plural(rank.asks, 'ask')}: no clear difference between the ranking in use and the hand rule (95% interval ${money(rank.lo)} to ${money(rank.hi)} per ask).`;
   return h('div', { id: 'self-check', class: 'card' }, h('h3', {}, 'Checks on your own results'),
     h('p', {}, levelLine), h('p', { class: rank.verdict === 'rule_ahead' ? 'note warn' : null }, rankLine));
@@ -656,14 +656,19 @@ async function makeAppeal(r, bill) {
   return made.appeal;
 }
 
-/** "What a donor sees": opens the newest link that still leads to an open bill or, when there is none, makes one for the first person on the list. */
-async function openExample() {
+/**
+ * "What a donor sees": opens the newest link that still leads to an open bill or, when there is none, makes one for the
+ * first person on the list. `passing` is for a visitor another page sent here only for this: the Back button then leads
+ * them to that page, not through this one.
+ */
+async function openExample(passing = false) {
   let a;
   try {
     const { todo, open, billOf } = seen, first = todo[0];
     a = appeals().find((x) => open.some((b) => b.id === x.billId)) ?? (first && open.length ? await makeAppeal(first, billOf.get(first.id) ?? open[0]) : null);
   } catch { /* the donor page then says how a link is made */ }
-  location.href = a ? appealUrl(a) : 'give.html';
+  const to = a ? appealUrl(a) : 'give.html';
+  if (passing) location.replace(to); else location.href = to;
 }
 $('#see-donor').onclick = (e) => { e.preventDefault(); openExample(); };
 
@@ -789,8 +794,8 @@ function openQuestion(name) {
   $('#quiz').scrollIntoView({ block: 'center', behavior: calm() ? 'auto' : 'smooth' });
 }
 /** Links that lead to one part of this page: from its top, from the menu and from the other pages. Says whether there was such a part. */
-function goTo(hash) {
-  const special = { '#example': openExample, '#own-log': () => openQuestion('log'), '#h-quiz': () => openQuestion('log'), '#add-donor': () => { openQuestion('log'); $('#add-donor').click(); } }[hash];
+function goTo(hash, arriving = false) {
+  const special = { '#example': () => openExample(arriving), '#own-log': () => openQuestion('log'), '#h-quiz': () => openQuestion('log'), '#add-donor': () => { openQuestion('log'); $('#add-donor').click(); } }[hash];
   if (special) { special(); return true; }
   const title = hash.length > 1 ? document.getElementById(hash.slice(1)) : null;
   if (!title) return false;
@@ -813,7 +818,7 @@ async function init() {
   await startAdminSync();
   if (await closeStalePledges()) render();
   // Another page led to one part of this one. The address is cleaned first, so that the Back button comes to this page and stays.
-  if (location.hash) { const { hash } = location; history.replaceState(null, '', location.pathname + location.search); goTo(hash); }
+  if (location.hash) { const { hash } = location; history.replaceState(null, '', location.pathname + location.search); goTo(hash, true); }
 }
 setupControls();
 if (store.get('donors') === undefined) loadDemo(true); else render();

@@ -7,7 +7,7 @@ const bills = () => allBills().filter((b) => b.status === 'verified').slice(0, 5
 /** What is under each page: columns with a small title, large links and one button. Drawn anew each time it opens, because bills come and go. */
 const UNDER = {
   'index.html': () => [
-    { title: 'This month', links: [['index.html#h-list', 'Who to ask'], ['index.html#h-quiz', 'The four questions'], ['index.html#h-need', 'Bills that need help']], pill: ['index.html#h-list', 'See this month’s list'] },
+    { title: 'This month', links: [['index.html#h-list', 'Who to ask'], ['index.html#h-quiz', 'Build the list'], ['index.html#h-need', 'Bills that need help']], pill: ['index.html#h-list', 'See this month’s list'] },
     { title: 'Try it yourself', links: [['index.html#add-donor', 'Add a donor by hand'], ['index.html#own-log', 'Use your own gift log'], ['about.html#h-path', 'Follow one gift']], pill: ['index.html#example', 'What a donor sees'] },
   ],
   'ledger.html': () => [

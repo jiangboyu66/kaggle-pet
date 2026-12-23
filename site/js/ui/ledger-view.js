@@ -68,7 +68,8 @@ function renderBills() {
         h('p', { class: 'sum' }, h('span', {}, h('strong', {}, rm(counted)), ' raised'), h('span', {}, `of ${rm(bill.totalSen)}`)),
         facts([
           [rm(bill.totalSen - counted), 'still needed'],
-          t.givers ? [plural(t.givers, 'donor'), 'so far, after provider fees' + (t.carriedInSen ? `; ${rm(t.carriedInSen)} of it carried over from ${listOf(carriedFrom)}’s bill` : '')] : null,
+          t.givers ? [plural(t.givers, 'donor'), 'so far, after provider fees'] : null,
+          t.carriedInSen ? [rm(t.carriedInSen), `carried over from ${listOf(carriedFrom)}’s bill`] : null,
           t.waitingReviewSen ? [rm(t.waitingReviewSen), 'paid but waiting for a person’s check; not counted yet'] : null,
           t.allocatedSen ? [rm(t.allocatedSen), 'assigned, not yet paid to the clinic'] : null,
           t.disbursedSen ? [rm(t.disbursedSen), 'paid to the clinic'] : null]),
@@ -193,7 +194,7 @@ function renderLedger(gifts) {
   fill($('#gift-views'), entries.length ? switcher('How to look at the ledger', [['gifts', 'By gift', 'cards'], ['lines', 'Line by line', 'rows']], view, (to) => { store.set('ledger-view', to); render(); }) : null);
   const there = GROUPS.map(([id, words]) => [id, words, gifts.filter((g) => g.group === id).length]).filter(([, , n]) => n);
   if (group !== 'all' && !there.some(([id]) => id === group)) group = 'all';
-  fill($('#gift-tabs'), view === 'gifts' && there.length > 1 ? [['all', 'All', gifts.length], ...there].map(([id, words, n]) => h('button', { type: 'button', 'aria-pressed': String(id === group), onclick: () => { group = id; shownGifts = 12; render(); } }, words, h('span', {}, String(n)))) : null);
+  fill($('#gift-tabs'), view === 'gifts' && there.length > 1 ? [['all', 'All', gifts.length], ...there].map(([id, words, n]) => h('button', { type: 'button', 'aria-pressed': String(id === group), onclick: () => { group = id; shownGifts = 12; render(); } }, words, ' ', h('span', {}, String(n)))) : null);
   if (keep) [...document.querySelectorAll('.finder button')].find((b) => b.textContent === keep)?.focus();
   fill($('#gifts')); fill($('#entries'));
   if (!entries.length) {

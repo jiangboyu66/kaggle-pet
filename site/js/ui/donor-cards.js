@@ -19,8 +19,8 @@ const past = (r) => {
 };
 /** What an appeal has led to so far, in two or three words, and how the tag that says so looks. */
 export function outcome(a, r) {
+  if (r.decision === 'opted_out') return ['Asked to be left alone', 'quiet'];   // the last word, also from somebody who gave first
   if (a.giftSen > 0) return [`Gave ${rm(a.giftSen)}`, 'gave'];
-  if (r.decision === 'opted_out') return ['Asked to be left alone', 'quiet'];
   if (a.skipped) return ['Said not this time', 'quiet'];
   return [a.closed ? 'No gift' : `Asked ${dayOf(a.createdAt)}`, ''];
 }
