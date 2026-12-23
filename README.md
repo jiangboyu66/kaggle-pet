@@ -8,7 +8,7 @@ Entry for the Kaggle hackathon [PetFinder.my - AI Fur Good](https://www.kaggle.c
 - **Notebook (analysis and model):** [`notebook/second_gift_model.ipynb`](notebook/second_gift_model.ipynb)
 - **Write-up:** [`docs/writeup.md`](docs/writeup.md)
 - **Server (optional):** [`server/`](server/README.md)
-- **Tests on GitHub's machines:** [![Tests](https://github.com/jiangboyu66/kaggle-pet/actions/workflows/tests.yml/badge.svg)](https://github.com/jiangboyu66/kaggle-pet/actions/workflows/tests.yml) on every push; an [hourly watch](.github/workflows/monitor.yml) on the public demo and its server
+- **Tests on GitHub's machines:** [![Tests](https://github.com/jiangboyu66/kaggle-pet/actions/workflows/tests.yml/badge.svg)](https://github.com/jiangboyu66/kaggle-pet/actions/workflows/tests.yml) on every push; a [scheduled watch](.github/workflows/monitor.yml) on the public demo and its server
 
 **Independent demo · Simulated payments · No money moves.** The donors are synthetic, and the animals' stories, the rescuers and the clinics are fictional; the photographs are public-domain stock pictures. This project is not affiliated with or operated by PetFinder.my. It is an evaluation prototype: no rescue group has used it and no Malaysian donor has been asked.
 
@@ -32,7 +32,7 @@ Two lines in [`site/config.js`](site/config.js) decide where the ledger lives: t
 - **Browser-only mode** (any copy that is not the public site: your own machine, a fork). The ledger, the signing key and the simulated bank are in the visitor's browser. Nothing can go down and nothing costs anything, but a page that holds the key could forge anything, so the safeguards are a demonstration.
 - **If the server gives no answer**, the pages say "Not connected" and show nothing as recorded. From that note a visitor can choose the browser-only demo for the next 12 hours; every page then says which demo it is, and one click goes back.
 
-The server is deployed on Cloudflare's free plan, at `https://second-gift.second-gift.workers.dev`, and answers the public site only. It is tested three ways: unit tests against an in-memory database; a real browser on two devices against Cloudflare's local runtime; and, on 23 and 24 December 2026, the same two-device browser test through the public pages against the deployed server (every step passes; on the version deployed now, 1.0.2, sixteen runs out of sixteen, and 20 of 20 checks of `scripts/check-server.mjs`). Its Billplz adapter has **not been run against Billplz's real sandbox**.
+The server is deployed on Cloudflare's free plan, at `https://second-gift.second-gift.workers.dev`, and answers the public site only. It is tested three ways: unit tests against an in-memory database; a real browser on two devices against Cloudflare's local runtime; and, on 23 and 24 December 2026, the same two-device browser test through the public pages against the deployed server (every step passes; on the version deployed now, 1.0.2, seventeen runs out of seventeen, and 20 of 20 checks of `scripts/check-server.mjs`). Its Billplz adapter has **not been run against Billplz's real sandbox**.
 
 ## Does the model work?
 
@@ -80,7 +80,7 @@ Needs Node 22.13 or newer. The site has no build step.
 
 ```sh
 npm install        # only needed for the browser tests and the film
-npm test           # 140 unit tests: notebook-to-JavaScript parity, the ledger, the rules, the server against an in-memory database, the pages' module lists
+npm test           # 145 unit tests: notebook-to-JavaScript parity, the ledger, the rules, the server against an in-memory database, the pages' module lists, the watch
 npm run serve      # http://localhost:8080, browser-only mode
 npm run e2e        # a real browser drives the whole flow in browser-only mode
 npm run e2e:server # the same against the server in Cloudflare's local runtime, fundraiser and donor on separate devices (needs `npm install` in server/)
@@ -109,7 +109,7 @@ To rebuild the model, run the notebook; it downloads the two public datasets it 
 | `server/` | The optional server: a Cloudflare Worker and D1 database that sign links, verify payment events and keep the ledger. It imports `site/js/core/` |
 | `notebook/` | The analysis. `.py` is the source (jupytext); `.ipynb` is the executed copy |
 | `tests/` | Unit tests, parity fixtures and the two browser tests |
-| `.github/workflows/` | What GitHub runs: the unit tests and the browser-only flow on every push, and `scripts/monitor.mjs` every hour |
+| `.github/workflows/` | What GitHub runs: the unit tests and the browser-only flow on every push, and `scripts/monitor.mjs` on a schedule (set to every hour; GitHub keeps only some of the slots) |
 | `scripts/` | Publishing, the abuse simulation, the server check and measurement, the watch on the public demo, and the scripts that make the cover, the screenshots and the walkthrough film from the running product |
 | `docs/` | Write-up, architecture decisions, unit economics, third-party data and licences, handover notes, video script and a note on where AI tools were used |
 | `PROJECT.md` | Working log of decisions and open questions (in Chinese) |

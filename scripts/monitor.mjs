@@ -43,10 +43,35 @@ async function get(url, headers = {}) {
   const cause = last?.cause ?? last;
   return { status: 0, bytes: Buffer.alloc(0), headers: new Headers(), ms: 0, error: cause?.code ?? cause?.name ?? String(cause) };
 }
+/**
+ * The files of the site that a text file of the site asks for. A page or a stylesheet names them from where it stands
+ * itself; code names other modules from where it stands and everything else (photographs, the model) from the site's root.
+ * Names that code puts together from parts are found by `built` below.
+ */
+function asksFor(name, text) {
+  const found = [], add = (path, from) => { const url = new URL(path, 'http://site/' + from); if (url.host === 'site') found.push(url.pathname.slice(1)); };
+  if (name.endsWith('.html')) for (const m of text.matchAll(/\b(?:href|src)="([^"#?:]+\.\w+)(?:[#?][^"]*)?"/g)) add(m[1], name);
+  if (name.endsWith('.css') || name.endsWith('.html')) for (const m of text.matchAll(/url\(["']?([^"')#?:]+\.\w+)["']?\)/g)) add(m[1], name);
+  if (name.endsWith('.js')) {
+    for (const m of text.matchAll(/(?:from|import)\s*\(?\s*['"](\.{1,2}\/[^'"]+\.js)['"]/g)) add(m[1], name);
+    for (const m of text.matchAll(/['"`]((?:img|model|css|js|fonts)\/[\w./-]+\.\w+|\w+\.html)(?:#[^'"`]*)?['"`]/g)) add(m[1], '');
+  }
+  return found;
+}
+/** True when code writes this file's name as a pattern, `img/${kind}.webp`, and has the missing part, 'dog', between quotes. */
+function built(name, code) {
+  const part = name.split('/').at(-1).split('.')[0];
+  return [...code.matchAll(/`((?:img|model|css|js|fonts)\/[^`\s]*\$\{[^`]*)`/g)].some(([, pattern]) => {
+    const [before, after] = [pattern.slice(0, pattern.indexOf('${')), pattern.slice(pattern.lastIndexOf('}') + 1)];
+    return name === before + part + after;
+  }) && code.includes(`'${part}'`);
+}
 const walk = async (dir) => (await Promise.all((await readdir(dir, { withFileTypes: true }))
   .map((e) => (e.isDirectory() ? walk(join(dir, e.name)) : [join(dir, e.name)])))).flat();
 
-// 1. The site: the first page, then every file of site/.
+// 1. The site: the first page, then every file of site/ and every file the published pages themselves ask for. The two
+// lists are the same until the site is published from another version than this copy, and then only the second one counts:
+// a file that is gone and that nothing asks for is a difference between two versions, not something a visitor would notice.
 const front = await get(SITE_URL);
 if (front.status !== 200) note('FAIL', `the site answers at ${SITE_URL}`, front.error ?? `HTTP ${front.status}`);
 else if (!/<title>[^<]*Second Gift/i.test(front.bytes.toString('utf8'))) note('FAIL', `the page at ${SITE_URL} is Second Gift`, 'another page is served there');
@@ -54,16 +79,25 @@ else note('ok', `the site answers at ${SITE_URL}`, `${front.ms} ms`);
 
 let publicConfig = null;
 if (front.status === 200) {
-  const missing = [], different = [];
-  const files = (await walk(ROOT)).map((file) => relative(ROOT, file).split('\\').join('/')).sort();
-  for (const name of files) {
-    const there = await get(SITE_URL + name + '?watch=' + Date.now());
-    if (name === 'config.js' && there.status === 200) publicConfig = there.bytes.toString('utf8');
-    if (there.status !== 200) missing.push(`${name} (${there.error ?? 'HTTP ' + there.status})`);
-    else if (sha(there.bytes) !== sha(await readFile(join(ROOT, name)))) different.push(name);
+  let code = '';
+  const different = [], gone = new Map(), asked = new Set(['model/model.json', ...asksFor('index.html', front.bytes.toString('utf8'))]);
+  const here = new Set((await walk(ROOT)).map((file) => relative(ROOT, file).split('\\').join('/')).sort()), seen = new Set();
+  for (let next = [...here]; next.length; next = [...asked].filter((name) => !seen.has(name))) {
+    for (const name of next) {
+      seen.add(name);
+      const there = await get(SITE_URL + name + '?watch=' + Date.now());
+      if (there.status !== 200) { gone.set(name, there.error ?? 'HTTP ' + there.status); continue; }
+      if (name === 'config.js') publicConfig = there.bytes.toString('utf8');
+      if (name.endsWith('.js')) code += there.bytes.toString('utf8') + '\n';
+      if (/\.(html|css|js)$/.test(name)) for (const other of asksFor(name, there.bytes.toString('utf8'))) asked.add(other);
+      if (!here.has(name) || sha(there.bytes) !== sha(await readFile(join(ROOT, name)))) different.push(name);
+    }
   }
-  if (missing.length) note('FAIL', `all ${files.length} files of the site load`, missing.join(', '));
-  else note('ok', `all ${files.length} files of the site load`);
+  const missing = [...gone.keys()].filter((name) => asked.has(name) || built(name, code) || gone.get(name) !== 'HTTP 404');
+  different.push(...[...gone.keys()].filter((name) => !missing.includes(name)));
+  const loads = `all ${seen.size - gone.size + missing.length} files of the site load`;
+  if (missing.length) note('FAIL', loads, missing.map((name) => `${name} (${gone.get(name)})`).join(', '));
+  else note('ok', loads);
   if (!missing.includes('model/model.json') && different.includes('model/model.json')) {
     note('FAIL', 'the model online is the file in this repository', 'model/model.json differs: publish again (bash scripts/publish-pages.sh)');
   } else if (!missing.length) note('ok', 'the model online is the file in this repository', sha(await readFile(join(ROOT, 'model/model.json'))).slice(0, 16) + '…');
