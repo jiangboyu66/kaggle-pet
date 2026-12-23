@@ -27,27 +27,27 @@ const onlyJust = tests.filter((t) => verdict(t.blend_minus_rule) === 'ahead, onl
 if (behind > 0) throw new Error(`The cover says the app's ranking was never behind the hand rule, but it was in ${behind} tests. Rewrite the cover before publishing it.`);
 const donors = model.validation.holdout_donors + model.validation.second_organisation.donors;
 // The cover is set like the pages: the heading font from site/fonts, and the mark the stylesheet draws.
-const serif = (await readFile(here('../site/fonts/dm-serif-display-latin.woff2'))).toString('base64');
+const display = (await readFile(here('../site/fonts/geist-bold-latin.woff2'))).toString('base64');
 const mark = (await readFile(here('../site/css/style.css'), 'utf8')).match(/--mark:url\("(data:image\/svg\+xml,[^"]+)"\)/)?.[1];
 if (!mark) throw new Error('The stylesheet no longer carries the mark the cover shows.');
 
 /** The cover. `phone` is a data URL of the donor page as the browser test saw it, or null. */
-const PHONE_SKIP = 138; // CSS pixels of the donor page (at the phone's 310px inner width) hidden above the frame: the demo notice and the page's top bar
+const PHONE_SKIP = 148; // CSS pixels of the donor page (at the phone's 330px inner width) hidden above the frame: the demo notice and the page's top bar
 const cover = (phone) => `<!doctype html><meta charset="utf-8"><style>
-  @font-face { font-family:"DM Serif Display"; src:url(data:font/woff2;base64,${serif}) format("woff2"); }
+  @font-face { font-family:"Geist"; font-weight:700; src:url(data:font/woff2;base64,${display}) format("woff2"); }
   html, body { margin:0; }
-  body { width:1280px; height:720px; background:#fcfbf9; color:#262626; font-family:Inter,system-ui,"Segoe UI",Roboto,Helvetica,Arial,sans-serif; display:flex; align-items:center; box-sizing:border-box; padding:0 64px; gap:56px; overflow:hidden; position:relative; }
-  body::before { content:""; position:absolute; inset:0; background:repeating-linear-gradient(90deg,transparent 0 39px,#efe9e2 39px 40px),repeating-linear-gradient(0deg,transparent 0 39px,#efe9e2 39px 40px); -webkit-mask-image:radial-gradient(ellipse 70% 80% at 30% 0%,rgba(0,0,0,.9),transparent 75%); }
+  body { width:1280px; height:720px; background:#eef1f4; color:#27323c; font-family:Inter,system-ui,"Segoe UI",Roboto,Helvetica,Arial,sans-serif; display:flex; align-items:center; box-sizing:border-box; padding:0 64px; gap:56px; overflow:hidden; position:relative; }
+  body::before { content:""; position:absolute; inset:0; background:radial-gradient(46rem 26rem at 6% 0%,rgba(157,181,133,.42),transparent 70%),radial-gradient(40rem 26rem at 100% 100%,rgba(227,167,122,.40),transparent 70%); }
   .text { flex:1; min-width:0; position:relative; }
-  h1 { font:400 88px/1 "DM Serif Display",Georgia,serif; margin:0 0 22px; letter-spacing:-.01em; color:#282828; display:flex; align-items:center; gap:22px; }
+  h1 { font:700 82px/1 "Geist",system-ui,sans-serif; margin:0 0 22px; letter-spacing:-.03em; color:#1f2933; display:flex; align-items:center; gap:22px; }
   h1 img { width:84px; height:84px; flex:none; }
-  p.tag { font-size:33px; line-height:1.28; margin:0 0 28px; color:#282828; }
+  p.tag { font-size:33px; line-height:1.28; margin:0 0 28px; color:#1f2933; }
   .tiles { display:flex; flex-direction:column; gap:12px; }
-  .tile { background:#fff; border:1.5px solid #e9e1d8; border-radius:16px; padding:12px 20px 14px; }
-  .tile b { font-size:24px; line-height:1.25; color:#282828; font-weight:650; display:block; }
-  .tile span { font-size:19px; line-height:1.3; display:block; margin-top:2px; color:#595959; }
-  p.foot { font-size:16px; color:#595959; margin:20px 0 0; line-height:1.35; }
-  .phone { flex:none; position:relative; width:330px; height:640px; border:10px solid #282828; border-radius:38px; overflow:hidden; background:#fcfbf9; box-shadow:0 18px 44px rgba(40,34,28,.26); }
+  .tile { background:#fff; border:1.5px solid #e0e5ea; border-radius:18px; padding:12px 20px 14px; box-shadow:0 12px 28px -16px rgba(31,41,51,.22); }
+  .tile b { font-size:24px; line-height:1.25; color:#1f2933; font-weight:650; display:block; }
+  .tile span { font-size:19px; line-height:1.3; display:block; margin-top:2px; color:#5b6670; }
+  p.foot { font-size:16px; color:#5b6670; margin:20px 0 0; line-height:1.35; }
+  .phone { flex:none; position:relative; width:330px; height:640px; border:10px solid #1f2933; border-radius:38px; overflow:hidden; background:#eef1f4; box-shadow:0 18px 44px rgba(31,41,51,.28); }
   .phone img { width:100%; display:block; margin-top:-${PHONE_SKIP}px; }
 </style>
 <div class="text">
@@ -89,14 +89,14 @@ try {
   if (shots) {
     // [picture from the test run, file to write, width of that page in CSS pixels, height to keep in CSS pixels (all of it when absent), CSS pixels to skip at the top]
     const wanted = [
-      ['-donor-added.png', 'screenshot-1-who-to-ask.png', 1280, 1767],
+      ['-donor-added.png', 'screenshot-1-who-to-ask.png', 1280, 2427],
       ['view-why.png', 'screenshot-2-why-this-donor.png', 1280],
-      ['-bill-waiting.png', 'screenshot-3-bill-being-checked.png', 1280, 1145],
+      ['-bill-waiting.png', 'screenshot-3-bill-being-checked.png', 1280, 1345],
       ['-donor-page.png', 'screenshot-4-donor-page.png', 390],
       ['-receipt.png', 'screenshot-5-receipt.png', 390],
       ['-ledger-paid-out.png', 'screenshot-6-ledger.png', 1280],
-      ['-month-prepared.png', 'screenshot-7-month-of-appeals.png', 1280, 979],
-      ['about-1280.png', 'screenshot-8-validation.png', 1280, 1700, 1050],
+      ['-month-prepared.png', 'screenshot-7-month-of-appeals.png', 1280, 714, 1166],
+      ['about-1280.png', 'screenshot-8-validation.png', 1280, 1736, 1034],
     ];
     for (const [from, to, cssWidth, keep, skip = 0] of wanted) {
       const data = (await readFile(find(from))).toString('base64');

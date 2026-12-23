@@ -4,9 +4,9 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Second Gift: how it works</title>
-<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23b93a0b'/%3E%3Cg transform='translate(16 16.4) scale(1.12) translate(-16 -16.6)'%3E%3Cg fill='none' stroke='%23fff' stroke-width='2.3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M16 15.2C13 9.2 6.6 9.4 7 14c.4 4.2 6 4 9 1.2Z'/%3E%3Cpath d='M16 15.2c3-6 9.4-5.8 9-1.2-.4 4.2-6 4-9 1.2Z'/%3E%3Cpath d='M16 15.2 12.2 23.4M16 15.2l3.8 8.2'/%3E%3C/g%3E%3Ccircle cx='16' cy='15.2' r='2.2' fill='%23fff'/%3E%3C/g%3E%3C/svg%3E">
-<meta name="theme-color" content="#282828">
-<link rel="preload" href="fonts/dm-serif-display-latin.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23547546'/%3E%3Cg transform='translate(16 16.4) scale(1.12) translate(-16 -16.6)'%3E%3Cg fill='none' stroke='%23fff' stroke-width='2.3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M16 15.2C13 9.2 6.6 9.4 7 14c.4 4.2 6 4 9 1.2Z'/%3E%3Cpath d='M16 15.2c3-6 9.4-5.8 9-1.2-.4 4.2-6 4-9 1.2Z'/%3E%3Cpath d='M16 15.2 12.2 23.4M16 15.2l3.8 8.2'/%3E%3C/g%3E%3Ccircle cx='16' cy='15.2' r='2.2' fill='%23fff'/%3E%3C/g%3E%3C/svg%3E">
+<meta name="theme-color" content="#1f2933">
+<link rel="preload" href="fonts/geist-bold-latin.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="css/style.css">
 <!-- Every module this page needs, so the browser fetches them together and not one import at a time. tests/pages.test.mjs keeps the list true. -->
 <link rel="modulepreload" href="config.js">
@@ -162,7 +162,7 @@ loadModel().then((m) => {
     h('div', { class: 'table-wrap' }, h('table', { class: 'compare' }, h('tbody', {}, names.map((k) => h('tr', {},
       h('td', { class: 'name', style: /ours/.test(k) ? 'font-weight:700' : null }, k.replace(' (ours)', ' (ours, the model in this app)')),
       h('td', { class: 'num' }, usd(t[k].dollars)), h('td', { class: 'num muted' }, `[${t[k].lo.toLocaleString('en')}, ${t[k].hi.toLocaleString('en')}]`),
-      h('td', { class: 'bar', style: 'width:40%' }, h('div', { class: 'progress', 'aria-hidden': 'true' }, h('span', { style: `width:${(100 * t[k].dollars / max).toFixed(0)}%;background:${/ours/.test(k) ? 'var(--accent)' : '#8c8c8c'}` })))))))),
+      h('td', { class: 'bar', style: 'width:40%' }, h('div', { class: 'progress', 'aria-hidden': 'true' }, h('span', { style: `width:${(100 * t[k].dollars / max).toFixed(0)}%;background:${/ours/.test(k) ? 'var(--series)' : '#8c8c8c'}` })))))))),
     h('p', {}, `Against the best hand rule the model raised ${usd(v.ours_minus_best_rule_top20.dollars)} more per 1,000 asks (95% interval ${usd(v.ours_minus_best_rule_top20.lo)} to ${usd(v.ours_minus_best_rule_top20.hi)}). That is a real but modest gain, on donors of the same charity.`),
     cup ? h('p', { id: 'cup' }, `A check from outside: this file comes from a 1998 competition that scored its ${cup.entries} entries by the money kept after paying $${net.cost_per_ask.toFixed(2)} for each letter. Mailing everyone kept ${usd(cup.mail_everyone)}. The three best entries kept ${usd(cup.best_three[0])}, ${usd(cup.best_three[1])} and ${usd(cup.best_three[2])}. Scored the same way on the same donors, the model in this app keeps ${usd(net.model)}. We did not take part and had twenty-five years of hindsight; the figure only shows that a small model on gift-log numbers is in the range of the best entries, which had 481 fields to work with.`) : null);
 

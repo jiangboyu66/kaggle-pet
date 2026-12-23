@@ -8,7 +8,7 @@ import { extname, join, normalize } from 'node:path';
 import assert from 'node:assert/strict';
 
 const ROOT = new URL('../../site/', import.meta.url).pathname;
-const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.woff2': 'font/woff2', '.txt': 'text/plain' };
+const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.woff2': 'font/woff2', '.webp': 'image/webp', '.txt': 'text/plain' };
 const server = createServer(async (req, res) => {
   const path = normalize(decodeURIComponent(new URL(req.url, 'http://x').pathname)).replace(/^(\.\.[/\\])+/, '');
   try {
@@ -423,10 +423,13 @@ try {
   };
   await fillBill();
   // A drawn picture stands in for a photo: the public demo shows no real animal.
-  const drawn = await page.evaluate(() => {
+  const drawn = await page.evaluate(async () => {
     const c = document.createElement('canvas'); c.width = 640; c.height = 420;
-    const g = c.getContext('2d'); g.fillStyle = '#f3dcc0'; g.fillRect(0, 0, 640, 420);
-    g.font = '230px serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('🐈', 320, 235);
+    const g = c.getContext('2d'), ground = g.createLinearGradient(0, 0, 640, 420);
+    ground.addColorStop(0, '#f8e6d3'); ground.addColorStop(1, '#e3ebd9');
+    g.fillStyle = ground; g.fillRect(0, 0, 640, 420);
+    const cat = new Image(); cat.src = 'img/cat.webp'; await cat.decode();
+    g.drawImage(cat, 170, 60, 300, 300);
     return c.toDataURL('image/png').split(',')[1];
   });
   await page.locator('#bd-photo').setInputFiles({ name: 'comel.png', mimeType: 'image/png', buffer: Buffer.from(drawn, 'base64') });

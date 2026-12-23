@@ -35,7 +35,7 @@ const LOCAL_API = PUBLIC ? '' : (process.env.API ?? '').replace(/\/+$/, '');
 
 // ---- a small local server: the product, the stage, and the notebook's pictures -------------------------
 const ROOTS = [['/_stage/', join(HERE, 'walkthrough/')], ['/_media/', join(HERE, '../docs/media/')], ['/_font/', join(HERE, '../site/fonts/')], ['/', join(HERE, '../site/')]];
-const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.png': 'image/png', '.woff2': 'font/woff2', '.txt': 'text/plain' };
+const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.png': 'image/png', '.webp': 'image/webp', '.woff2': 'font/woff2', '.txt': 'text/plain' };
 const server = createServer(async (req, res) => {
   const path = normalize(decodeURIComponent(new URL(req.url, 'http://x').pathname)).replace(/^(\.\.[/\\])+/, '');
   const [prefix, root] = ROOTS.find(([p]) => path.startsWith(p));
@@ -263,14 +263,7 @@ try {
   await desk.loc.getByLabel('Invoice number').fill('KHE-0099');
   await desk.loc.getByLabel('Amount on the invoice (RM)').fill('260');
   await desk.loc.getByLabel('Rescuer or shelter').fill('Rescuer D');
-  // A drawn picture stands in for a photo: the public demo shows no real animal.
-  const drawn = await desk.frame().evaluate(() => {
-    const c = document.createElement('canvas'); c.width = 640; c.height = 420;
-    const g = c.getContext('2d'); g.fillStyle = '#f3dcc0'; g.fillRect(0, 0, 640, 420);
-    g.font = '230px serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('🐈', 320, 235);
-    return c.toDataURL('image/png').split(',')[1];
-  });
-  await desk.loc.locator('#bd-photo').setInputFiles({ name: 'comel.png', mimeType: 'image/png', buffer: Buffer.from(drawn, 'base64') });
+  // No photo is added: the public demo shows no real animal, and the page then shows its own drawing of a cat.
   await desk.loc.getByRole('button', { name: 'Put the bill on file' }).click();
   await desk.loc.getByText('The bill is on file.').waitFor();
   await desk.frame().goto(base);

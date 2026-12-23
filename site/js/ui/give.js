@@ -1,4 +1,4 @@
-import { frame, h, $, fill, rm, pct, store, preset, ledger, clearLimits, fail, ruleTag, allBills, serverMode, withoutServer, useServerAgain, onLedgerChange } from '../app.js';
+import { artOf, frame, h, $, fill, rm, pct, store, preset, ledger, clearLimits, fail, ruleTag, allBills, serverMode, withoutServer, useServerAgain, onLedgerChange } from '../app.js';
 import { openAppeal, refreshDonor, startGift, settle as settlePayment, redeliver, forgeConfirmation, answer, watch, madeHere } from '../gateway.js';
 import { isDown } from '../remote.js';
 import { greetingName } from '../core/appeal.js';
@@ -39,7 +39,7 @@ function header() {
   const checked = bill.builtin ? 'The bill is on file as checked with the clinic.' : `The bill was checked with the clinic by ${bill.verifiedBy} on ${day({ at: bill.verifiedAt })}.`;
   return h('div', { id: 'bill-head' },
     bill.photo ? h('img', { class: 'hero-photo', src: bill.photo, alt: `${bill.animal}, a ${bill.kind}` })
-      : h('div', { class: 'hero', role: 'img', 'aria-label': `Illustration of ${bill.animal}, a ${bill.kind}` }, bill.emoji),
+      : h('div', { class: 'hero' }, h('img', { src: bill.art, width: 256, height: 256, alt: `Illustration of ${bill.animal}, a ${bill.kind}` })),
     h('h1', {}, left > 0 ? `${bill.animal} needs help with one vet bill` : `${bill.animal}’s vet bill is covered`),
     bill.story ? h('p', {}, bill.story) : null,
     h('p', { class: 'small muted' }, `${bill.need}: ${rm(bill.totalSen)} at ${bill.clinic}${bill.invoiceNo ? `, invoice ${bill.invoiceNo}` : ''}. ${bill.animal} is in the care of ${bill.rescuer}. ${checked} Gifts are paid to the clinic, never to a person.`),
@@ -102,7 +102,7 @@ function otherBills() {
   return allBills().filter((b) => b.status === 'verified' && b.id !== bill.id && leftFor(b) > 0).sort((x, y) => (y.rescuer === bill.rescuer) - (x.rescuer === bill.rescuer));
 }
 const billButtons = (list) => h('div', { class: 'stack' }, list.map((b) => h('button', { type: 'button', onclick: () => { bill = b; donationId = undefined; chooser(); scrollTo(0, 0); } },
-  `${b.emoji} ${b.animal}: ${b.need}. ${rm(leftFor(b))} to go`)));
+  h('img', { class: 'thumb art mini', src: b.art, width: 34, height: 34, alt: '' }), h('span', {}, `${b.animal}: ${b.need}. ${rm(leftFor(b))} to go`))));
 
 /**
  * The two ways out, each one tap and recorded on the ledger. "Not this time" closes this ask without a gift, so nobody
@@ -139,7 +139,7 @@ function chooser(message) {
   const offerCover = cover <= 3 * top && !appeal.ladder.includes(cover);
   const custom = h('input', { type: 'number', id: 'custom', min: MIN_ASK_SEN / 100, max: MAX_GIFT_SEN / 100, step: 1, inputmode: 'decimal', placeholder: 'Other amount (RM)', 'aria-label': 'Other amount in RM', style: 'width:100%' });
   const info = h('p', { class: 'small muted' });
-  const pay = h('button', { class: 'primary', style: 'width:100%;font-size:1.1rem', onclick: startPayment }, 'Give');
+  const pay = h('button', { class: 'primary cta', onclick: startPayment }, 'Give');
   const options = [...appeal.ladder.map((sen) => ({ sen, label: rm(sen) })), ...(offerCover ? [{ sen: cover, label: `${rm(cover)} covers the rest of the bill`, wide: true }] : [])];
   const buttons = options.map((o) => h('button', { type: 'button', class: o.wide ? 'wide' : null, 'aria-pressed': 'false', onclick: () => { custom.value = ''; pick(o.sen); } }, o.label, o.wide ? ruleTag() : null));
   const start = offerCover && cover < appeal.ladder[0] ? cover : appeal.ladder[0]; // the first suggested amount, unless a smaller gift already covers the bill
@@ -247,11 +247,11 @@ async function checkout(payment, resumed) {
     h('p', { style: 'margin:.8rem 0 0' }, h('button', { class: 'link', onclick: () => settle('failed', true) }, 'Go back and change the amount'))));
 }
 
-const SERIF = '"DM Serif Display", Georgia, serif'; // the headings' face; the page has loaded it by the time a card is drawn
+const DISPLAY = 'Geist, system-ui, "Segoe UI", Roboto, Helvetica, Arial, sans-serif'; // the headings' face; the page has loaded it by the time a card is drawn
 /** Draws the brand's bow, the same shape the stylesheet carries, with its top left corner at (x, y). */
 function drawMark(g, x, y, side) {
   g.save(); g.translate(x, y); g.scale(side / 32, side / 32);
-  g.fillStyle = '#b93a0b'; g.beginPath(); g.roundRect?.(0, 0, 32, 32, 8); g.fill();
+  g.fillStyle = '#547546'; g.beginPath(); g.roundRect?.(0, 0, 32, 32, 8); g.fill();
   g.translate(16, 16.4); g.scale(1.12, 1.12); g.translate(-16, -16.6);
   g.strokeStyle = '#fff'; g.lineWidth = 2.3; g.lineCap = g.lineJoin = 'round';
   for (const d of ['M16 15.2C13 9.2 6.6 9.4 7 14c.4 4.2 6 4 9 1.2Z', 'M16 15.2c3-6 9.4-5.8 9-1.2-.4 4.2-6 4-9 1.2Z', 'M16 15.2 12.2 23.4M16 15.2l3.8 8.2']) g.stroke(new Path2D(d));
@@ -266,19 +266,23 @@ function thankYouCard(b, isCovered) {
   const size = 1080, c = document.createElement('canvas');
   c.width = c.height = size;
   const g = c.getContext('2d'), t = totalsFor(b);
-  g.fillStyle = '#fdf3e6'; g.fillRect(0, 0, size, size);
+  const ground = g.createLinearGradient(0, 0, size, size); ground.addColorStop(0, '#f8e6d3'); ground.addColorStop(1, '#e3ebd9');
+  g.fillStyle = ground; g.fillRect(0, 0, size, size);
   g.fillStyle = '#fff'; g.beginPath(); g.roundRect?.(70, 70, size - 140, size - 140, 56); g.fill();
-  g.textAlign = 'center'; g.fillStyle = '#282828';
-  g.font = '260px system-ui, "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif'; g.fillText(b.emoji, size / 2, 400);
-  g.font = `400 80px ${SERIF}`; g.fillText(isCovered ? `${b.animal}’s vet bill is paid for` : `I chipped in for ${b.animal}`, size / 2, 560, size - 220);
-  g.font = '44px system-ui, sans-serif'; g.fillStyle = '#595959';
+  // The drawn animal. The page has shown the same file already, so it is at hand; if it is not, it is drawn when it arrives.
+  const art = new Image(), place = () => g.drawImage(art, size / 2 - 160, 130, 320, 320);
+  art.src = b.art;
+  if (art.complete && art.naturalWidth) place(); else art.onload = place;
+  g.textAlign = 'center'; g.fillStyle = '#1f2933';
+  g.font = `700 74px ${DISPLAY}`; g.fillText(isCovered ? `${b.animal}’s vet bill is paid for` : `I chipped in for ${b.animal}`, size / 2, 560, size - 220);
+  g.font = '44px system-ui, sans-serif'; g.fillStyle = '#5b6670';
   g.fillText(isCovered ? `${people(t.givers)} covered ${rm(b.totalSen)}. I was one of them.` : `${rm(Math.max(0, b.totalSen - t.countedSen))} of the ${rm(b.totalSen)} vet bill is still to go.`, size / 2, 650, size - 220);
   g.fillText(b.need, size / 2, 720, size - 220);
   // The brand: the bow and the name, centred as one line.
-  g.font = `400 50px ${SERIF}`; g.fillStyle = '#282828';
+  g.font = `700 48px ${DISPLAY}`; g.fillStyle = '#1f2933';
   const name = 'Second Gift', mark = 56, gap = 18, x0 = (size - (mark + gap + g.measureText(name).width)) / 2;
   drawMark(g, x0, 880 - 44, mark); g.textAlign = 'left'; g.fillText(name, x0 + mark + gap, 880); g.textAlign = 'center';
-  g.font = '30px system-ui, sans-serif'; g.fillStyle = '#595959'; g.fillText('Demo. The animal and the bill are fictional.', size / 2, 940);
+  g.font = '30px system-ui, sans-serif'; g.fillStyle = '#5b6670'; g.fillText('Demo. The animal and the bill are fictional.', size / 2, 940);
   c.className = 'card-art'; c.setAttribute('role', 'img'); c.setAttribute('aria-label', `Thank-you card for ${b.animal}`);
   return h('div', { class: 'card' }, h('h2', {}, 'A card to keep or share'), c,
     h('div', { class: 'row', style: 'margin-top:.6rem' }, h('button', { onclick: () => { const a = h('a', { href: c.toDataURL('image/png'), download: `thank-you-${b.animal.toLowerCase().replace(/[^a-z0-9]+/g, '-')}.png` }); document.body.append(a); a.click(); a.remove(); } }, 'Download the card'),
@@ -330,11 +334,12 @@ function receipt(payment, result, held, leftBefore) {
 
 function noToken(message) {
   const list = store.get('appeals', []), bills = allBills();
-  fill(app, h('h1', {}, 'Donor page'), message ? h('div', { class: 'note bad', role: 'alert' }, message) : null,
+  fill(app, h('div', { class: 'sheet' }, h('div', { class: 'hero' }, h('img', { src: artOf('other'), width: 256, height: 256, alt: '' })),
+    h('h1', {}, 'Donor page'), message ? h('div', { class: 'note bad', role: 'alert' }, message) : null,
     message && withoutServer ? h('div', { class: 'note warn', role: 'status' }, 'This browser is set to the browser-only demo, where a link that the server signed does not work. ',
       h('button', { class: 'link', onclick: useServerAgain }, 'Try the server again')) : null,
     h('p', {}, 'A donor reaches this page through a personal link. Create one from ', h('a', { href: 'index.html' }, 'Who to ask'), ', or open one you already made:'),
-    list.length ? h('ul', {}, list.slice(0, 20).map((a) => h('li', {}, h('a', { href: '#t=' + a.token, onclick: () => setTimeout(() => location.reload(), 0) }, `${a.donorName ?? a.donorId}: ${bills.find((b) => b.id === a.billId)?.animal ?? a.billId}`)))) : h('p', { class: 'muted' }, 'No appeals yet in this browser.'));
+    list.length ? h('ul', {}, list.slice(0, 20).map((a) => h('li', {}, h('a', { href: '#t=' + a.token, onclick: () => setTimeout(() => location.reload(), 0) }, `${a.donorName ?? a.donorId}: ${bills.find((b) => b.id === a.billId)?.animal ?? a.billId}`)))) : h('p', { class: 'muted' }, 'No appeals yet in this browser.')));
 }
 
 /** The donor comes back from Billplz's sandbox. The address names the gift; the link itself was kept in this browser. */

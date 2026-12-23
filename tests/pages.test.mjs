@@ -59,7 +59,7 @@ test('every page fetches the heading font the stylesheet names, and the font is 
   const bytes = await readFile(join(ROOT, fonts[0]));
   assert.equal(bytes.subarray(0, 4).toString('latin1'), 'wOF2', 'the file is a WOFF2 font');
   assert.ok(bytes.length < 20_000, `the font is a small subset (${bytes.length} bytes)`);
-  assert.match(await read('fonts/DM-Serif-Display-OFL.txt'), /SIL Open Font License, Version 1\.1/, 'the licence travels with the font');
+  assert.match(await read('fonts/Geist-OFL.txt'), /SIL Open Font License, Version 1\.1/, 'the licence travels with the font');
   assert.ok(!/https?:\/\/(?!www\.w3\.org\/2000\/svg)/.test(css), 'the stylesheet fetches nothing from another site');
   for (const page of PAGES) {
     const html = await read(page);
@@ -87,7 +87,7 @@ test('the tab icon of every page is the mark the stylesheet draws beside the nam
 // The donor's page on a slow phone: its opening line must not wait for the stylesheet.
 test("the donor page paints its opening line from styles of its own, which are the stylesheet's values", async () => {
   const css = await read('css/style.css'), html = await read('give.html');
-  const head = html.slice(0, html.indexOf('</head>')), body = html.slice(html.indexOf('<body>'));
+  const head = html.slice(0, html.indexOf('</head>')), body = html.slice(html.indexOf('<body'));
   assert.ok(!/rel="stylesheet"/.test(head), 'no stylesheet in the head: it would hold back the first words');
   const opening = body.indexOf('Opening the appeal'), sheet = body.indexOf('<link rel="stylesheet" href="css/style.css">'), script = body.indexOf('<script type="module"');
   assert.ok(opening > 0 && opening < sheet && sheet < script, 'the opening line, then the stylesheet, then the script (which waits for the stylesheet)');
@@ -110,4 +110,20 @@ test("the donor page paints its opening line from styles of its own, which are t
     ['max-width:520px', 'main.narrow{max-width:520px}'], ['padding:1.25rem1rem1rem', 'padding:1.25rem1rem1rem'],
     ['margin:.4em0.8em', 'p{margin:.4em0.8em}'], [`color:${token('muted')}`, `.muted{color:${token('muted')}}`], ['*{box-sizing:border-box}', '*{box-sizing:border-box}'],
   ]) { assert.ok(mine.includes(mineHas), `the page's own styles say ${mineHas}`); assert.ok(all.includes(sheetHas), `and the stylesheet says ${sheetHas}`); }
+});
+
+// The animals: drawn portraits kept in the site itself, so every device shows the same animal and nothing is fetched from elsewhere.
+test('every kind of animal a bill can be has a drawn portrait in the site, and the licences travel with the files', async () => {
+  const kinds = (await read('js/app.js')).match(/export const KINDS = \[([^\]]+)\]/)[1].split(',').map((s) => s.trim().replace(/'/g, ''));
+  assert.ok(kinds.length >= 7 && kinds.includes('other'), 'the list of kinds was read');
+  for (const kind of kinds) {
+    const bytes = await readFile(join(ROOT, `img/${kind}.webp`));
+    assert.equal(bytes.subarray(0, 4).toString('latin1') + bytes.subarray(8, 12).toString('latin1'), 'RIFFWEBP', `img/${kind}.webp is a WebP picture`);
+    assert.ok(bytes.length < 12_000, `img/${kind}.webp stays small (${bytes.length} bytes)`);
+  }
+  for (const m of (await read('js/demo.js')).matchAll(/kind: '([a-z]+)'/g)) assert.ok(kinds.includes(m[1]), `the demo bill kind “${m[1]}” has a portrait`);
+  for (const m of (await read('index.html')).matchAll(/<img src="(img\/[^"]+)"/g)) assert.ok(existsSync(join(ROOT, m[1])), `the first page shows ${m[1]}, which exists`);
+  assert.match(await read('img/LICENSE-fluentui-emoji.txt'), /MIT License/, 'the licence of the drawings is beside them');
+  assert.match(await read('css/LICENSE-lucide.txt'), /ISC License/, 'the licence of the icons is beside the stylesheet that carries them');
+  assert.match(await read('css/LICENSE-pawpath.txt'), /MIT License[\s\S]+Yixuan/, 'the notice of the project whose palette the stylesheet uses is beside it');
 });

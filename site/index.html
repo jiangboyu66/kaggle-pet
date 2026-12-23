@@ -5,9 +5,9 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Second Gift: who to ask again</title>
 <meta name="description" content="Demo: tells a rescue group which past donors to ask again, how much to ask for, and sends the money to a named vet bill. Payments are simulated.">
-<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23b93a0b'/%3E%3Cg transform='translate(16 16.4) scale(1.12) translate(-16 -16.6)'%3E%3Cg fill='none' stroke='%23fff' stroke-width='2.3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M16 15.2C13 9.2 6.6 9.4 7 14c.4 4.2 6 4 9 1.2Z'/%3E%3Cpath d='M16 15.2c3-6 9.4-5.8 9-1.2-.4 4.2-6 4-9 1.2Z'/%3E%3Cpath d='M16 15.2 12.2 23.4M16 15.2l3.8 8.2'/%3E%3C/g%3E%3Ccircle cx='16' cy='15.2' r='2.2' fill='%23fff'/%3E%3C/g%3E%3C/svg%3E">
-<meta name="theme-color" content="#282828">
-<link rel="preload" href="fonts/dm-serif-display-latin.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23547546'/%3E%3Cg transform='translate(16 16.4) scale(1.12) translate(-16 -16.6)'%3E%3Cg fill='none' stroke='%23fff' stroke-width='2.3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M16 15.2C13 9.2 6.6 9.4 7 14c.4 4.2 6 4 9 1.2Z'/%3E%3Cpath d='M16 15.2c3-6 9.4-5.8 9-1.2-.4 4.2-6 4-9 1.2Z'/%3E%3Cpath d='M16 15.2 12.2 23.4M16 15.2l3.8 8.2'/%3E%3C/g%3E%3Ccircle cx='16' cy='15.2' r='2.2' fill='%23fff'/%3E%3C/g%3E%3C/svg%3E">
+<meta name="theme-color" content="#1f2933">
+<link rel="preload" href="fonts/geist-bold-latin.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="css/style.css">
 <!-- Every module this page needs, so the browser fetches them together and not one import at a time. tests/pages.test.mjs keeps the list true. -->
 <link rel="modulepreload" href="config.js">
@@ -27,11 +27,26 @@
 </head>
 <body>
 <main>
-  <h1>Who should you ask again this month?</h1>
-  <p class="muted">From the gift log a rescue group already has, a model that runs in your browser estimates what each past donor is likely to give if asked once now, and keeps only the people worth a message. The demo starts with made-up donors.</p>
+  <div class="intro">
+    <div>
+      <p class="eyebrow"><span class="ico" aria-hidden="true"></span>For rescue groups with past donors</p>
+      <h1>Who should you ask again <em>this month?</em></h1>
+      <p class="lead">From the gift log a rescue group already has, a model that runs in your browser estimates what each past donor is likely to give if asked once now, and keeps only the people worth a message. The demo starts with made-up donors.</p>
+      <ul class="steps" aria-label="How it works, in three steps">
+        <li><span class="ico" aria-hidden="true"></span><span><b>Load a gift log.</b> Who gave, when, how much.</span></li>
+        <li><span class="ico" aria-hidden="true"></span><span><b>See who to ask.</b> And what to ask for.</span></li>
+        <li><span class="ico" aria-hidden="true"></span><span><b>Each gift pays one vet bill.</b> Paid to the clinic.</span></li>
+      </ul>
+    </div>
+    <!-- Decoration: three of the demo's drawn animals. Fluent Emoji by Microsoft, MIT licence. -->
+    <div class="intro-art" aria-hidden="true">
+      <img src="img/dog.webp" alt="" width="256" height="256"><img src="img/cat.webp" alt="" width="256" height="256"><img src="img/rabbit.webp" alt="" width="256" height="256">
+      <div class="tag"><span class="ico"></span><span><b>One checked vet bill</b>per appeal, paid to the clinic</span></div>
+    </div>
+  </div>
 
   <section class="card" aria-labelledby="h-log">
-    <h2 id="h-log">1. Your gift log</h2>
+    <h2 id="h-log" data-i="file">1. Your gift log</h2>
     <div class="row">
       <button id="load-demo" class="primary">Load demo donor file</button>
       <button id="upload-btn">Upload CSV</button>
@@ -45,7 +60,7 @@
   </section>
 
   <section class="card" aria-labelledby="h-month">
-    <h2 id="h-month">2. This month</h2>
+    <h2 id="h-month" data-i="month">2. This month</h2>
     <div class="row">
       <div><label for="budget">How many people can you ask?</label><input id="budget" type="number" min="0" max="100000" step="1" inputmode="numeric" style="width:8rem"></div>
       <div><label for="channel">How will you reach them?</label><select id="channel"></select></div>
@@ -60,7 +75,7 @@
   </section>
 
   <section class="card" aria-labelledby="h-list">
-    <h2 id="h-list">3. Who to ask</h2>
+    <h2 id="h-list" data-i="list">3. Who to ask</h2>
     <div id="plan"></div>
   </section>
 </main>

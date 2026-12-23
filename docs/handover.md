@@ -65,7 +65,7 @@ The repository carries its own watch. `scripts/monitor.mjs` reads the public sit
 
 | What | Why | How | State on 23 December 2026 |
 |---|---|---|---|
-| The site answers | Judges and donors must be able to open it | The hourly watch | **On `main` since 23 December 2026, 15:39 Malaysia time**, when the owner approved it. The run that the merge itself started passed on GitHub's machine (run 51278208995 under Actions): every check, the server answering that machine in 0.5 seconds. **The hourly schedule has not been seen to run yet:** by 17:20 Malaysia time that day, two slots after the merge, GitHub had started no run marked `schedule`. GitHub's documentation, as the assistant knows it, says scheduled runs can start late and can be dropped when GitHub is busy. Until a run marked `schedule` is listed under Actions, Monitor, count the watch as switched on but unconfirmed, and use “Run workflow” there to check by hand |
+| The site answers | Judges and donors must be able to open it | The hourly watch | **On `main` since 23 December 2026, 15:39 Malaysia time**, when the owner approved it. The run that the merge itself started passed on GitHub's machine (run 51278208995 under Actions): every check, the server answering that machine in 0.5 seconds. **To be set right: the hourly schedule has not run once.** By 19:24 Malaysia time that day, four slots after the merge, GitHub had started no run marked `schedule`; the only runs of the watch are the two that a push started. GitHub's documentation, as the assistant knows it, says scheduled runs can start late and can be dropped when GitHub is busy, but four in a row is more than that explains. Until a run marked `schedule` is listed under Actions, Monitor, count the watch as not yet working by the hour, use “Run workflow” there to check by hand, and see point 5 below |
 | The server answers | In server mode nothing is recorded while it is down | The hourly watch, which says what it is in its `User-Agent`, as a `workers.dev` address requires | The same |
 | The model online is the notebook's export | A stale or damaged model file would rank the wrong people | The hourly watch compares the public file with the one in the repository, byte for byte | The same |
 | The day's free allowance | Past it the server stops until 08:00 Malaysia time | The hourly watch warns at 80% and fails at 100%; Cloudflare's dashboard has the billed counts | The same |
@@ -73,12 +73,13 @@ The repository carries its own watch. `scripts/monitor.mjs` reads the public sit
 | Spending | No paid service is used, so there is nothing to cap today | If a paid plan or a paid message service is added: a hard monthly limit and an alert, set in that service's own billing page, before the first message | Not needed yet |
 | Gifts held for review, bills waiting for a check | They need a person | The "Bills and ledger" page lists both | Manual |
 
-Four things the owner should know about the watch:
+Five things the owner should know about the watch:
 
 1. **Who hears about a failure.** GitHub emails the person who created the workflow file or last changed its schedule, if that person's notification settings allow it (GitHub, Settings, Notifications, Actions). Whether that email arrives has not been seen yet. To be sure, open the Actions tab once a week during the judging period.
 2. **It can stop by itself.** GitHub pauses a schedule in a public repository after 60 days without a commit, and writes to the owner first. Any commit, or the "Enable workflow" button under Actions, starts it again. This is from GitHub's documentation as the assistant knows it; the page was not opened during this project.
 3. **It is not exact.** A scheduled run can start late when GitHub is busy, and one lost connection is retried once before it counts as a failure.
 4. **To run it by hand:** `node scripts/monitor.mjs`, or the "Run workflow" button under Actions, Monitor.
+5. **If no scheduled run ever appears.** One possible cause, which is a guess and has not been confirmed: every commit to the workflow file is recorded under the assistant's name, not the owner's account, and GitHub ties a schedule to the person who last changed it. The remedy to try is for the owner to open `.github/workflows/monitor.yml` on github.com, press the pencil, change the minute in the `cron` line (for example 17 to 23) and commit to `main` under their own account. Whether this starts the schedule has not been tried.
 
 ## E. Questions for local professionals
 
