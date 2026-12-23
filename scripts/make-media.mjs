@@ -100,6 +100,7 @@ try {
       ['-month-prepared.png', 'screenshot-8-month-of-appeals.jpg', 1280, 1560, 2150],
       ['-about.png', 'screenshot-9-validation.jpg', 1280, 1800, 1650],
       ['view-question.png', 'screenshot-10-four-short-steps.jpg', 1280],
+      ['-added-by-asking.png', 'screenshot-11-what-asking-adds.jpg', 1280, 1640, 1370],
     ];
     for (const [from, to, cssWidth, keep, skip = 0] of wanted) {
       const data = (await readFile(find(from))).toString('base64');
