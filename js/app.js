@@ -137,10 +137,12 @@ const lock = (fn) => (globalThis.navigator?.locks ? navigator.locks.request(NS +
 export const ledger = serverMode ? new RemoteLedger({ bills: DEMO_BILLS, command })
   : new Ledger({ store: ledgerStore, secret: DEMO_SECRET, lock, bills: DEMO_BILLS, strictBills: true, expect: { currency: 'MYR', payee: SANDBOX_PAYEE }, deliveryToleranceMs: DELIVERY_TOLERANCE_MS });
 
-export const KINDS = { dog: '🐕', puppy: '🐶', cat: '🐈', kitten: '🐱', rabbit: '🐇', bird: '🐦', other: '🐾' };
+/** The kinds of animal a bill can be for. Each has a drawn portrait in img/ (Fluent Emoji by Microsoft, MIT licence), so every device shows the same animal. */
+export const KINDS = ['dog', 'puppy', 'cat', 'kitten', 'rabbit', 'bird', 'other'];
+export const artOf = (kind) => `img/${KINDS.includes(kind) ? kind : 'other'}.webp`;
 /** Every bill on file, newest first after the demo bills. A photo, if any, is kept in this browser only. */
 export function allBills() {
-  return [...ledger.registry().values()].map((b) => ({ ...b, emoji: KINDS[b.kind] ?? KINDS.other, photo: b.builtin ? null : store.get('photo:' + b.id, null) }));
+  return [...ledger.registry().values()].map((b) => ({ ...b, art: artOf(b.kind), photo: b.builtin ? null : store.get('photo:' + b.id, null) }));
 }
 /** Closes checkouts that were opened and never finished, so they stop counting against a link. Resolves to how many. */
 export function closeStalePledges() {

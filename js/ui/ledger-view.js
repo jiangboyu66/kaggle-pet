@@ -42,7 +42,7 @@ function renderBills() {
     const stillAbove = t.surplusSen - t.carriedOutSen;
     const note = h('input', { type: 'text', maxlength: 280, placeholder: `A line for ${bill.animal}’s donors, for example “went home today”`, 'aria-label': `Update for ${bill.animal}’s donors`, class: 'grow' });
     return h('div', { class: 'card', id: 'card-' + bill.id },
-      h('div', { class: 'row', style: 'align-items:center' }, bill.photo ? h('img', { class: 'thumb', src: bill.photo, alt: '' }) : h('div', { style: 'font-size:2rem', 'aria-hidden': 'true' }, bill.emoji),
+      h('div', { class: 'row', style: 'align-items:center' }, h('img', { class: bill.photo ? 'thumb' : 'thumb art', src: bill.photo ?? bill.art, width: 56, height: 56, alt: '' }),
         h('div', { class: 'grow' }, h('h3', {}, `${bill.animal}: ${bill.need}`, paidInFull ? h('span', { class: 'badge disbursed', style: 'margin-left:.5rem' }, 'clinic paid in full') : null),
           h('div', { class: 'small muted' }, `${bill.rescuer} · ${bill.clinic}${bill.invoiceNo ? ' · invoice ' + bill.invoiceNo : ''} · bill ${rm(bill.totalSen)} · `,
             bill.builtin ? 'demo bill, on file as checked' : `checked by ${bill.verifiedBy} on ${dayOf(bill.verifiedAt)}`))),
@@ -85,7 +85,7 @@ function renderToVerify() {
     const by = h('input', { type: 'text', maxlength: 60, placeholder: 'Your name', 'aria-label': 'Checked by' });
     const reason = h('input', { type: 'text', maxlength: 200, placeholder: 'Why it is turned down', 'aria-label': 'Reason for turning the bill down', class: 'grow' });
     return h('div', { class: 'note warn verify', id: 'verify-' + bill.id },
-      h('div', { class: 'row', style: 'align-items:center' }, bill.photo ? h('img', { class: 'thumb', src: bill.photo, alt: '' }) : h('span', { style: 'font-size:1.6rem', 'aria-hidden': 'true' }, bill.emoji),
+      h('div', { class: 'row', style: 'align-items:center' }, h('img', { class: bill.photo ? 'thumb' : 'thumb art', src: bill.photo ?? bill.art, width: 56, height: 56, alt: '' }),
         h('div', { class: 'grow' }, h('strong', {}, `${bill.animal}: ${bill.need}. ${rm(bill.totalSen)}`), h('div', { class: 'small' }, `Submitted by ${bill.rescuer} on ${dayOf(bill.submittedAt)}. ${bill.clinic}, invoice ${bill.invoiceNo}.`))),
       bill.story ? h('p', { class: 'small', style: 'margin:.4rem 0' }, `“${bill.story}”`) : null,
       (bill.turnedDownBefore ?? []).map((x) => h('div', { class: 'note bad', role: 'alert' }, h('strong', {}, 'This invoice was turned down before. '),
@@ -114,7 +114,7 @@ async function shrinkPhoto(file) {
 
 function setupBillDialog() {
   const dlg = $('#bill-dialog');
-  fill($('#bd-kind'), Object.entries(KINDS).map(([kind, emoji]) => h('option', { value: kind }, `${emoji} ${kind}`)));
+  fill($('#bd-kind'), KINDS.map((kind) => h('option', { value: kind }, kind[0].toUpperCase() + kind.slice(1))));
   $('#add-bill').onclick = () => { $('#bill-form').reset(); fill($('#bd-error')); dlg.showModal(); };
   $('#bd-cancel').onclick = () => dlg.close();
   $('#bill-form').onsubmit = async (e) => {
