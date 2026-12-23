@@ -9,9 +9,11 @@ import { greetingName } from '../core/appeal.js';
 import { Ledger } from '../core/ledger.js';
 import { randomId } from '../core/crypto.js';
 import { demoDonors } from '../demo.js';
+import { shelf } from './shelf.js';
 
 frame('index.html');
-const FIRST_ROWS = 150, MORE_ROWS = 500, MAX_GIFT_ROWS = 60, DAY = 86_400_000;
+// The list opens on the people to ask and a few after them; a line under it says why the others are not asked, and shows them on request.
+const FIRST_ROWS = 30, NEXT_FEW = 5, ASKS_SHOWN = 150, MORE_ROWS = 500, MAX_GIFT_ROWS = 60, DAY = 86_400_000;
 let model = null, modelError = null, shown = FIRST_ROWS, highlightId = null;
 const problems = {}; // what is wrong with a setting the person typed, by setting
 // What the person's last change did to the list of people to ask. Kept for this visit only.
@@ -19,6 +21,7 @@ let before = null, lastAction = null, change = null;
 const COMPARE_UP_TO = 20000;   // above this many donors the second ranking is not worked out on every redraw
 const MODE_WORDS = { blend: 'the model and the largest gift together', model: 'the model alone', rule: 'the hand rule alone' };
 const DECISION = { ask: 'Ask', over_budget: 'Later', not_worth_it: 'Skip', long_lapsed: 'Lapsed too long', too_recent: 'Thank, don\u2019t ask', opted_out: 'Do not contact', no_consent: 'No consent', no_history: 'No history' };
+const REST = { ask: 'more to ask', over_budget: 'worth asking later', not_worth_it: 'not worth the message', long_lapsed: 'lapsed too long', too_recent: 'gave in the last 90 days', opted_out: 'asked not to be contacted', no_consent: 'said no, or never said yes', no_history: 'with no gift on file' };
 const MONTH_NAMES = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 
 const donors = () => store.get('donors', []);
@@ -312,8 +315,39 @@ function openBills() {
   return allBills().filter((b) => b.status === 'verified').map((b) => ({ ...b, leftSen: b.totalSen - (totals[b.id]?.countedSen ?? 0) })).filter((b) => b.leftSen > 0);
 }
 
+// ---------- the bills these gifts pay ----------
+const updateShelf = shelf($('#need'), $('.shelf-nav'));
+let needDrawn = '';
+/** The open bills as photo cards, and a last card for adding one. Drawn again only when something on them changed. */
+function renderNeed() {
+  const bills = openBills(), now = JSON.stringify(bills.map((b) => [b.id, b.leftSen]));
+  if (now === needDrawn) return;
+  needDrawn = now;
+  fill($('#need'), bills.map((b) => {
+    const raised = b.totalSen - b.leftSen;
+    return h('li', {}, h('a', { class: 'pet', href: 'ledger.html#card-' + b.id },
+      h('span', { class: 'photo' }, h('img', { class: b.photo ? null : 'art', src: b.photo ?? b.art, alt: '', width: 800, height: 600 }), h('span', { class: 'kind' }, b.kind[0].toUpperCase() + b.kind.slice(1))),
+      h('span', { class: 'words' }, h('b', {}, b.animal), h('span', { class: 'need' }, b.need),
+        h('span', { class: 'progress', 'aria-hidden': 'true' }, h('span', { style: `width:${((100 * raised) / b.totalSen).toFixed(1)}%` })),
+        h('span', { class: 'sum' }, h('span', {}, h('strong', {}, rm(raised)), ' raised'), h('span', {}, `of ${rm(b.totalSen)}`)))));
+  }), h('li', {}, h('a', { class: 'pet add', href: 'ledger.html#add' }, h('b', {}, bills.length ? 'Another animal, another bill' : 'Every bill on file is covered'),
+    h('p', {}, 'Put a vet bill on file. It takes gifts once someone else has checked it with the clinic.'), h('span', { class: 'pill sun go' }, 'Add a vet bill'))));
+  updateShelf();
+}
+// The two links at the top of the page that lead further down it.
+for (const a of document.querySelectorAll('.split a[href^="#"]')) {
+  a.onclick = (e) => {
+    const title = $(a.hash);
+    e.preventDefault();
+    title.tabIndex = -1;
+    title.focus({ preventScroll: true });
+    title.closest('section').scrollIntoView({ block: 'start', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+  };
+}
+
 function render() {
   try {
+    renderNeed();
     const { plan, opts, list, typical } = currentPlan();
     const s = settings();
     noteChange(plan);
@@ -369,7 +403,7 @@ function render() {
     const above = asked.filter((r) => r.aboveTestedAmounts);
     if (hasModel && above.length) notes.push(h('div', { class: 'note info' }, `${plural(above.length, 'person', 'people')} to ask ${above.length === 1 ? 'has' : 'have'} given more than ${rm(above[0].amountCapSen)} in one gift. The model was fitted on smaller gifts and counts anything larger as ${rm(above[0].amountCapSen)}, so it understates what they may give.`));
 
-    const rows = plan.slice(0, shown);
+    const rows = plan.slice(0, Math.max(shown, Math.min(asked.length + NEXT_FEW, ASKS_SHOWN)));
     const askOf = new Map(states.map((a) => [a.donorId, a]).reverse());
     const synthetic = list.some((d) => d.synthetic);
     const cell = (name, label, ...content) => h('td', { class: 'c-' + name + (/chance|expected|last|largest|months|ask|^n$/.test(name) ? ' num' : ''), 'data-label': label }, content);
@@ -386,21 +420,37 @@ function render() {
         h('th', { class: 'num' }, 'Ask for', ruleTag()), h('th', { class: 'c-rail' }, 'Pay by', ruleTag()), h('th', {}, h('span', { class: 'sr-only' }, 'Action')))),
       h('tbody', {}, rows.map((r, i) => h('tr', { id: 'row-' + r.id, class: r.id === highlightId ? 'highlight' : null },
         cell('n', null, i + 1),
-        cell('donor', null, h('button', { class: 'link', title: r.name ?? r.id, onclick: () => showDetail(r) }, r.name ?? r.id), r.name && r.name !== r.id ? h('span', { class: 'id' }, r.id) : null),
+        cell('donor', null, h('div', { class: 'who' }, face(r), h('div', {}, h('button', { class: 'link', title: r.name ?? r.id, onclick: () => showDetail(r) }, r.name ?? r.id), r.name && r.name !== r.id ? h('span', { class: 'id' }, r.id) : null))),
         cell('decision', null, badge(r), hasModel && r.outsideTestedRange && r.decision === 'ask' ? h('span', { title: 'Outside the range the model was tested on' }, ' ⚠') : null),
         cell('chance', 'Chance', r.chance !== undefined ? pct(r.chance) : '–'),
         cell('expected', 'Expected', r.expectedSen !== undefined ? rm(Math.round(r.expectedSen)) : '–'),
         cell('largest', 'Largest gift', r.largestGiftSen !== undefined ? rm(r.largestGiftSen) : '–'),
-        cell('last', 'Last gift', r.lastGiftSen !== undefined ? [rm(r.lastGiftSen), h('span', { class: 'when' }, ', ' + ago(r))] : '–'),
+        cell('last', 'Last gift', r.lastGiftSen !== undefined ? [rm(r.lastGiftSen), ' ', h('span', { class: 'when' }, ago(r))] : '–'),
         cell('months', 'Last gave', ago(r)),
         cell('ask', 'Ask for', r.ladder ? rm(r.ladder[0]) : '–'),
         cell('rail', 'Pay by', r.rail ? RAIL_SHORT[r.rail.id] : '–'),
         cell('act', null, askOf.has(r.id) ? h('button', { onclick: () => createAppeal(r) }, 'See appeal') : r.decision === 'ask' ? h('button', { class: 'act', onclick: () => createAppeal(r) }, 'Create appeal') : null)))))),
-      plan.length > rows.length ? h('p', {}, h('button', { onclick: () => { shown += MORE_ROWS; render(); } }, `Show ${Math.min(MORE_ROWS, plan.length - rows.length).toLocaleString('en')} more`),
-        h('span', { class: 'small muted' }, ` Showing ${rows.length.toLocaleString('en')} of ${plan.length.toLocaleString('en')} donors, best first.`)) : null,
+      restLine(plan, rows.length),
       h('p', { class: 'small muted' }, 'Chance and expected gift come from the model. The amount to ask for, the payment method, and the rules about who is never asked (gave in the last 90 days, silent for over 3 years, opted out) are fixed rules. ', h('a', { href: 'about.html' }, 'How this was tested')),
       selfCheck(plan, states));
   } catch (err) { fail(err); }
+}
+/** A round sign with a donor's initials. Decoration: the name stands beside it. */
+function face(r) {
+  const parts = String(r.name ?? r.id).split(/\s+/).filter((w) => /^[\p{L}\p{N}]/u.test(w)), letters = (parts.length > 1 ? parts[0][0] + parts.at(-1)[0] : (parts[0] ?? '?').slice(0, 2)).toUpperCase();
+  const tint = [...String(r.id)].reduce((t, c) => t + c.charCodeAt(0), 0) % 4;
+  return h('span', { class: 'face' + ['', ' b', ' c', ' d'][tint], 'data-initials': letters, 'aria-hidden': 'true' });
+}
+/** Under a list that shows only its top: how many donors are left out, for which reasons, and a button that shows them. */
+function restLine(plan, shownRows) {
+  const rest = plan.slice(shownRows);
+  if (!rest.length) return null;
+  const why = new Map();
+  for (const r of rest) why.set(r.decision, (why.get(r.decision) ?? 0) + 1);
+  const all = rest.length <= MORE_ROWS;
+  return h('div', { class: 'rest', id: 'rest' },
+    h('p', {}, h('strong', {}, `${plural(rest.length, 'more donor', 'more donors')}, best first. `), [...why].map(([d, n]) => h('span', { class: 'tally ' + d }, h('b', {}, n.toLocaleString('en')), ' ' + REST[d]))),
+    h('button', { id: 'show-rest', onclick: () => { shown = Math.max(shown, shownRows) + MORE_ROWS; render(); } }, all ? `Show all ${plan.length.toLocaleString('en')} donors` : `Show ${MORE_ROWS} more`));
 }
 const stat = (value, label, id) => h('div', { class: 'stat', id: id ? 'stat-' + id : null }, h('b', {}, value), h('span', { class: 'small muted' }, label));
 
@@ -481,6 +531,17 @@ async function makeAppeal(r, bill) {
   store.set('appeals', [made.appeal, ...appeals()]);
   return made.appeal;
 }
+
+/** "What a donor sees": opens the newest link that still leads to an open bill or, when there is none, makes one for the first person on the list. */
+async function openExample() {
+  let a;
+  try {
+    const open = openBills(), first = currentPlan().plan.find((r) => r.decision === 'ask');
+    a = appeals().find((x) => open.some((b) => b.id === x.billId)) ?? (first && open.length ? await makeAppeal(first, open[0]) : null);
+  } catch { /* the donor page then says how a link is made */ }
+  location.href = a ? appealUrl(a) : 'give.html';
+}
+$('#see-donor').onclick = (e) => { e.preventDefault(); openExample(); };
 
 function createAppeal(r) {
   try {
@@ -597,6 +658,8 @@ async function init() {
   // In server mode the gifts and answers so far come from the server; the list above does not wait for them.
   await startAdminSync();
   if (await closeStalePledges()) render();
+  // The donor page's "Open an example" leads here. The address is cleaned first, so that the Back button comes to this page and stays.
+  if (location.hash === '#example') { history.replaceState(null, '', location.pathname + location.search); await openExample(); }
 }
 setupControls();
 if (store.get('donors') === undefined) loadDemo(true); else render();

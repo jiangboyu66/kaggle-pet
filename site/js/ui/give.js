@@ -1,4 +1,4 @@
-import { artOf, frame, h, $, fill, rm, pct, store, preset, ledger, clearLimits, fail, ruleTag, allBills, serverMode, withoutServer, useServerAgain, onLedgerChange } from '../app.js';
+import { frame, h, $, fill, rm, pct, store, preset, ledger, clearLimits, fail, ruleTag, allBills, serverMode, withoutServer, useServerAgain, onLedgerChange } from '../app.js';
 import { openAppeal, refreshDonor, startGift, settle as settlePayment, redeliver, forgeConfirmation, answer, watch, madeHere } from '../gateway.js';
 import { isDown } from '../remote.js';
 import { greetingName } from '../core/appeal.js';
@@ -24,6 +24,9 @@ const day = (e) => new Date(e.at).toLocaleDateString('en-MY', { day: 'numeric', 
 const tip = () => (tipOn ? TIP_SEN : 0);
 const people = (n) => (n === 1 ? '1 person' : `${n} people`);
 
+/** Puts the page together: the animal and its bill, and under it (beside it, on a wide screen) what the donor can do. */
+const show = (hello, ...rest) => fill(app, h('div', { class: 'donor-cols' }, hello, header(), h('div', {}, rest)));
+
 /** A line for the donor about their own last gift. The name and the gift travel with the link; the server keeps neither. */
 function greeting() {
   const mine = appeal.greet;
@@ -45,7 +48,7 @@ function header() {
     h('p', { class: 'small muted' }, `${bill.need}: ${rm(bill.totalSen)} at ${bill.clinic}${bill.invoiceNo ? `, invoice ${bill.invoiceNo}` : ''}. ${bill.animal} is in the care of ${bill.rescuer}. ${checked} Gifts are paid to the clinic, never to a person.`),
     h('div', { class: 'progress', role: 'progressbar', 'aria-valuemin': 0, 'aria-valuemax': bill.totalSen, 'aria-valuenow': raised, 'aria-label': 'Raised so far' },
       h('span', { style: `width:${((100 * raised) / bill.totalSen).toFixed(1)}%` })),
-    h('p', { class: 'small muted' }, left > 0 ? `${rm(raised)} raised so far${t.givers ? ` by ${people(t.givers)}` : ''}. ${rm(left)} to go.` : `All ${rm(bill.totalSen)} raised${t.givers ? ` by ${people(t.givers)}` : ''}.`,
+    h('p', { class: 'raised' }, left > 0 ? [h('b', {}, rm(raised)), ` raised so far${t.givers ? ` by ${people(t.givers)}` : ''}. `, h('span', {}, `${rm(left)} to go.`)] : [h('b', {}, `All ${rm(bill.totalSen)}`), ` raised${t.givers ? ` by ${people(t.givers)}` : ''}.`],
       t.waitingReviewSen ? ` Another ${rm(t.waitingReviewSen)} is waiting for a check before it counts.` : null),
     bill.updates?.length ? h('div', { class: 'note info' }, bill.updates.slice(-2).map((u) => h('p', { style: 'margin:.2rem 0' }, h('strong', {}, `${u.by}, ${day(u)}: `), u.text))) : null);
 }
@@ -102,7 +105,7 @@ function otherBills() {
   return allBills().filter((b) => b.status === 'verified' && b.id !== bill.id && leftFor(b) > 0).sort((x, y) => (y.rescuer === bill.rescuer) - (x.rescuer === bill.rescuer));
 }
 const billButtons = (list) => h('div', { class: 'stack' }, list.map((b) => h('button', { type: 'button', onclick: () => { bill = b; donationId = undefined; chooser(); scrollTo(0, 0); } },
-  h('img', { class: 'thumb art mini', src: b.art, width: 34, height: 34, alt: '' }), h('span', {}, `${b.animal}: ${b.need}. ${rm(leftFor(b))} to go`))));
+  h('img', { class: b.photo ? 'thumb' : 'thumb art', src: b.photo ?? b.art, width: 64, height: 64, alt: '' }), h('span', {}, h('strong', {}, `${b.animal}: `), `${b.need}. ${rm(leftFor(b))} to go`))));
 
 /**
  * The two ways out, each one tap and recorded on the ledger. "Not this time" closes this ask without a gift, so nobody
@@ -124,7 +127,7 @@ function optOut() {
 
 function covered(message) {
   const others = otherBills();
-  fill(app, greeting(), header(), message, myGifts(), h('div', { class: 'card' },
+  show(greeting(), message, myGifts(), h('div', { class: 'card' },
     h('h2', {}, 'This bill needs nothing more'),
     h('p', {}, `Thank you to everyone who gave. No more gifts are taken for ${bill.animal}.`),
     others.length ? [h('p', {}, 'These bills still need help:'), billButtons(others)] : h('p', { class: 'muted' }, 'Every bill on file is covered.')), optOut());
@@ -162,7 +165,7 @@ function chooser(message) {
   }
   // An emptied box goes back to the amount that was selected before, so the button never stays switched off.
   custom.oninput = () => (custom.value.trim() === '' ? pick(lastButton) : pick(Math.round(Number(custom.value) * 100)));
-  fill(app, greeting(), header(), message, myGifts(), h('div', { class: 'card' },
+  show(greeting(), message, myGifts(), h('div', { class: 'card' },
     h('h2', {}, 'Choose an amount'), h('div', { class: 'amounts' }, buttons), custom,
     h('label', { class: 'check', for: 'tip' }, tipBox, ` Add ${rm(TIP_SEN)} for the platform that keeps this running`),
     info, pay,
@@ -219,7 +222,7 @@ async function checkout(payment, resumed) {
       receipt(payment, result, held, leftBefore);
     } catch (err) {
       // No answer is not a "no": the server may or may not have recorded the payment, and this page must not guess.
-      if (isDown(err)) return void fill(app, header(), h('div', { class: 'note bad', role: 'alert' }, h('strong', {}, 'The server did not answer. '),
+      if (isDown(err)) return void show(null, h('div', { class: 'note bad', role: 'alert' }, h('strong', {}, 'The server did not answer. '),
         'This page does not know whether your payment was recorded, so it shows it as neither. A payment is recorded once at most: checking again cannot charge you twice.',
         h('div', { class: 'row', style: 'margin-top:.6rem' }, h('button', { onclick: () => location.reload() }, 'Check again'))));
       fail(err, app);
@@ -230,13 +233,13 @@ async function checkout(payment, resumed) {
   if (payment.checkout?.kind === 'billplz') {
     // The checkout is Billplz's own sandbox page. The link is remembered here so the donor finds their page again afterwards.
     store.set('return:' + payment.intentId, token);
-    return void fill(app, header(), h('div', { class: 'card' },
+    return void show(null, h('div', { class: 'card' },
       h('h2', {}, `Pay ${rm(payment.amountSen)} through Billplz’s sandbox`), started,
       h('div', { class: 'note info' }, 'This leaves the demo for a test page run by Billplz, a Malaysian payment provider. It is their sandbox: no real money moves there either, and you need no bank account. Choose any test bank and approve.'),
       h('div', { class: 'row' }, h('a', { href: payment.checkout.url, rel: 'noopener' }, h('button', { class: 'primary', type: 'button' }, 'Continue to Billplz’s sandbox'))),
       h('p', { class: 'small muted', style: 'margin:.8rem 0 0' }, 'When Billplz sends you back, this page shows your gift once Billplz has confirmed it to the server. A checkout left open is closed after 30 minutes.')));
   }
-  fill(app, header(), h('div', { class: 'card' },
+  show(null, h('div', { class: 'card' },
     h('h2', {}, `Pay ${rm(payment.amountSen)} by ${railName}`), started,
     payment.rail === 'duitnow_qr' ? await qr(payment.checkout.payload) : h('p', { class: 'muted' }, 'A real checkout would send you to your bank here.'),
     h('div', { class: 'note info' }, serverMode ? 'Sandbox: there is no bank on the other side. Use the buttons to tell the simulated bank what to do. The bank is on the server: it signs the outcome with a key this page never sees, and only that signed outcome is recorded.'
@@ -247,46 +250,51 @@ async function checkout(payment, resumed) {
     h('p', { style: 'margin:.8rem 0 0' }, h('button', { class: 'link', onclick: () => settle('failed', true) }, 'Go back and change the amount'))));
 }
 
-const DISPLAY = 'Geist, system-ui, "Segoe UI", Roboto, Helvetica, Arial, sans-serif'; // the headings' face; the page has loaded it by the time a card is drawn
+const DISPLAY = 'Bitter, Rockwell, "Roboto Slab", Georgia, serif'; // the headings' face; the page has loaded it by the time a card is drawn
 /** Draws the brand's bow, the same shape the stylesheet carries, with its top left corner at (x, y). */
 function drawMark(g, x, y, side) {
   g.save(); g.translate(x, y); g.scale(side / 32, side / 32);
-  g.fillStyle = '#547546'; g.beginPath(); g.roundRect?.(0, 0, 32, 32, 8); g.fill();
+  g.fillStyle = '#ffd23f'; g.beginPath(); g.roundRect?.(0, 0, 32, 32, 9); g.fill();
   g.translate(16, 16.4); g.scale(1.12, 1.12); g.translate(-16, -16.6);
-  g.strokeStyle = '#fff'; g.lineWidth = 2.3; g.lineCap = g.lineJoin = 'round';
+  g.strokeStyle = '#0b4a30'; g.lineWidth = 2.5; g.lineCap = g.lineJoin = 'round';
   for (const d of ['M16 15.2C13 9.2 6.6 9.4 7 14c.4 4.2 6 4 9 1.2Z', 'M16 15.2c3-6 9.4-5.8 9-1.2-.4 4.2-6 4-9 1.2Z', 'M16 15.2 12.2 23.4M16 15.2l3.8 8.2']) g.stroke(new Path2D(d));
-  g.fillStyle = '#fff'; g.beginPath(); g.arc(16, 15.2, 2.2, 0, 2 * Math.PI); g.fill();
+  g.fillStyle = '#0b4a30'; g.beginPath(); g.arc(16, 15.2, 2.3, 0, 2 * Math.PI); g.fill();
   g.restore();
 }
 /**
- * A picture the donor can keep or share. It is drawn from the bill's built-in illustration and words only:
- * a photo someone uploaded is never put into a file that leaves the page.
+ * A picture the donor can keep or share. It holds one of the site's own public-domain photographs or, for a bill that
+ * somebody added, the drawn animal: a photo someone uploaded is never put into a file that leaves the page.
  */
 function thankYouCard(b, isCovered) {
-  const size = 1080, c = document.createElement('canvas');
+  const size = 1080, top = 600, c = document.createElement('canvas');
   c.width = c.height = size;
   const g = c.getContext('2d'), t = totalsFor(b);
-  const ground = g.createLinearGradient(0, 0, size, size); ground.addColorStop(0, '#f8e6d3'); ground.addColorStop(1, '#e3ebd9');
-  g.fillStyle = ground; g.fillRect(0, 0, size, size);
-  g.fillStyle = '#fff'; g.beginPath(); g.roundRect?.(70, 70, size - 140, size - 140, 56); g.fill();
-  // The drawn animal. The page has shown the same file already, so it is at hand; if it is not, it is drawn when it arrives.
-  const art = new Image(), place = () => g.drawImage(art, size / 2 - 160, 130, 320, 320);
-  art.src = b.art;
-  if (art.complete && art.naturalWidth) place(); else art.onload = place;
-  g.textAlign = 'center'; g.fillStyle = '#1f2933';
-  g.font = `700 74px ${DISPLAY}`; g.fillText(isCovered ? `${b.animal}’s vet bill is paid for` : `I chipped in for ${b.animal}`, size / 2, 560, size - 220);
-  g.font = '44px system-ui, sans-serif'; g.fillStyle = '#5b6670';
-  g.fillText(isCovered ? `${people(t.givers)} covered ${rm(b.totalSen)}. I was one of them.` : `${rm(Math.max(0, b.totalSen - t.countedSen))} of the ${rm(b.totalSen)} vet bill is still to go.`, size / 2, 650, size - 220);
-  g.fillText(b.need, size / 2, 720, size - 220);
+  g.fillStyle = '#fff'; g.fillRect(0, 0, size, size);
+  g.fillStyle = '#fff0bd'; g.fillRect(0, 0, size, top);
+  const save = h('button', { disabled: true, onclick: () => { const a = h('a', { href: c.toDataURL('image/png'), download: `thank-you-${b.animal.toLowerCase().replace(/[^a-z0-9]+/g, '-')}.png` }); document.body.append(a); a.click(); a.remove(); } }, 'Download the card');
+  // The page has shown the same picture already, so it is at hand. The card can be saved once it is drawn, or without it if it cannot be had.
+  const pic = new Image();
+  pic.onload = () => {
+    const w = pic.naturalWidth, hgt = pic.naturalHeight;
+    if (b.stock) { const cut = Math.min(hgt, (w * top) / size); g.drawImage(pic, 0, (hgt - cut) * 0.3, w, cut, 0, 0, size, top); } else g.drawImage(pic, size / 2 - 220, 80, 440, 440);
+    save.disabled = false;
+  };
+  pic.onerror = () => { save.disabled = false; };
+  pic.src = b.stock ? b.photo : b.art;
+  g.textAlign = 'center'; g.fillStyle = '#101411';
+  g.font = `800 78px ${DISPLAY}`; g.fillText(isCovered ? `${b.animal}’s vet bill is paid for` : `I chipped in for ${b.animal}`, size / 2, 724, size - 140);
+  g.font = '42px system-ui, sans-serif'; g.fillStyle = '#59605a';
+  g.fillText(isCovered ? `${people(t.givers)} covered ${rm(b.totalSen)}. I was one of them.` : `${rm(Math.max(0, b.totalSen - t.countedSen))} of the ${rm(b.totalSen)} vet bill is still to go.`, size / 2, 800, size - 140);
+  g.fillText(b.need, size / 2, 862, size - 140);
   // The brand: the bow and the name, centred as one line.
-  g.font = `700 48px ${DISPLAY}`; g.fillStyle = '#1f2933';
-  const name = 'Second Gift', mark = 56, gap = 18, x0 = (size - (mark + gap + g.measureText(name).width)) / 2;
-  drawMark(g, x0, 880 - 44, mark); g.textAlign = 'left'; g.fillText(name, x0 + mark + gap, 880); g.textAlign = 'center';
-  g.font = '30px system-ui, sans-serif'; g.fillStyle = '#5b6670'; g.fillText('Demo. The animal and the bill are fictional.', size / 2, 940);
+  g.font = `800 48px ${DISPLAY}`; g.fillStyle = '#101411';
+  const name = 'Second Gift', mark = 60, gap = 18, x0 = (size - (mark + gap + g.measureText(name).width)) / 2;
+  drawMark(g, x0, 966 - 47, mark); g.textAlign = 'left'; g.fillText(name, x0 + mark + gap, 966); g.textAlign = 'center';
+  g.font = '28px system-ui, sans-serif'; g.fillStyle = '#59605a'; g.fillText('Demo. The animal and the bill are fictional.', size / 2, 1026);
   c.className = 'card-art'; c.setAttribute('role', 'img'); c.setAttribute('aria-label', `Thank-you card for ${b.animal}`);
   return h('div', { class: 'card' }, h('h2', {}, 'A card to keep or share'), c,
-    h('div', { class: 'row', style: 'margin-top:.6rem' }, h('button', { onclick: () => { const a = h('a', { href: c.toDataURL('image/png'), download: `thank-you-${b.animal.toLowerCase().replace(/[^a-z0-9]+/g, '-')}.png` }); document.body.append(a); a.click(); a.remove(); } }, 'Download the card'),
-      h('span', { class: 'small muted' }, 'Drawn in your browser from the illustration and the bill’s own figures.')));
+    h('div', { class: 'row', style: 'margin-top:.8rem' }, save,
+      h('span', { class: 'small muted' }, `Drawn in your browser from ${b.stock ? 'a public-domain photo' : 'the illustration'} and the bill’s own figures.`)));
 }
 
 function receipt(payment, result, held, leftBefore) {
@@ -296,7 +304,7 @@ function receipt(payment, result, held, leftBefore) {
   const closed = !held && leftBefore > 0 && net >= leftBefore;
   const again = h('div', {});
   const others = otherBills();
-  fill(app, header(), h('div', { class: 'card' },
+  show(null, h('div', { class: 'card' },
     h('h2', {}, held ? 'Thank you. Your gift is waiting for a quick check.'
       : closed ? `🎉 You covered the rest of ${bill.animal}’s bill. Thank you.`
       : `Thank you. ${bill.animal} is ${rm(Math.min(net, leftBefore))} closer.`),
@@ -334,12 +342,12 @@ function receipt(payment, result, held, leftBefore) {
 
 function noToken(message) {
   const list = store.get('appeals', []), bills = allBills();
-  fill(app, h('div', { class: 'sheet' }, h('div', { class: 'hero' }, h('img', { src: artOf('other'), width: 256, height: 256, alt: '' })),
+  fill(app, h('div', { class: 'sheet' }, h('img', { class: 'hero-photo', src: 'img/photos/oyen.webp', width: 800, height: 600, alt: '' }), h('div', {},
     h('h1', {}, 'Donor page'), message ? h('div', { class: 'note bad', role: 'alert' }, message) : null,
     message && withoutServer ? h('div', { class: 'note warn', role: 'status' }, 'This browser is set to the browser-only demo, where a link that the server signed does not work. ',
       h('button', { class: 'link', onclick: useServerAgain }, 'Try the server again')) : null,
-    h('p', {}, 'A donor reaches this page through a personal link. Create one from ', h('a', { href: 'index.html' }, 'Who to ask'), ', or open one you already made:'),
-    list.length ? h('ul', {}, list.slice(0, 20).map((a) => h('li', {}, h('a', { href: '#t=' + a.token, onclick: () => setTimeout(() => location.reload(), 0) }, `${a.donorName ?? a.donorId}: ${bills.find((b) => b.id === a.billId)?.animal ?? a.billId}`)))) : h('p', { class: 'muted' }, 'No appeals yet in this browser.')));
+    h('p', {}, 'A donor reaches this page through a personal link. ', list.length ? 'These are the links made in this browser so far:' : ['Create one from ', h('a', { href: 'index.html#h-list' }, 'Who to ask'), ', or open an example made for the first person on that list.']),
+    list.length ? h('ul', {}, list.slice(0, 20).map((a) => h('li', {}, h('a', { href: '#t=' + a.token, onclick: () => setTimeout(() => location.reload(), 0) }, `${a.donorName ?? a.donorId}: ${bills.find((b) => b.id === a.billId)?.animal ?? a.billId}`)))) : h('a', { class: 'pill', href: 'index.html#example' }, 'Open an example'))));
 }
 
 /** The donor comes back from Billplz's sandbox. The address names the gift; the link itself was kept in this browser. */
@@ -382,7 +390,7 @@ async function init() {
     donationId = opened.payment.intentId;
     if (back && opened.payment.checkout?.kind === 'billplz') {
       waitingFor = back.donationId;
-      return void fill(app, header(), h('div', { class: 'card' }, h('h2', {}, 'Waiting for Billplz’s sandbox'),
+      return void show(null, h('div', { class: 'card' }, h('h2', {}, 'Waiting for Billplz’s sandbox'),
         h('p', {}, 'Billplz has not confirmed a payment for this gift to the server yet. If you approved it, this page will show it within a minute. If you did not, nothing was taken.'),
         h('div', { class: 'row' }, h('a', { href: opened.payment.checkout.url, rel: 'noopener' }, h('button', { type: 'button' }, 'Back to Billplz’s sandbox')), h('button', { onclick: () => location.reload() }, 'Check again'))));
     }

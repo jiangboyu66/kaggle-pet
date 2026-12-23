@@ -41,12 +41,12 @@ function renderBills() {
     const carriedFrom = Object.keys(carries[bill.id]?.from ?? {}).map(animal), carriedTo = Object.keys(carries[bill.id]?.to ?? {}).map(animal);
     const stillAbove = t.surplusSen - t.carriedOutSen;
     const note = h('input', { type: 'text', maxlength: 280, placeholder: `A line for ${bill.animal}’s donors, for example “went home today”`, 'aria-label': `Update for ${bill.animal}’s donors`, class: 'grow' });
-    return h('div', { class: 'card', id: 'card-' + bill.id },
-      h('div', { class: 'row', style: 'align-items:center' }, h('img', { class: bill.photo ? 'thumb' : 'thumb art', src: bill.photo ?? bill.art, width: 56, height: 56, alt: '' }),
-        h('div', { class: 'grow' }, h('h3', {}, `${bill.animal}: ${bill.need}`, paidInFull ? h('span', { class: 'badge disbursed', style: 'margin-left:.5rem' }, 'clinic paid in full') : null),
-          h('div', { class: 'small muted' }, `${bill.rescuer} · ${bill.clinic}${bill.invoiceNo ? ' · invoice ' + bill.invoiceNo : ''} · bill ${rm(bill.totalSen)} · `,
-            bill.builtin ? 'demo bill, on file as checked' : `checked by ${bill.verifiedBy} on ${dayOf(bill.verifiedAt)}`))),
-      h('div', { class: 'progress', style: 'margin:.6rem 0', role: 'progressbar', 'aria-valuemin': 0, 'aria-valuemax': bill.totalSen, 'aria-valuenow': counted, 'aria-label': `Raised for ${bill.animal}` },
+    return h('div', { class: 'card', id: 'card-' + bill.id }, h('div', { class: 'bill' },
+      h('div', { class: 'side' }, h('img', { class: bill.photo ? null : 'art', src: bill.photo ?? bill.art, alt: '', style: `object-position:${bill.face}% 50%` }), h('span', { class: 'kind' }, bill.kind[0].toUpperCase() + bill.kind.slice(1))),
+      h('div', { class: 'main' }, h('h3', {}, bill.animal, paidInFull ? h('span', { class: 'badge disbursed' }, 'clinic paid in full') : null), h('p', {}, bill.need),
+      h('p', { class: 'small muted' }, `${bill.rescuer} · ${bill.clinic}${bill.invoiceNo ? ' · invoice ' + bill.invoiceNo : ''} · bill ${rm(bill.totalSen)} · `,
+        bill.builtin ? 'demo bill, on file as checked' : `checked by ${bill.verifiedBy} on ${dayOf(bill.verifiedAt)}`),
+      h('div', { class: 'progress', style: 'margin:.8rem 0', role: 'progressbar', 'aria-valuemin': 0, 'aria-valuemax': bill.totalSen, 'aria-valuenow': counted, 'aria-label': `Raised for ${bill.animal}` },
         h('span', { style: `width:${((100 * counted) / bill.totalSen).toFixed(1)}%` })),
       h('div', { class: 'stats' },
         stat(rm(counted), `counted for the bill, from ${t.givers} donor${t.givers === 1 ? '' : 's'}, after provider fees` + (t.carriedInSen ? `; ${rm(t.carriedInSen)} of it carried over from ${listOf(carriedFrom)}’s bill` : '')),
@@ -70,7 +70,7 @@ function renderBills() {
         if (t.carriedUnpaidSen > 0) await ledger.disburseCarried(bill.id, { payee: bill.clinic, payoutRef: ref });
       }) }, `Record payout of ${rm(t.allocatedSen)} to the clinic (simulated)`)) : null,
       bill.updates.length ? h('ul', { class: 'small updates' }, bill.updates.map((u) => h('li', {}, h('strong', {}, `${u.by}, ${dayOf(u.at)}: `), u.text))) : null,
-      t.givers ? h('div', { class: 'row', style: 'margin-top:.4rem' }, note, h('button', { onclick: guard(async () => { await ledger.billUpdate(bill.id, { by: bill.rescuer, text: note.value }); }) }, 'Post update')) : null);
+      t.givers ? h('div', { class: 'row', style: 'margin-top:.4rem' }, note, h('button', { onclick: guard(async () => { await ledger.billUpdate(bill.id, { by: bill.rescuer, text: note.value }); }) }, 'Post update')) : null)));
   }), tips.donations ? h('div', { class: 'note info' }, `${rm(tips.tipsSen)} has come in for the platform, from ${tips.donations} gift${tips.donations === 1 ? '' : 's'} where the donor chose to add it. It is kept apart from every bill.`) : null);
 }
 
@@ -184,7 +184,7 @@ function renderEntries() {
     h('thead', {}, h('tr', {}, ['#', 'When', 'Step', 'Donation'].map((t) => h('th', {}, t)), h('th', { class: 'num' }, 'Amount'), h('th', {}, 'Detail'), h('th', {}, 'Fingerprint'))),
     h('tbody', {}, [...entries].reverse().slice(0, 300).map((e) => h('tr', {},
       h('td', { class: 'num' }, e.seq), h('td', {}, when(e.at)), h('td', {}, h('span', { class: 'badge ' + (e.type === 'bill' ? 'bill-' + e.event : e.type) }, label(e))), h('td', { class: 'mono' }, short(e.donationId)),
-      h('td', { class: 'num' }, e.amountSen ?? e.paidOutSen ? rm(e.amountSen ?? e.paidOutSen) : ''), h('td', { class: 'wrap' }, detail(e)), h('td', { class: 'mono' }, short(e.hash))))))),
+      h('td', { class: 'num' }, e.amountSen ?? e.paidOutSen ? rm(e.amountSen ?? e.paidOutSen) : ''), h('td', { class: 'long' }, detail(e)), h('td', { class: 'mono' }, short(e.hash))))))),
     entries.length > 300 ? h('p', { class: 'small muted' }, `Showing the latest 300 of ${entries.length} entries.`) : null);
 }
 
@@ -260,4 +260,7 @@ if (serverMode) {
 onLedgerChange(() => { if (!document.querySelector('dialog[open]')) render(); });
 setupBillDialog();
 render();
+// The first page leads here: to one bill's card, or straight to the form for a new one.
+if (location.hash === '#add') { history.replaceState(null, '', location.pathname + location.search); $('#add-bill').click(); }
+else if (/^#card-[\w-]+$/.test(location.hash)) document.getElementById(location.hash.slice(1))?.scrollIntoView({ block: 'start' });
 startAdminSync().then(() => { render(); return closeStalePledges(); }).then((closed) => { if (closed) render(); }).catch(fail);
