@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { askLadder, chooseRail, feeFor, giftToCover, splitCharge, daysBetween, planAsks, modelBeatsRule, responseLevel, FEE_PRESETS, MIN_ASK_SEN, LEVEL_PRIOR_GIFTS, TIP_SEN, shareAsks } from '../site/js/core/rules.js';
+import { askLadder, chooseRail, feeFor, giftToCover, splitCharge, daysBetween, planAsks, modelBeatsRule, responseLevel, ownResponse, fitLadder, causedByAsks, scenario, FEE_PRESETS, MIN_ASK_SEN, LEVEL_MIN_ASKS, LEVEL_PRIOR_GIFTS, TIP_SEN, shareAsks } from '../site/js/core/rules.js';
 import { signAppeal, readAppeal } from '../site/js/core/appeal.js';
 import { blendScores, shareRanks } from '../site/js/core/model.js';
 
@@ -116,6 +116,54 @@ test('plan: a lower response level keeps the order of donors but drops the ones 
   assert.ok(low.filter((r) => r.decision === 'not_worth_it').length >= 1);
   assert.equal(low.find((r) => r.id === 'c').decision, 'ask');
   for (const bad of [0, -1, NaN, undefined, null]) assert.equal(planAsks(model, donors, { ...opts, responseRate: bad })[0].responseScale, 1);
+});
+
+test('own results: nothing typed, a figure that cannot be one, and an answer that may be zero are three different things', () => {
+  assert.deepEqual(ownResponse('', ''), { state: 'none' });
+  assert.deepEqual(ownResponse(null, undefined), { state: 'none' });
+  for (const [rate, asks] of [['-1', ''], ['101', ''], ['abc', ''], ['2', '0'], ['2', '1.5'], ['2', '-4'], ['', '50'], ['Infinity', '']]) assert.equal(ownResponse(rate, asks).state, 'invalid', `${rate} of ${asks}`);
+  assert.match(ownResponse('-1', '').problem, /enter a number from 0 to 100\. “-1” cannot be used/);
+  const typed = ownResponse('2', '');
+  assert.deepEqual([typed.state, typed.per100, typed.asks, typed.assumedAsks], ['ok', 2, null, false]);
+  const zero = ownResponse('0', '');
+  assert.deepEqual([zero.state, zero.per100, zero.asks, zero.assumedAsks, zero.lo], ['ok', 0, LEVEL_MIN_ASKS, true, 0], 'zero with no number of asks is read as none of 100');
+  assert.ok(zero.hi > 0.03 && zero.hi < 0.04, 'and 100 asks cannot rule out a few per 100');
+  const known = ownResponse(' 1.5 ', '400');
+  assert.deepEqual([known.state, known.asks, known.assumedAsks, known.gifts], ['ok', 400, false, 6]);
+});
+
+test('plan: "nobody gave" lowers every chance and makes none of them zero; an unusable figure changes nothing', () => {
+  const donors = [donor('a', [14, 50], [26, 20]), donor('b', [18, 20]), donor('c', [15, 200], [30, 150]), donor('d', [20, 10])];
+  const opts = { todayMonth: today, typicalGift: 30, costPerAskSen: 0, budget: 10 };
+  const base = planAsks(model, donors, opts), mean = base[0].meanModelChance;
+  assert.equal(base[0].levelUsed, null);
+  const none = planAsks(model, donors, { ...opts, responseRate: 0, responseAsks: 100 });
+  const expected = LEVEL_PRIOR_GIFTS / (100 + LEVEL_PRIOR_GIFTS / mean);
+  assert.ok(Math.abs(none[0].levelUsed - expected) < 1e-12, 'half a gift over 100 asks, pulled towards the model’s level');
+  assert.ok(none.every((r) => r.chance > 0 && r.chance < base.find((b) => b.id === r.id).chance), 'every chance is lower, none is zero');
+  assert.deepEqual(none.map((r) => r.id), base.map((r) => r.id), 'and with a free message the same people are asked, in the same order');
+  // The more asks the figure rests on, the less the pull: 2 per 100 from 100,000 asks is used as it stands.
+  const big = planAsks(model, donors, { ...opts, responseRate: 0.02, responseAsks: 100000 }), small = planAsks(model, donors, { ...opts, responseRate: 0.02, responseAsks: 50 });
+  assert.ok(Math.abs(big[0].levelUsed - 0.02) < 1e-4);
+  assert.ok(small[0].levelUsed > Math.min(0.02, mean) && small[0].levelUsed < Math.max(0.02, mean), 'a small sample lands between its own figure and the model’s');
+  // With a paid message and nobody giving in 1,000 asks, nobody is worth a message. That is an answer, with a reason on every row.
+  const paid = planAsks(model, donors, { ...opts, costPerAskSen: 35, responseRate: 0, responseAsks: 1000 });
+  assert.ok(paid.every((r) => r.decision === 'not_worth_it' && /below what this message costs/.test(r.reason)), JSON.stringify(paid.map((r) => [r.decision, r.reason])));
+  for (const bad of [-0.5, NaN, undefined, null, 'x']) assert.equal(planAsks(model, donors, { ...opts, responseRate: bad, responseAsks: 100 })[0].levelUsed, null);
+});
+
+test('suggested amounts never go above what the bill still needs', () => {
+  // Bella still needs RM 320. A donor whose last gift was RM 400 is asked for the gift that covers it after the fee, not for RM 400.
+  assert.deepEqual(fitLadder([40000, 50000, 60000], 32000), { ladder: [32200], coverSen: 32200, fitted: true });
+  assert.equal(splitCharge(32200).giftNetSen >= 32000 && splitCharge(32100).giftNetSen < 32000, true, 'RM 322 is the smallest gift that covers RM 320');
+  assert.deepEqual(fitLadder([5000, 7500, 10000], 32000), { ladder: [5000, 7500, 10000], coverSen: 32200, fitted: false }, 'a small donor’s amounts are left alone');
+  assert.deepEqual(fitLadder([5000, 7500, 10000], 6000).ladder, [5000, 6100], 'amounts above the need become the one that covers it');
+  assert.deepEqual(fitLadder([5000, 7500], 0), { ladder: [5000, 7500], coverSen: 0, fitted: false }, 'a bill that needs nothing is not this rule’s business');
+  for (const need of [1000, 4999, 18000, 125000]) for (const ladder of [[1000, 1500, 2000], [20000, 25000, 30000], [200000]]) {
+    const fit = fitLadder(ladder, need);
+    assert.ok(fit.ladder.length >= 1 && fit.ladder.every((a, i) => a <= fit.coverSen && (i === 0 || a > fit.ladder[i - 1]) && Number.isInteger(a / 100)), `${ladder} for ${need}: ${fit.ladder}`);
+    assert.ok(splitCharge(fit.coverSen).giftNetSen - need < 200, 'and the covering gift leaves less than two ringgit over');
+  }
 });
 
 test('the smallest gift that covers what a bill still needs, after the fee', () => {
@@ -302,4 +350,31 @@ test('one donor, a budget of nought and a budget above the file are all answered
   const none = planAsks(model, [{ ...one[0], optedOut: true }, { id: 'x', gifts: one[0].gifts, consent: false }], { ...base, budget: 5 });
   assert.deepEqual(none.map((r) => r.decision).sort(), ['no_consent', 'opted_out']);
   assert.ok(none.every((r) => r.reason && r.expectedSen === undefined), 'people who may not be asked get a reason and no score');
+});
+
+test('what asking adds: the gifts that would have come anyway are taken out, and never more than a person was expected to give', () => {
+  const rail = { feeShare: 0.015 }, alike = Array.from({ length: 200 }, () => ({ chance: 0.018, sizeSen: 3000, rail }));
+  // People who are all alike: the same sum as the cost table of the write-up, with no refunds.
+  for (const [naturalShare, costPerAskSen] of [[0, 0], [0.008, 35], [0.008, 0.04], [0.05, 35]]) {
+    const here = causedByAsks(alike, { anywayShare: naturalShare, costPerAskSen }), there = scenario({ asked: 200, openShare: 0.15, payShare: 0.12, giftSen: 3000, refundShare: 0, costPerAskSen, naturalShare });
+    assert.ok(Math.abs(here.netSen - there.extraNetSen) < 1e-6, `${naturalShare} ${costPerAskSen}: ${here.netSen} against ${there.extraNetSen}`);
+    assert.ok(Math.abs(here.breakEvenShare - (there.breakEvenResponse ?? 0)) < 1e-12);
+    assert.ok(Math.abs(here.expectedSen - there.grossSen) < 1e-6);
+  }
+  // The evaluation's sum, with the write-up's 2% for fees and refunds, comes to a loss of RM 11.20. Here, with fees only, RM 10.90.
+  assert.equal(Math.round(causedByAsks(alike, { anywayShare: 0.008, costPerAskSen: 35 }).netSen), -1090);
+  // Unlike people: someone below the share adds nothing, and is not counted as taking money away.
+  const mixed = [{ chance: 0.10, sizeSen: 5000, rail }, { chance: 0.004, sizeSen: 20000, rail }];
+  const c = causedByAsks(mixed, { anywayShare: 0.01, costPerAskSen: 35 });
+  assert.equal(Math.round(c.expectedSen), 580);
+  assert.equal(Math.round(c.extraSen), 450);            // (0.10 − 0.01) × 5,000, and nothing from the second person
+  assert.equal(Math.round(c.anywaySen), 130);           // 0.01 × 5,000 and all of 0.004 × 20,000
+  assert.equal(Math.round(c.netSen), Math.round(450 * 0.985 - 70));
+  // The low end of a range moves every chance before the share is taken out.
+  assert.equal(Math.round(causedByAsks(mixed, { anywayShare: 0.01, scale: 0.5 }).extraSen), 200);   // (0.05 − 0.01) × 5,000
+  // A share above everybody's chance: nothing is added, and the messages are still paid for.
+  assert.deepEqual([causedByAsks(mixed, { anywayShare: 0.6 }).netSen, causedByAsks(mixed, { anywayShare: 0.6, costPerAskSen: 35 }).netSen], [0, -70]);
+  // Nobody to ask, and a free route: no sums that divide by nothing.
+  assert.deepEqual(causedByAsks([], { anywayShare: 0.01, costPerAskSen: 35 }), { expectedSen: 0, anywaySen: 0, extraSen: 0, sendSen: 0, netSen: 0, breakEvenShare: 0 });
+  assert.equal(causedByAsks(mixed).breakEvenShare, 0);
 });

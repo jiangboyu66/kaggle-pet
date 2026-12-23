@@ -47,9 +47,13 @@
 # 2. On the second organisation it does **not** beat the best hand rule where it matters most, at the top of the
 #    list (section 7). A model that looked good on one charity's data would have cost a second charity money.
 # 3. So the app does not rank by the model alone. Its default order is the average of two positions: the donor's
-#    position by the model and their position by the hand rule "largest ever gift first". Over both whole files
-#    this was never behind the hand rule, and it was ahead in six of eight comparisons, two of them only just.
-#    One cut of the second file that we made afterwards is less kind, and we show it (section 7).
+#    position by the model and their position by the hand rule "largest ever gift first". **This default order is
+#    our main result.** With the top 20% asked it raised $74 more per 1,000 asks than the best hand rule on the
+#    first organisation (95% interval $35 to $118) and $85 more on the second, where the interval runs from
+#    -$57 to +$205 and so does not exclude zero. The model alone was $109 ahead on the first and $542 behind on
+#    the second. Over both whole files the default order was never behind the hand rule, and it was ahead in six
+#    of eight comparisons, two of them only just. One cut of the second file that we made afterwards is less kind
+#    (-$155, interval -$316 to -$7), and we show it (section 7). We chose this order after seeing both files.
 # 4. How many people answer does not carry over between organisations either. A group can measure its own level
 #    from about 100 asks. Catching a useless ranking takes about 10,000 asks with known outcomes and confirming a
 #    good one about 50,000, so a single shelter cannot do it and the app says so (section 8).
@@ -1351,9 +1355,17 @@ RANKING_MIN_ASKS = 10000   # our choice from the table above; the app uses the s
 #   Nobody in that group is asked during the pilot, whichever list they are on.
 # * **Everyone else on either list is asked.** One appeal: the same message, for the same vet bill, on the same
 #   day. With lists of a fifth each, about a quarter of the donors who are not held back get a message.
+# * **A few asks at random.** Of the donors on neither list who are not held back, one in twenty is asked as well.
+#   Every donor then has a known chance of being asked. What a list drawn at random would have raised can be worked
+#   out from the same pilot by weighting each person asked by one over that chance, and so can any order somebody
+#   proposes later, without a new pilot.
 # * **Outcome.** Money received from each donor in the 30 days after that day, by any route, net of payment
 #   fees and refunds, taken from the organisation's own records. Not clicks, and not only gifts made through the
 #   link. The share of each group that answers "don't ask me again" in the same 30 days is reported beside it.
+# * **The measure.** Extra net money per 1,000 eligible donors: the money per donor from people on the app's list
+#   who were asked, less the money per donor from people on the app's list who were held back, times the share of
+#   eligible donors on the list, times 1,000, less payment fees, refunds and what the messages cost. It is the
+#   figure the cost table in section 12 can only assume.
 # * **Analysis by assignment.** Every donor counts in the group the draw put them in, whether or not the message
 #   arrived or was opened. Question 1 compares donors on the app's list who were held back with donors on the
 #   app's list who were asked. Question 2 compares, among the people asked, the money from those only on the
@@ -1366,10 +1378,17 @@ RANKING_MIN_ASKS = 10000   # our choice from the table above; the app uses the s
 # 80% power at the 5% level. For question 1 it has to assume something the files cannot show: the share of the
 # money that would have arrived without the ask. We show three assumptions. For question 2 it also shows what
 # the more obvious design would need, in which each list gets a random group of its own.
+#
+# A reviewer of this project proposed that more obvious design in full: four separate groups of equal size, in
+# which nobody is asked, a fifth drawn at random is asked, the hand rule's fifth is asked, and the app's fifth is
+# asked. It answers the same questions and is easier to explain, so the cell sizes it as well. The four things it
+# compares are all in the design above: not asked is the held-back group, the two lists are the people asked on
+# each, and the random list comes from the few asks at random.
 
 # %%
 Z_POWER = 1.959964 + 0.841621   # 5% two-sided, 80% power
 HELD_BACK = 0.2                 # one donor in five is not asked
+RANDOM_ASKS = 0.05              # of the donors on neither list, one in twenty is asked as well
 
 
 def donors_needed(var_small, var_other, delta, ratio=1.0):
@@ -1378,17 +1397,29 @@ def donors_needed(var_small, var_other, delta, ratio=1.0):
     return Z_POWER ** 2 * (var_small + var_other / ratio) / delta ** 2
 
 
-q1_rows, q2_rows = [], []
+def four_groups(g, w, anyway):
+    """Donors needed in all if four separate groups of equal size were used, to see what the app's fifth adds
+    against a group in which nobody is asked. A gift arrives unasked with probability `anyway`."""
+    asked_mean, asked_square = float((w * g).mean()), float((w * g ** 2).mean())
+    rest_mean, rest_square = float(((1 - w) * g).mean()), float(((1 - w) * g ** 2).mean())
+    mean_app, square_app = asked_mean + anyway * rest_mean, asked_square + anyway * rest_square
+    mean_none, square_none = anyway * float(g.mean()), anyway * float((g ** 2).mean())
+    return 4 * donors_needed(square_app - mean_app ** 2, square_none - mean_none ** 2, mean_app - mean_none)
+
+
+q1_rows, q2_rows, random_rows = [], [], []
 for name, (ms, rs, g) in tests.items():
     k = max(int(len(g) * 0.2), 1)
     w_a, w_b = top_weights(blend(ms, rs, BLEND_W), k), top_weights(rs, k)
+    random_rows.append((name, (1 - HELD_BACK) * RANDOM_ASKS * float((1 - np.maximum(w_a, w_b)).mean())))
     # Question 1: donors on the app's list, asked, against donors on the app's list who were held back.
     mean_asked, square_asked = float(g @ w_a) / k, float((g ** 2) @ w_a) / k
     for anyway in (0.0, 0.25, 0.5):
         held_var = anyway * square_asked - (anyway * mean_asked) ** 2   # each gift arrives unasked with probability `anyway`
         held = donors_needed(held_var, square_asked - mean_asked ** 2, (1 - anyway) * mean_asked, ratio=(1 - HELD_BACK) / HELD_BACK)
         q1_rows.append(dict(test=name, would_have_come_anyway=f"{anyway:.0%}", dollars_per_donor_asked=round(mean_asked, 2),
-                            held_back_and_on_the_list=int(np.ceil(held)), donors_in_the_pilot=int(np.ceil(held / HELD_BACK / 0.2))))
+                            held_back_and_on_the_list=int(np.ceil(held)), donors_in_the_pilot=int(np.ceil(held / HELD_BACK / 0.2)),
+                            donors_if_four_separate_groups=int(np.ceil(four_groups(g, w_a, anyway)))))
     # Question 2: the money from people only on the app's list against people only on the hand rule's list.
     paired = g * (w_a - w_b)
     lead = float(paired.mean())                    # dollars per donor in the file; times 5 it is dollars per ask
@@ -1399,13 +1430,22 @@ for name, (ms, rs, g) in tests.items():
         own_groups = donors_needed(float((g ** 2 * w_a).mean() - y_a.mean() ** 2), float((g ** 2 * w_b).mean() - y_b.mean() ** 2), lead)
         row.update(donors_in_the_pilot=int(np.ceil(asked_file / (1 - HELD_BACK))), messages_sent=int(np.ceil(asked_file * float(np.maximum(w_a, w_b).mean()))),
                    donors_if_the_lead_is_half_that=int(np.ceil(4 * asked_file / (1 - HELD_BACK))),
-                   donors_if_each_list_had_its_own_group=int(np.ceil(2 * own_groups / (1 - HELD_BACK))))
+                   donors_if_each_list_had_its_own_group=int(np.ceil(2 * own_groups / (1 - HELD_BACK))),
+                   donors_if_four_separate_groups=int(np.ceil(4 * own_groups)))
     q2_rows.append(row)
 pilot_q1, pilot_q2 = pd.DataFrame(q1_rows), pd.DataFrame(q2_rows)
 print("Question 1: does asking bring in money that would not have come anyway? One donor in five is held back.")
 print(pilot_q1.to_string(index=False))
 print("\nQuestion 2: does the app's order raise more than the hand rule? Lead as measured in section 7, top 20%.")
 print(pilot_q2.to_string(index=False, na_rep="no lead to confirm"))
+print("\nThe few asks at random, as a share of all donors in the pilot:")
+for name, share in random_rows:
+    print("  %s: %.1f%%, which is %d messages for 10,000 donors" % (name, 100 * share, round(10000 * share)))
+first = pilot_q1[pilot_q1.test == pilot_q1.test.iloc[0]]
+print("\nFour separate groups instead of the design above, first organisation:")
+print("  question 1: %s donors if none of the money would have come anyway, %s if a quarter, %s if half (the design above: %s, %s and %s)" % tuple(
+    f"{v:,}" for v in list(first.donors_if_four_separate_groups) + list(first.donors_in_the_pilot)))
+print("  question 2: %s donors (the design above: %s)" % tuple(f"{int(v):,}" for v in pilot_q2.iloc[0][["donors_if_four_separate_groups", "donors_in_the_pilot"]]))
 
 # %% [markdown]
 # **Reading the sizes.**
@@ -1422,6 +1462,11 @@ print(pilot_q2.to_string(index=False, na_rep="no lead to confirm"))
 # * *Why everyone on either list is asked.* Giving each list a random group of its own looks simpler. For the
 #   same question it would need about 2.4 million donors, because most people are on both lists or on neither,
 #   and their gifts only add noise to the difference.
+# * *Why not four separate groups.* The last lines of the output give what that design would need. For question 1
+#   it is several times the pilot above, and for question 2 many times more. In a group of which only a fifth is
+#   asked, the other four fifths tell nothing about asking and still add their noise; the design above compares
+#   only people who are on the list. Four groups remain the right choice where a design must be explained in one
+#   sentence and donors are plentiful. The measure is the same in both.
 #
 # So a first pilot should be planned around question 1 and around the level, which takes about 100 asks (above).
 # The two lists are recorded at every campaign, so the evidence on question 2 adds up over time. This is the
@@ -1778,6 +1823,31 @@ for where in dict.fromkeys([LIVE_MODEL, PUBLISHED_BRANCH]):
 # | The thresholds of the two checks (100 asks, 10,000 asks) | Chosen from the tables in section 8 | Choices, not test results |
 # | The pilot in section 8 | Nothing has been run | A proposal |
 #
+# ### What is fixed for the next file
+#
+# The table above cannot be made blind after the fact. What can be done is to fix now what a further file will
+# be scored by, so that the next result is one. For a third organisation, or a later period of these two, the
+# following are fixed as of this version of the notebook (24 December 2026), and such a file is to be scored once:
+#
+# * **The order:** the mean of a donor's position under the model's expected money and under "largest ever gift
+#   first", weight 0.5, as exported in section 10. If a file has no single gifts, the 7-feature model of section 7,
+#   and that is then a test of the smaller model only.
+# * **Who is on the list:** last gift at least 90 days and at most 36 months before the appeal, as in the app.
+# * **Amounts:** rescaled by the ratio of typical gifts, as in the app.
+# * **The measure:** money raised per 1,000 asks when the top 20% are asked, as the difference to "largest ever
+#   gift first", with a 95% interval from 2,000 paired bootstrap draws of the same donors.
+# * **Beside it, always:** random order, the hand rule, the model alone, the blend; expected against actual
+#   share of givers; the same difference for last gifts of 3 to 4, 4 to 27 and 27 to 36 months; and with no gift
+#   counted above the file's 95th percentile.
+#
+# No such file has been scored. Until one is, the blend's lead is a result found by people who had seen the data.
+#
+# We looked for one on 24 December 2026, after this list was written, and found none that is public, clearly
+# licensed and lists past donors one by one: the copies on public code hosts are the first organisation's file
+# again or made-up data, and the archive that holds the second file could not be searched that day. The search
+# was short and proves little. An organisation can also be its own third file: the same comparison can be run
+# on its own records, where the order is made from gifts up to a chosen day and scored by the gifts after it.
+#
 # ### What the results do not show
 #
 # * **Place and time.** Both organisations are American; the letters were paper, in 1997 and 2005. Malaysian
@@ -1802,3 +1872,55 @@ for where in dict.fromkeys([LIVE_MODEL, PUBLISHED_BRANCH]):
 # * **One appeal.** We see the response to a single mailing. We cannot say when to ask or how often.
 # * **Amounts and matching.** Not modelled, for the reasons in section 9.
 # * **No field test.** Nothing here has been tried with PetFinder.my donors. Every payment in the demo is simulated.
+
+# %% [markdown]
+# ## 12. The cost table of the write-up, from one formula
+#
+# The write-up gives what 1,000 eligible past donors could bring in a month, in ringgit. Those figures are
+# scenarios, not results: nobody has measured how Malaysian donors answer. This section works them out from one
+# small function, so that anyone can change an assumption and see what follows. The app has the same function
+# (`scenario` in `site/js/core/rules.js`); the cases and results below are written to `scenarios.json`, and a
+# test in the repository holds the app's sums to within one sen of these.
+#
+# Of the people asked, a share open the link and a share of those pay. The provider keeps its fee, a small part
+# is refunded, and each message has a price. The last column asks a different question: if some of these donors
+# would have given that month anyway, how much did the ask itself bring in? Neither of our two files can answer
+# that (section 11), so the share is an assumption here. Where fewer people give than that share, all of the
+# giving is counted as giving that would have happened anyway, and the ask brought in nothing but its own cost.
+
+# %%
+def scenario(asked, open_share, pay_share, gift_rm, fee_share=0.015, refund_share=0.005, message_rm=0.0, natural_share=0.0):
+    response = open_share * pay_share
+    gross = asked * response * gift_rm
+    keep = 1 - fee_share - refund_share
+    messages = asked * message_rm
+    return dict(response=response, gifts=asked * response, gross_rm=gross, fees_rm=gross * fee_share, refunds_rm=gross * refund_share,
+                messages_rm=messages, net_rm=gross * keep - messages,
+                extra_net_rm=asked * max(0.0, response - natural_share) * gift_rm * keep - messages,
+                break_even_response=message_rm / (gift_rm * keep))
+
+
+# 200 of 1,000 eligible donors are asked once. Opening and paying shares and average gifts as in the write-up.
+CASES = {"Floor": dict(open_share=0.0048, gift_rm=30), "Low": dict(open_share=0.025, gift_rm=20),
+         "Mid": dict(open_share=0.15, gift_rm=30), "High": dict(open_share=0.425, gift_rm=50)}
+CHANNEL_RM = {"no message cost": 0.0, "email": 0.08 / 200, "WhatsApp": 0.35}   # per message; the WhatsApp price is an assumption
+NATURAL = 0.008   # assumed: 0.8% of those asked would have given that month without the ask
+scenario_rows, scenario_cases = [], []
+for case, c in CASES.items():
+    for channel, price in CHANNEL_RM.items():
+        args = dict(asked=200, open_share=c["open_share"], pay_share=0.12, gift_rm=c["gift_rm"], message_rm=price, natural_share=NATURAL)
+        r = scenario(**args)
+        scenario_cases.append(dict(case=case, channel=channel, args=args, result=r))
+        scenario_rows.append(dict(case=case, channel=channel, gifts_per_100_asks=round(100 * r["response"], 2), gross=round(r["gross_rm"], 2),
+                                  net=round(r["net_rm"], 2), net_if_some_would_give_anyway=round(r["extra_net_rm"], 2) + 0.0))
+scenario_table = pd.DataFrame(scenario_rows)
+print(scenario_table.to_string(index=False))
+mid_whatsapp = scenario(asked=200, open_share=0.15, pay_share=0.12, gift_rm=30, message_rm=0.35, natural_share=NATURAL)
+print(f"\nA paid message at RM 0.35 pays for itself only when more than {100 * mid_whatsapp['break_even_response']:.2f} in 100 give a RM 30 gift "
+      f"because they were asked. In the Mid case 1.8 in 100 give; if 0.8 of them would have given anyway, "
+      f"200 WhatsApp messages bring in RM {mid_whatsapp['extra_net_rm']:.2f}, a loss.")
+assert abs(scenario(200, 0.15, 0.12, 30)["net_rm"] - 105.84) < 0.005 and abs(mid_whatsapp["extra_net_rm"] + 11.20) < 0.005
+with open(os.path.join(OUT, "scenarios.json"), "w") as f:
+    json.dump(dict(note="Scenarios, not results. 200 of 1,000 eligible donors asked once; shares and prices as in the write-up.", cases=scenario_cases), f, indent=1)
+print("wrote scenarios.json with", len(scenario_cases), "cases")
+

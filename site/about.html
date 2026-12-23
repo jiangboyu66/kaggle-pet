@@ -52,7 +52,7 @@
   <section class="shelf" aria-labelledby="h-path">
     <div class="shelf-head"><h2 id="h-path">The path of one gift</h2></div>
     <ol class="path track" id="path" tabindex="0" aria-labelledby="h-path">
-      <li><span class="disc" style="--i:var(--i-bill)" aria-hidden="true"></span><strong>A rescuer adds a vet bill</strong> On <a href="ledger.html">Bills and ledger</a>: the animal, the clinic, the invoice number and the amount. It takes no gifts yet.</li>
+      <li><span class="disc" style="--i:var(--i-bill)" aria-hidden="true"></span><strong>A rescuer adds a vet bill</strong> On <a href="ledger.html">Bills and ledger</a>: the animal, the clinic, the invoice number and what the clinic is still owed. It takes no gifts yet.</li>
       <li><span class="disc" style="--i:var(--i-scale)" aria-hidden="true"></span><strong>Someone else checks it</strong> They look at the invoice, ask the clinic, and sign with their name. One invoice can be used once.</li>
       <li><span class="disc" style="--i:var(--i-log)" aria-hidden="true"></span><strong>The fundraiser loads the gift log</strong> On <a href="index.html">Who to ask</a>. The app orders the past donors and says why each one is, or is not, worth a message this month.</li>
       <li><span class="disc" style="--i:var(--i-ask)" aria-hidden="true"></span><strong>The app writes the appeals</strong> One personal link and one short message per donor, for one person or for the whole month as a file. The organisation sends them with the email or WhatsApp tool it already uses.</li>
@@ -64,7 +64,7 @@
   </section>
 
   <div class="read">
-  <nav class="toc" aria-label="On this page"><a href="#h-tests">The model and its tests</a><a href="#h-rules">Rules, not predictions</a><a href="#h-simulated">What is simulated</a><a href="#h-safe">Safeguards</a><a href="#h-limits">Limits</a></nav>
+  <nav class="toc" aria-label="On this page"><a href="#h-tests">The model and its tests</a><a href="#h-rules">Rules, not predictions</a><a href="#h-simulated">What is simulated</a><a href="#h-safe">Safeguards</a><a href="#h-cost">Cost and what it could raise</a><a href="#h-limits">Limits</a></nav>
   <div>
   <section class="card" id="h-tests">
     <h2>What the model does, and how it was tested</h2>
@@ -91,7 +91,7 @@
       <li><strong>A bigger model was not worth it.</strong> Gradient boosting on the same inputs was no better beyond noise. A version with 470 columns scored higher only by using US census fields no shelter has. We removed both.</li>
       <li><strong>Matching grants help, but cannot be aimed.</strong> In the randomised experiment behind test 2, a match offer raised the response rate. A model to pick who should get the match did not beat chance, so we do not ship one.</li>
     </ul>
-    <p>The full analysis is in the Kaggle notebook attached to our write-up. The code is in the <a id="repo-link" href="https://github.com/jiangboyu66/kaggle-pet">public repository</a>.</p>
+    <p>The full analysis is a notebook that runs from its first cell to its last. It is in the <a id="repo-link" href="https://github.com/jiangboyu66/kaggle-pet">public repository</a>, with the rest of the code.</p>
   </section>
 
   <section class="card" id="h-rules">
@@ -103,7 +103,8 @@
       <li>Anyone who gave in the last 90 days is thanked, not asked. Anyone silent for more than three years is left alone.</li>
       <li>Anyone who opted out, or whose file says they did not agree to be contacted, is never asked.</li>
       <li>A donor gets at most one appeal every 30 days.</li>
-      <li>When a bill is nearly covered, the donor page offers the exact amount that covers the rest.</li>
+      <li>No suggested amount is above what the bill still needs. Where a donor’s usual gift is larger, they are asked for the gift that covers the rest of the bill after the provider’s fee.</li>
+      <li>A group’s own “gifts per 100 asks” is used as typed. Where it comes with the number of asks it rests on, half a gift is added, so that “none of 100” lowers every chance and makes none of them zero.</li>
     </ul>
   </section>
 
@@ -123,6 +124,7 @@
     <ul>
       <li>A bill takes gifts only after a second person has checked it. Names are compared without regard to capitals, spaces or punctuation. The same clinic invoice cannot be added twice, an invoice that was turned down comes back to the checker with a warning, and a rescuer can have at most three unpaid bills at a time.</li>
       <li>Money is paid out only to the clinic named on the bill, never to a person, never above the bill, and not at all while the ledger fails its own check.</li>
+      <li>A bill is what the clinic is still owed. An invoice that is already paid in full cannot be added, and gifts never pay back somebody who paid before: the checker confirms the unpaid amount with the clinic, and money leaves only to the clinic.</li>
       <li>A gift that arrives above the bill is shown to the donor before they pay, kept on the ledger as surplus, and held for the same rescuer’s next bill. Once the first bill’s payout is recorded, a named person can move that money to the rescuer’s next checked bill. The move is a ledger entry, and the donor’s page shows where the money went.</li>
       <li>Only people on record as having agreed to be contacted are asked. In a file with a consent column, an empty or unclear cell is not a yes. A donor’s “don’t ask me again” is a ledger entry the list obeys.</li>
       <li>Appeal links are signed. A link edited to point at another bill or donor is refused.</li>
@@ -137,12 +139,21 @@
     <p id="protect-line"><strong>What this demo cannot protect.</strong> In browser-only mode everything runs in your browser, including the key that signs links and payment confirmations. Someone who reads the page’s code can forge a link or clear the limits. The checks show the logic and are tested, but they protect money only when the same code runs on a server that keeps the key. That server is in the repository, with its own tests, and the write-up says what it costs to run.</p>
   </section>
 
+  <section class="card" id="h-cost">
+    <h2>Cost, and what it could raise</h2>
+    <p>Hosting and the model cost nothing at this size: the model runs in the visitor’s browser, and the pages and the small server are on free plans. What costs money is the payment provider’s fee and any paid message.</p>
+    <p>What 1,000 past donors could bring in is <strong>not known</strong>. The table is a set of scenarios, worked out by one sum that the notebook and this page share: of 1,000 people an organisation may contact, 200 are asked once; a share open the link; 12 in 100 of those give; DuitNow QR costs 1.5%; half a percent is refunded.</p>
+    <div id="cost-table"><p class="muted working">Working it out…</p></div>
+    <p class="small muted">The figures on “Who to ask” are something else: the model’s estimates for the people on that list, at a response level between the two test charities or at your own. Neither is a measurement of donors in Malaysia.</p>
+  </section>
+
   <section class="card" id="h-limits">
     <h2>Limits</h2>
     <ul>
+      <li>Bills that a rescuer has already paid out of their own pocket are outside this product. Gifts go to a clinic for what it is still owed. Paying a person back would need a proof of payment that we have no safe way to check.</li>
       <li>Both test charities are American, and their appeals were letters sent in 1997 and 2005. We have not tested this with Malaysian donors, and no rescue group has used it yet.</li>
-      <li>The model predicts who answers when asked. It cannot say how much of that money the ask itself caused, because in both files everyone was asked.</li>
-      <li>The second charity’s file allowed only a smaller version of the model to be tested there. We thought of ranking by model and rule together after we had seen both files, so test 2 is not a blind test. A third charity would be the real one.</li>
+      <li>The model predicts who answers when asked. It cannot say how much of that money the ask itself caused, because in both files everyone was asked. Only leaving some donors unasked, drawn at random, can show that. The notebook sets out that pilot: about 2,200 eligible donors if none of the money would have come anyway, far more if much of it would.</li>
+      <li>The second charity’s file allowed only a smaller version of the model to be tested there. We thought of ranking by model and rule together after we had seen both files, so test 2 is not a blind test. A third charity would be the real one. What it will be scored by is now fixed in the notebook; we looked for such a file on 24 December 2026 and found none we may use.</li>
       <li id="window-limit">The model was fitted on donors whose last gift was 4 to 27 months old. Outside that window the app shows a warning.</li>
       <li>Amounts are rescaled so that an organisation’s typical gift lines up with the typical gift in the test data. That is an assumption. A gift far above anything in the test data is counted as the largest gift the model knows.</li>
       <li>Contacting past donors is subject to local law on personal data and fundraising. An organisation should take local advice before using this with real donors.</li>
@@ -158,6 +169,7 @@ import { runAbuseSim } from './js/core/abuse-sim.js';
 import { shelf } from './js/ui/shelf.js';
 import { deskMenu } from './js/ui/menu.js';
 import { circles } from './js/ui/parts.js';
+import { scenario } from './js/core/rules.js';
 frame('about.html', { menu: deskMenu('about.html') });
 shelf($('#path'), $('#path-nav'));
 if (serverMode) {
@@ -185,13 +197,16 @@ loadModel().then((m) => {
   const names = Object.keys(t).filter((k) => !/470|9 features|Boosting, 20/.test(k));
   const max = Math.max(...names.map((k) => t[k].dollars));
   const cup = v.net_of_cost?.cup_1998, net = v.net_of_cost;
+  const kdd = v.blend.tests.find((x) => /KDD/.test(x.test) && x.share === 0.2);
   fill($('#validation'),
-    h('p', {}, `US dollars raised per 1,000 asks on ${v.holdout_donors.toLocaleString('en')} unseen donors, when asking the top 20% (95% interval in brackets):`),
+    h('p', { id: 'headline' }, h('strong', {}, `The order this app uses, the model and “largest past gift first” together, raised ${usd(kdd.blend_minus_rule.dollars)} more per 1,000 asks than the best hand rule`),
+      ` when the top 20% of ${v.holdout_donors.toLocaleString('en')} unseen donors were asked (${usd(kdd.blend)} against ${usd(kdd.rule)}; 95% interval of the difference ${usd(kdd.blend_minus_rule.lo)} to ${usd(kdd.blend_minus_rule.hi)}).`),
+    h('p', {}, 'Each method on its own, same donors, same number of asks, in US dollars per 1,000 asks (95% interval in brackets):'),
     h('div', { class: 'table-wrap' }, h('table', { class: 'compare' }, h('tbody', {}, names.map((k) => h('tr', {},
-      h('td', { class: 'name', style: /ours/.test(k) ? 'font-weight:700' : null }, k.replace(' (ours)', ' (ours, the model in this app)')),
+      h('td', { class: 'name', style: /ours/.test(k) ? 'font-weight:700' : null }, k.replace(' (ours)', ' (the model in this app, alone)')),
       h('td', { class: 'num' }, usd(t[k].dollars)), h('td', { class: 'num muted' }, `[${t[k].lo.toLocaleString('en')}, ${t[k].hi.toLocaleString('en')}]`),
       h('td', { class: 'bar', style: 'width:40%' }, h('div', { class: 'progress', 'aria-hidden': 'true' }, h('span', { style: `width:${(100 * t[k].dollars / max).toFixed(0)}%;background:${/ours/.test(k) ? 'var(--series)' : '#8c8c8c'}` })))))))),
-    h('p', {}, `Against the best hand rule the model raised ${usd(v.ours_minus_best_rule_top20.dollars)} more per 1,000 asks (95% interval ${usd(v.ours_minus_best_rule_top20.lo)} to ${usd(v.ours_minus_best_rule_top20.hi)}). That is a real but modest gain, on donors of the same charity.`),
+    h('p', {}, `Alone, the model raised ${usd(v.ours_minus_best_rule_top20.dollars)} more than the best hand rule (95% interval ${usd(v.ours_minus_best_rule_top20.lo)} to ${usd(v.ours_minus_best_rule_top20.hi)}): more than the order the app uses. Test 2 is why the app does not rank by the model alone. Both gains are real but modest, and on donors of the charity the model was fitted on.`),
     cup ? h('p', { id: 'cup' }, `A check from outside: this file comes from a 1998 competition that scored its ${cup.entries} entries by the money kept after paying $${net.cost_per_ask.toFixed(2)} for each letter. Mailing everyone kept ${usd(cup.mail_everyone)}. The three best entries kept ${usd(cup.best_three[0])}, ${usd(cup.best_three[1])} and ${usd(cup.best_three[2])}. Scored the same way on the same donors, the model in this app keeps ${usd(net.model)}. We did not take part and had twenty-five years of hindsight; the figure only shows that a small model on gift-log numbers is in the range of the best entries, which had 481 fields to work with.`) : null);
 
   // The same tests at a glance: what the same number of asks raised by chance, by the best hand rule and in the order this app uses.
@@ -238,6 +253,31 @@ loadModel().then((m) => {
   const ratio = v.second_organisation?.level_ratio;
   if (ratio) $('#level-note').textContent = `The second charity’s donors answered at ${Math.round(100 * ratio)}% of the rate the model expected.`;
 }).catch(() => { for (const id of ['#validation', '#second']) fill($(id), h('p', { class: 'note warn' }, 'The results could not be loaded. They are in the notebook.')); });
+
+// The cost scenarios: the cases are the notebook's (model/scenarios.json), the sum is the app's own. A test holds the two to within one sen.
+fetch('model/scenarios.json').then((r) => { if (!r.ok) throw new Error(String(r.status)); return r.json(); }).then((file) => {
+  // Amounts stand without "RM" in the cells, so that four cases fit beside their labels on a phone. The heading carries the unit.
+  const ringgit = (sen) => (sen < 0 ? '−' : '') + (Math.abs(sen) / 100).toLocaleString('en-MY', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  const run = (c) => scenario({ asked: c.args.asked, openShare: c.args.open_share, payShare: c.args.pay_share, giftSen: 100 * c.args.gift_rm, feeShare: c.args.fee_share, refundShare: c.args.refund_share, costPerAskSen: 100 * c.args.message_rm, naturalShare: c.args.natural_share });
+  const names = [...new Set(file.cases.map((c) => c.case))], of = (name, channel) => file.cases.find((c) => c.case === name && c.channel === channel), free = names.map((n) => of(n, 'no message cost'));
+  const line = (label, cells, strong) => h('tr', {}, h(strong ? 'th' : 'td', { class: 'name', scope: strong ? 'row' : null }, label), cells.map((text) => h('td', { class: 'num' }, strong ? h('strong', {}, text) : text)));
+  const natural = of(names[0], 'WhatsApp').args.natural_share, even = run(of('Mid', 'WhatsApp')).breakEvenResponse;
+  fill($('#cost-table'),
+    h('div', { class: 'table-wrap' }, h('table', { class: 'compare', id: 'scenarios' },
+      h('thead', {}, h('tr', {}, h('th', { class: 'name' }, 'One month, in RM'), names.map((n) => h('th', { class: 'num' }, n)))),
+      h('tbody', {},
+        line('Open the link', free.map((c) => `${Number((100 * c.args.open_share).toFixed(2))}%`)),
+        line('Gifts per 100 asks', free.map((c) => String(Number((100 * run(c).response).toFixed(2))))),
+        line('Average gift', free.map((c) => ringgit(100 * c.args.gift_rm))),
+        line('Raised', free.map((c) => ringgit(run(c).grossSen))),
+        line('Fees and refunds', free.map((c) => ringgit(run(c).feesSen + run(c).refundsSen))),
+        line('Hosting and model', free.map(() => '0.00')),
+        line('Left, sent by email', names.map((n) => ringgit(run(of(n, 'email')).netSen)), true),
+        line('Left, sent by WhatsApp', names.map((n) => ringgit(run(of(n, 'WhatsApp')).netSen)), true),
+        line('Of that, caused by the ask', names.map((n) => ringgit(run(of(n, 'WhatsApp')).extraNetSen)))))),
+    h('p', { class: 'small' }, `A WhatsApp message is counted at RM 0.35, an email at almost nothing. The last line counts only gifts that would not have come without the ask, if ${Number((100 * natural).toFixed(1))} in 100 of the people asked would have given that month anyway; where fewer than that give at all, the ask brought in only its own cost.`),
+    h('p', { class: 'small' }, `Every share and price in this table is an assumption or comes from a source outside Malaysia; the write-up marks which. A paid message at RM 0.35 pays for itself only when more than ${Number((100 * even).toFixed(2))} in 100 people give a RM 30 gift because they were asked. In the Floor case the project is not worth running, and the last line shows that a paid message can lose money even in the Mid case. That is why the app leaves out anyone who is not expected to repay their message, and why email is the default. On the first page a group can type how many of 100 such donors give with no ask at all; the list then shows what its asks add without them, and says so where that is a loss.`));
+}).catch(() => fill($('#cost-table'), h('p', { class: 'note warn' }, 'The cost scenarios could not be loaded. They are in the write-up and the notebook.')));
 </script>
 <noscript><p style="padding:1rem">This page needs JavaScript to show the results table.</p></noscript>
 </body>

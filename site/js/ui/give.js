@@ -147,14 +147,17 @@ function chooser(message) {
   if (left <= 0) return void covered(message);
   const top = appeal.ladder[appeal.ladder.length - 1];
   const cover = giftToCover(left, fees(), tip());
-  // Offer "cover the rest" when it is within reach of what this donor is being asked for.
-  const offerCover = cover <= 3 * top && !appeal.ladder.includes(cover);
+  // No button asks for more than the bill still needs: an amount at or above that becomes "covers the rest of the bill".
+  // A bill can fill up between the day a link is made and the day it is opened, so this is worked out here, each time.
+  const under = appeal.ladder.filter((sen) => sen < cover);
+  // Otherwise "cover the rest" is offered when it is within reach of what this donor is being asked for.
+  const offerCover = under.length < appeal.ladder.length || cover <= 3 * top;
   const custom = h('input', { type: 'number', id: 'custom', min: MIN_ASK_SEN / 100, max: MAX_GIFT_SEN / 100, step: 1, inputmode: 'decimal', placeholder: 'Other amount (RM)', 'aria-label': 'Other amount in RM', style: 'width:100%' });
   const info = h('p', { class: 'small muted' });
   const pay = h('button', { class: 'primary cta', onclick: startPayment }, 'Give');
-  const options = [...appeal.ladder.map((sen) => ({ sen, label: rm(sen) })), ...(offerCover ? [{ sen: cover, label: `${rm(cover)} covers the rest of the bill`, wide: true }] : [])];
+  const options = [...under.map((sen) => ({ sen, label: rm(sen) })), ...(offerCover ? [{ sen: cover, label: `${rm(cover)} covers the rest of the bill`, wide: true }] : [])];
   const buttons = options.map((o) => h('button', { type: 'button', class: o.wide ? 'wide' : null, 'aria-pressed': 'false', onclick: () => { custom.value = ''; pick(o.sen); } }, o.label, o.wide ? ruleTag() : null));
-  const start = offerCover && cover < appeal.ladder[0] ? cover : appeal.ladder[0]; // the first suggested amount, unless a smaller gift already covers the bill
+  const start = under[0] ?? cover; // the first suggested amount, unless a smaller gift already covers the bill
   let lastButton = start;
   const tipBox = h('input', { type: 'checkbox', id: 'tip', checked: tipOn });
   tipBox.onchange = () => { tipOn = tipBox.checked; const keep = custom.value; chooser(); if (keep) { $('#custom').value = keep; $('#custom').dispatchEvent(new Event('input')); } };

@@ -264,11 +264,11 @@ td.long { white-space:normal; min-width:14rem; }
 table.compare th, table.compare td { white-space:normal; }
 table.compare th { font-size:.88rem; }
 table.compare td:first-child, table.compare th:first-child { white-space:nowrap; }
-table.compare td.name { white-space:normal; }
+table.compare td.name, table.compare th.name { white-space:normal; }
 table.compare td.num { white-space:nowrap; }
 table.compare td.num .small { white-space:normal; }
 /* On a phone the first column may break too, so the table still fits where the system font is a wide one. */
-@media (max-width:480px) { table.compare td:first-child, table.compare th:first-child { white-space:normal; } }
+@media (max-width:480px) { table.compare td:first-child, table.compare th:first-child { white-space:normal; } #scenarios { font-size:.8rem; } #scenarios th, #scenarios td { padding:.42rem .22rem; } }
 /* The list in use next to the hand rule's: two columns of names that fit a phone. */
 table.side { table-layout:fixed; max-width:40rem; }
 table.side th, table.side td { white-space:normal; overflow-wrap:anywhere; padding-top:.45rem; padding-bottom:.45rem; }

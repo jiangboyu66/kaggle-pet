@@ -1,6 +1,6 @@
 # Where AI tools were used
 
-This entry was built by one person working with an AI coding assistant. The record below says which parts the assistant did, which parts a person did or still has to do, and what a person has and has not reviewed. Last updated on 22 December 2026.
+This entry was built by one person working with an AI coding assistant. The record below says which parts the assistant did, which parts a person did or still has to do, and what a person has and has not reviewed. Last updated on 24 December 2026.
 
 ## The tool
 
@@ -35,6 +35,7 @@ An independent review has **not** been done. The prompt for one, to be run by th
 - Deployed the server to their own Cloudflare account on 23 December 2026, set its signing secret, and deployed its update (version 1.0.2) the same day. The assistant holds no account and no key.
 - Asked for a new look four times on 23 and 24 December 2026. First named an interface it should take after, with the condition that its logo is not reused. Then, finding the result plain, asked for a redesign modelled on well-starred open-source projects on GitHub. Then named a page to follow. Then said that the lists were still not good enough to look at, and named two websites whose ways of working should be studied.
 - Decided to add a server and a payment provider's sandbox.
+- Supplied, on 24 December 2026, a written evaluation of the fourth version: scores against the published rubric, tests of the live demo with their results, and an ordered list of improvements. The assistant does not know how that document was produced and treats it as the owner's. It found each fault the evaluation names in the code before changing anything; the changes that followed are in `PROJECT.md`. A second part of the same evaluation arrived the same morning, naming six weaknesses and an order of work; from it came the optional "gifts per 100 with no ask" figure on the first page, the sizes for a four-group pilot in the notebook, and a short, unsuccessful search for a third donor file. The evaluation is not an independent blind review of the kind described above, and its scores are not quoted as one.
 - Allowed the cloud session to reach the data sources and the public demo.
 
 ## What only a person can do, and has not been done yet
@@ -58,8 +59,8 @@ An independent review has **not** been done. The prompt for one, to be run by th
 
 ## How the assistant's work was checked
 
-- 145 unit tests pass on the committed code, and two browser tests drive the whole flow: one in browser-only mode, one against the server with the fundraiser and the donor on separate devices. The second runs in Cloudflare's local runtime and, since 23 December 2026, also through the public pages against the deployed server.
+- 152 unit tests pass on the committed code, and two browser tests drive the whole flow: one in browser-only mode, one against the server with the fundraiser and the donor on separate devices. The second runs in Cloudflare's local runtime and, since 23 December 2026, also through the public pages against the deployed server.
 - Since 23 December 2026 the unit tests and the browser-only flow also run on GitHub's machines on every push (`.github/workflows/tests.yml`), where the assistant cannot touch the result. The first browser run there failed and found a real fault: tables that scrolled sideways under a wider system font.
-- The notebook was run from start to finish; the model file and the four fixture files it wrote are byte for byte the ones the site and the tests use.
+- The notebook was run from start to finish; the model file, the cost cases and the four fixture files it wrote are byte for byte the ones the site and the tests use. The last full run was on 24 December 2026, after the cost section was added.
 - A film script that asserts what it shows: `scripts/make-walkthrough.mjs` stops if the product does not show what the captions say.
 - Not checked anywhere but on the build machine: the notebook on Kaggle, and the Billplz adapter against Billplz's sandbox. On Cloudflare the server was checked from outside only; nobody on the project but the owner can see its dashboard.

@@ -340,6 +340,15 @@ test('the same invoice cannot be put on file twice, a rescuer has a limit of unp
   await ledger.submitBill({ ...BILL, billId: 'b2', invoiceNo: 'INV-78' });
   await ledger.submitBill({ ...BILL, billId: 'b3', invoiceNo: 'INV-79' });
   await assert.rejects(ledger.submitBill({ ...BILL, billId: 'b4', invoiceNo: 'INV-80' }), /already has 3 unpaid bills/);
+  // What was paid on an invoice before is kept beside the bill, for the checker. The bill itself is what the clinic is still owed.
+  const other = { ...BILL, billId: 'p1', rescuer: 'Rescuer P', invoiceNo: 'INV-90' };
+  await assert.rejects(ledger.submitBill({ ...other, alreadyPaidSen: -1 }), /already paid to the clinic must be between/);
+  await assert.rejects(ledger.submitBill({ ...other, alreadyPaidSen: 12.5 }), /already paid to the clinic must be between/);
+  await ledger.submitBill({ ...other, alreadyPaidSen: 14000 });
+  assert.equal(ledger.registry().get('p1').alreadyPaidSen, 14000);
+  assert.equal(ledger.registry().get('p1').totalSen, BILL.totalSen, 'the amount to raise is not changed by it');
+  await ledger.submitBill({ ...other, billId: 'p2', invoiceNo: 'INV-91', alreadyPaidSen: 0 });
+  assert.equal('alreadyPaidSen' in ledger.entries().at(-1), false, 'nothing is written when nothing was paid, so older bills read the same');
   await ledger.rejectBill('b3', { by: 'Officer', reason: 'The clinic does not know this invoice.' });
   await ledger.submitBill({ ...BILL, billId: 'b4', invoiceNo: 'INV-80' });  // a bill that was turned down frees its place
   await ledger.submitBill({ ...BILL, billId: 'b5', invoiceNo: 'INV-79', rescuer: 'Someone else' }); // and its invoice number

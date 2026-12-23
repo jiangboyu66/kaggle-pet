@@ -19,7 +19,7 @@ import { DEMO_BILLS } from '../../site/js/demo.js';
 import { Data, ensureSchema, isConflict } from './db.js';
 import { createBill, getBill, readBill, verifyXSignature, billplzReady } from './billplz.js';
 
-export const VERSION = '1.0.2';
+export const VERSION = '1.0.3';
 const MIN = 60_000, HOUR = 60 * MIN, DAY = 24 * HOUR;
 const MAX_GIFT_SEN = 5_000_000;
 export const SERVER_LIMITS = {

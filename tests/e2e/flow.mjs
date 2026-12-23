@@ -123,7 +123,7 @@ async function path() {
   const page = watch(await ctx.newPage());
 
   // 1. A first visit needs no file and no reading: the made-up campaign is already there. The other pages say what to do.
-  for (const [path, text] of [['', /120 made-up donors are on the list already/], ['give.html', 'A donor reaches this page through a personal link'], ['ledger.html', 'The ledger is empty'], ['about.html', /ours, the model in this app/]]) {
+  for (const [path, text] of [['', /120 made-up donors are on the list already/], ['give.html', 'A donor reaches this page through a personal link'], ['ledger.html', 'The ledger is empty'], ['about.html', /the model in this app, alone/]]) {
     await page.goto(base + path);
     await page.getByText(text).first().waitFor();
     await clean(page, `first visit ${path || 'index.html'}`);
@@ -249,10 +249,12 @@ async function path() {
   await clean(page, 'empty budget');
   // A setting that cannot be used is refused out loud, and the list keeps the last good value.
   await people(page, -3);
-  await page.getByText(/How many people: enter a whole number from 0 to 100,000\. -3 was not used/).waitFor();
+  await page.locator('#settings-note').getByText(/How many people: enter a whole number from 0 to 100,000\. -3 was not used.* Making appeals is paused until this is corrected or cleared\./).waitFor();
+  await page.locator('#paused-note').getByText('One of your answers cannot be used.').waitFor();
   await people(page, 25);
   await row.locator('.badge.ask').waitFor();
   assert.equal(await page.locator('#settings-note .note').count(), 0, 'the complaint goes away with a good value');
+  assert.equal(await page.locator('#paused-note').count(), 0, 'and so does the pause');
   await question(page, 'typical');
   await page.getByLabel('Typical gift (RM)').fill('9000');
   await page.getByText(/The median gift in this file is RM [\d.]+\. With a typical gift of RM 9,000 the model reads every donor as a very small giver/).waitFor();
@@ -260,6 +262,93 @@ async function path() {
   await page.getByLabel('Gifts per 100 asks').fill('2');
   assert.match(await page.locator('#stat-expected').innerText(), /^RM\s[\d.,]+\nexpected from these asks\nat your figure of 2 gifts per 100 asks/);
   await page.getByLabel('Gifts per 100 asks').fill('');
+
+  // 4b. The group's own results. Nothing typed, "nobody gave", a low figure and a figure that cannot be one are four different things.
+  const rate = page.getByLabel('Gifts per 100 asks'), outOf = page.getByLabel(/Out of how many asks/), stat = async (id) => flat(await page.locator('#stat-' + id).innerText());
+  // Nothing typed: a range between the two test organisations, called what it is, and what is left after fees and messages.
+  assert.match(await stat('expected'), /^RM [\d.,]+–[\d.,]+ expected from these asks a scenario range, not a confidence interval: from how the second organisation in our tests answered to how the first did$/);
+  assert.match(await stat('net'), /^RM [\d.,]+–[\d.,]+ left after fees and messages payment fees RM [\d.,]+–[\d.,]+, email RM 0\.00$/);
+  await page.locator('#figure-source').getByText(/Fees are .*published prices\. Email is counted as free\. Refunds are not counted\. The range is a scenario, not a confidence interval/).waitFor();
+  await question(page, 'reach');
+  await answer(page, 'WhatsApp');
+  await page.locator('#figure-source').getByText('A WhatsApp message is counted at RM 0.35, which is our assumption and not a quoted price.').waitFor();
+  assert.match(await stat('net'), /WhatsApp RM 8\.75$/, '25 messages at RM 0.35');
+  // What a paid message has to add to pay for itself. And the page says that gifts which would have come anyway are in its figures.
+  await page.locator('#break-even').getByText(/^At RM 0\.35 a message, an ask on this list pays for itself when it adds more than \d(\.\d+)? gifts per 100 asks\.$/).waitFor();
+  await page.locator('#figure-source').getByText('Gifts that would have come with no ask are counted as well: nobody has measured how many those are.').waitFor();
+  assert.equal(await page.locator('#caused-note').count(), 0, 'nothing is assumed about them until the person types a figure');
+  await question(page, 'typical');
+  // Zero is an answer. With no number of asks it is read as none of 100, half a gift is added, and the list is worked out again.
+  await rate.fill('0');
+  await page.locator('#level-note').getByText(/You said nobody gave\. With no number of asks, the app reads that as 0 gifts of 100 asks\. A sample of that size cannot settle the question, so half a gift is added: the list counts 0\.\d+ gifts per 100 asks\./).waitFor();
+  assert.match(await stat('expected'), /counted as 0\.\d+ gifts per 100 asks: no gift from 100 asks \(assumed\), half a gift added$/);
+  await page.waitForFunction(() => document.querySelectorAll('.badge.ask').length < 25 && document.querySelectorAll('.badge.not_worth_it').length > 0);   // not the list from before
+  assert.match(await changed(), /You said that nobody gave when asked\./);
+  // None of 1,000 asks: nobody is worth a paid message. The page says that this is the answer, and offers the free way.
+  await outOf.fill('1000');
+  await page.locator('#nobody-note').getByText(/Nobody is worth a WhatsApp message at this level\. At 0\.\d+ gifts per 100 asks, each of the 1\d\d people who could be contacted is expected to give less than the RM 0\.35 one message costs\./).waitFor();
+  assert.equal(await page.locator('.badge.ask').count(), 0);
+  assert.equal(await page.locator('#bulk-make').count(), 0, 'with nobody to ask there is nothing to prepare');
+  await snap(page, 'nobody-worth-a-paid-message');
+  // The figure from the evaluation: 0.1 per 100 by WhatsApp also leaves nobody, and says why.
+  await outOf.fill('');
+  await rate.fill('0.1');
+  await page.locator('#nobody-note').getByText(/At 0\.1 gifts per 100 asks, each of the 1\d\d people/).waitFor();
+  await page.locator('#use-email').click();
+  await page.waitForFunction(() => document.querySelectorAll('.badge.ask').length === 25);
+  assert.equal(await page.locator('#nobody-note').count(), 0);
+  // A figure that cannot be one: said beside the question and above the list, the list keeps the last usable answer, and nothing can be made from it.
+  for (const [typed, words] of [['-1', /Gifts per 100 asks: enter a number from 0 to 100\. “-1” cannot be used\./], ['101', /“101” cannot be used\./]]) {
+    await rate.fill(typed);
+    await page.locator('#settings-note').getByText(words).waitFor();
+    await page.locator('#paused-note').getByText(/The list below still rests on the last answers that could be used, so no appeal can be made from it until this is corrected\./).waitFor();
+    assert.equal(await page.locator('.badge.ask').count(), 25, 'the list is the one from the last usable answer');
+    assert.ok(await page.locator('#bulk-make').isDisabled(), 'and no appeals are prepared from it');
+    assert.match(flat(await page.locator('#bulk').innerText()), /Paused: one of your answers cannot be used\./);
+  }
+  await row.getByRole('button', { name: 'Create appeal' }).click();
+  assert.ok(await page.getByRole('button', { name: 'Create link' }).isDisabled(), 'nor one link');
+  await page.locator('#detail').getByText('One of your answers above the list cannot be used. Correct it first').waitFor();
+  await page.locator('#detail').getByRole('button', { name: 'Close' }).click();
+  await outOf.fill('40');
+  await rate.fill('');
+  await page.locator('#settings-note').getByText('Gifts per 100 asks is empty. Fill it in, or clear the number of asks too.').waitFor();
+  await outOf.fill('');
+  await page.waitForFunction(() => !document.querySelector('#paused-note') && !document.querySelector('#bulk-make').disabled);
+  assert.match(await stat('expected'), /a scenario range, not a confidence interval/);
+  // Gifts that would have come with no ask. Once the person says how many, the page shows what the asks add without them.
+  const anyway = page.getByLabel(/Gifts per 100 with no ask/);
+  await anyway.fill('0.8');
+  await page.locator('#caused-note').getByText(/^Added by asking: RM\s[\d.,]+–[\d.,]+\. You said 0\.8 of 100 such donors give in a month with no ask\. Their gifts, RM\s[\d.,]+(–[\d.,]+)? of the RM\s[\d.,]+–[\d.,]+ expected, would have come anyway\. What is left after fees is what the asks add\./).waitFor();
+  assert.match(await changed(), /You set gifts per 100 with no ask to 0\.8\./);
+  await page.locator('#chip-anyway').getByText('0.8 of 100 give with no ask').waitFor();
+  assert.equal(await page.locator('.badge.ask').count(), 25, 'the figure changes what is counted as added, not who is asked');
+  await snap(page, 'added-by-asking');
+  // A figure above everybody's chance: by email the asks add nothing, by paid message they are a loss. Both are said in red.
+  await anyway.fill('60');
+  await page.locator('#caused-note.bad').getByText(/^At this figure the asks add nothing\. .* Nobody on the list is more likely to answer an ask than to give without one\./).waitFor();
+  await question(page, 'reach');
+  await answer(page, 'WhatsApp');
+  await page.locator('#caused-note.bad').getByText(/^At this figure the asks cost more than they add\. .* What is left does not cover the fees and the messages: RM\s−8\.75\./).waitFor();
+  await question(page, 'reach');
+  await answer(page, 'Email');
+  await question(page, 'typical');
+  // A figure that cannot be one pauses the appeals, like any other answer that cannot be used.
+  await anyway.fill('-3');
+  await page.locator('#settings-note').getByText(/Gifts per 100 with no ask: enter a number from 0 to 100\./).waitFor();
+  assert.ok(await page.locator('#bulk-make').isDisabled());
+  await anyway.fill('');
+  await page.waitForFunction(() => !document.querySelector('#paused-note') && !document.querySelector('#caused-note') && !document.querySelector('#chip-anyway') && !document.querySelector('#bulk-make').disabled);
+
+  // 4c. No card asks for more than its bill still needs. The donor whose last gift was above Bella's RM 320 is asked for the gift that covers it.
+  await lookAt(page, 'Cards');
+  await page.getByRole('button', { name: /^See all/ }).first().click().catch(() => {});
+  const asksOnCards = await page.locator('.donor-card .ask-for').evaluateAll((els) => els.map((el) => el.innerText.replace(/\s+/g, ' ')));
+  const mostFor = { Bella: 322, Kopi: 182, Milo: 482, Oyen: 1252 };   // the bill, plus the provider's fee, in whole ringgit
+  assert.ok(asksOnCards.length >= 20, `${asksOnCards.length} cards say what to ask for`);
+  for (const words of asksOnCards) { const m = /^Ask for RM ([\d,]+) for (\w+)$/.exec(words); assert.ok(m && Number(m[1].replace(',', '')) <= mostFor[m[2]], `“${words}” stays within the bill`); }
+  assert.ok(asksOnCards.includes('Ask for RM 322 for Bella'), 'a large donor is asked for what covers the bill: ' + asksOnCards.filter((w) => /Bella/.test(w)).join('; '));
+  await lookAt(page, 'Table');
 
   // 5. Why this donor, then an appeal link.
   await row.getByRole('button', { name: 'Judge Test Donor' }).click();
@@ -519,14 +608,41 @@ async function path() {
   await page.getByText(/Read 3 gifts from 2 donors, using “donor_id” as the donor, “date” as the date and “amount” as the amount\. Dates read as day\/month\/year\. Skipped 2 rows: 1 × date not understood .* \(first on line 5\); 1 × amount is not a positive number \(first on line 6\)\. Kept the 1 donor you added by hand\./).waitFor();
   // No consent column: nobody from the file is asked until the fundraiser says, for the whole file, that they agreed.
   await page.getByText('This file has no column for permission to contact, so the app cannot tell who agreed. Nobody from it is asked until you confirm').waitFor();
-  await page.locator('#consent-note').getByText('The gift log does not say who agreed to be contacted. 2 donors are set aside until you confirm it.').waitFor();
+  await page.locator('#consent-note').getByText('The gift log does not say who agreed to be contacted. 2 donors are set aside: you can look at the list, but nobody from the file is asked.').waitFor();
   assert.equal(await page.locator('.badge.no_consent').count(), 2);
   assert.equal(await page.locator('.badge.ask').count(), 0, 'nobody from the file is asked yet');
   await snap(page, 'no-consent-column');
-  await page.getByLabel('Everyone in this file has agreed to hear from us').check();
-  await page.locator('#consent-note').getByText('You confirmed that the 2 donors whose row says nothing about consent agreed to be contacted.').waitFor();
+  await page.locator('#consent-record').click();
+  await page.locator('#consent-note').getByText('Enter your name and choose how you know.').waitFor();
+  await page.locator('#consent-by').fill('Farah');
+  await page.locator('#consent-basis').selectOption('They ticked a box when they gave');
+  await page.locator('#consent-record').click();
+  await page.locator('#consent-note').getByText(/Farah recorded on .+ that the 2 donors whose row says nothing about consent agreed to be contacted: “They ticked a box when they gave”\. The app cannot check this\./).waitFor();
   assert.equal(await page.locator('.badge.no_consent').count(), 0);
   assert.equal(await page.locator('.badge.ask').count(), 2);
+  // The record goes into the message file. Taking it back takes back the links that rested on it, and the page warns about the file.
+  await page.getByRole('button', { name: /Prepare appeals for all 2 people to ask/ }).click();
+  await page.getByRole('button', { name: 'Make the 2 links' }).click();
+  await page.getByText(/Made 2 appeal links: /).waitFor();
+  const [fileOfTwo] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'Download 2 messages to send (CSV)' }).click()]);
+  const twoRows = (await readFile(await fileOfTwo.path(), 'utf8')).replace(/^\uFEFF/, '').trim().split('\r\n');
+  assert.equal(twoRows[0], 'donor_id,name,ask_for_rm,for,link,message,consent_record,file_made_at');
+  assert.ok(twoRows.slice(1).every((line) => /,"?recorded for the whole file by Farah on [^,]+, [^,]+: They ticked a box when they gave"?,\d{4}-\d\d-\d\dT[\d:.]+Z$/.test(line)), 'each row says on what record the person may be contacted, and when the file was made: ' + twoRows[1]);
+  const linkOfOne = /(http[^,]+give\.html#t=[^,]+)/.exec(twoRows[1])[1];
+  await page.locator('#consent-back').click();
+  await page.getByText('Took back 2 links made for people in this file.').waitFor();
+  await page.locator('#stale-export').getByText(/Do not send from the message file you downloaded earlier\. The file made on .+ has 2 rows for people who must not be contacted now/).waitFor();
+  assert.equal(await page.locator('.badge.no_consent').count(), 2, 'they are set aside again');
+  await fresh(phone, linkOfOne);
+  await phone.getByText('This link was taken back by the fundraiser and is no longer in use.').waitFor();
+  await page.bringToFront();
+  await snap(page, 'consent-taken-back');
+  await page.locator('#export-forget').click();
+  assert.equal(await page.locator('#stale-export').count(), 0);
+  await page.locator('#consent-by').fill('Farah');
+  await page.locator('#consent-basis').selectOption('They ticked a box when they gave');
+  await page.locator('#consent-record').click();
+  await page.waitForFunction(() => document.querySelectorAll('.badge.ask').length === 2);
   await page.locator('#upload').setInputFiles({ name: 'cat.jpg', mimeType: 'image/jpeg', buffer: Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0, 1, 2, 3]) });
   await page.getByText(/Could not read “cat.jpg”\. This does not look like a text file/).waitFor();
   assert.equal(await page.locator('table.plan tbody tr').count(), 3, 'a bad file leaves the current list untouched: two donors from the file and the one typed by hand');
@@ -539,6 +655,31 @@ async function path() {
   await page.locator('table.plan tbody tr', { hasText: 'Siti' }).locator('.badge.no_consent').waitFor();
   await page.locator('table.plan tbody tr', { hasText: 'Mei' }).locator('.badge.no_consent').waitFor();   // an empty cell is not a yes
   await page.locator('table.plan tbody tr', { hasText: 'Ali' }).locator('.badge.ask').waitFor();
+  // Consent as yes, no, empty and unclear; one name on two IDs; an exact repeat; a date in the future; an amount of zero and one below it.
+  const giftRows = 'A1,Aina,01/06/2025,40,yes\nA2,Aina,01/07/2025,50,yes\nA3,Ben,01/06/2025,40,no\nA4,Chong,01/06/2025,40,\nA5,Devi,01/06/2025,40,maybe\nA1,Aina,01/06/2025,40,yes\nA6,Eli,01/06/2099,40,yes\nA7,Fay,01/06/2025,0,yes\nA8,Gus,01/06/2025,-5,yes\n';
+  await page.locator('#upload').setInputFiles({ name: 'mixed.csv', mimeType: 'text/csv', buffer: Buffer.from('donor_id,name,date,amount,consent\n' + giftRows) });
+  await page.getByText(/Read 6 gifts from 5 donors, .*Skipped 3 rows: 1 × date is in the future \(first on line 8\); 2 × amount is not a positive number \(first on line 9\)\./).waitFor();
+  await page.getByText('1 row repeats another row exactly').waitFor();
+  await page.getByText('Column “consent” was read as permission to contact. 1 donor says no and 2 donors have no clear yes. They will not be asked.').waitFor();
+  for (const name of ['Ben', 'Chong', 'Devi']) await page.locator('table.plan tbody tr', { hasText: name }).locator('.badge.no_consent').waitFor();   // no, empty and "maybe" are all not a yes
+  assert.equal(await page.locator('table.plan tbody tr', { hasText: 'Aina' }).locator('.badge.ask').count(), 2, 'two people with one name are two people, each asked once');
+  await page.locator('#same-names').getByText('1 name is carried by more than one donor ID. They are kept apart by ID').waitFor();
+  await lookAt(page, 'Cards');
+  assert.deepEqual((await page.locator('.donor-card', { hasText: 'Aina' }).locator('h4 .id').allInnerTexts()).sort(), ['A1', 'A2'], 'and their cards carry the ID');
+  await lookAt(page, 'Table');
+  // Somebody with a link later says no: the next file takes their unused link back, and the file of messages made before is called out of date.
+  await page.getByRole('button', { name: /Prepare appeals for all 2 people to ask/ }).click();
+  await page.getByRole('button', { name: 'Make the 2 links' }).click();
+  await page.getByText(/Made 2 appeal links: /).waitFor();
+  const [fileOfThree] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: /Download \d+ messages to send \(CSV\)/ }).click()]);
+  const threeRows = (await readFile(await fileOfThree.path(), 'utf8')).replace(/^\uFEFF/, '').trim().split('\r\n');
+  assert.ok(threeRows.filter((line) => /^A[12],Aina,/.test(line)).every((line) => /,yes in the gift log,\d{4}-/.test(line)) && threeRows.filter((line) => /^A[12],Aina,/.test(line)).length === 2, 'both Ainas are in the file, each on their own yes');
+  await page.locator('#upload').setInputFiles({ name: 'mixed-later.csv', mimeType: 'text/csv', buffer: Buffer.from('donor_id,name,date,amount,consent\n' + giftRows.replace('A1,Aina,01/06/2025,40,yes\nA2', 'A1,Aina,01/06/2025,40,no\nA2') + 'A1,Aina,01/12/2025,40,no\n') });
+  await page.locator('#links-back').getByText('1 link made earlier for somebody who no longer has a yes on file was taken back.').waitFor();
+  await page.locator('#stale-export').getByText(/has 1 row for somebody who must not be contacted now/).waitFor();
+  await page.locator('table.plan tbody tr', { hasText: 'A1' }).locator('.badge.no_consent').waitFor();
+  await snap(page, 'consent-withdrawn-later');
+  await page.locator('#export-again').click().catch(() => {});
   // Column names nobody could guess: the page asks, and reads the file with the answer.
   await page.locator('#upload').setInputFiles({ name: 'export.csv', mimeType: 'text/csv', buffer: Buffer.from('c1,c2,c3\nZed,2025-03-05,40\nYan,2025-04-01,15\n') });
   await page.getByText('“export.csv” was read, but its column names were not recognised.').waitFor();
@@ -548,7 +689,8 @@ async function path() {
   await page.getByLabel('Amount', { exact: true }).selectOption('2');
   await page.getByRole('button', { name: 'Read the file with these columns' }).click();
   await page.getByText(/Read 2 gifts from 2 donors, using “c1” as the donor/).waitFor();
-  assert.equal(await page.getByLabel('Everyone in this file has agreed to hear from us').isChecked(), false, 'a confirmation given for one file does not carry over to the next');
+  assert.equal(await page.locator('#consent-record').count(), 1, 'a record of consent made for one file does not carry over to the next');
+  assert.equal(await page.locator('#consent-back').count(), 0);
   await clean(page, 'after the column picker');
 
   // 14. A rescuer adds a vet bill, with a photo. It can receive gifts only after someone else has checked it.
@@ -561,10 +703,17 @@ async function path() {
     await page.getByLabel(/A sentence or two for donors/).fill('Comel stopped eating because of a broken tooth. She is eating again after the operation.');
     await page.getByLabel('Clinic').fill('Klinik Haiwan Contoh Empat');
     await page.getByLabel('Invoice number').fill('KHE-0099');
-    await page.getByLabel('Amount on the invoice (RM)').fill('260');
+    await page.getByLabel('Amount on the invoice (RM)').fill('400');
     await page.getByLabel('Rescuer or shelter').fill('Rescuer D');
   };
   await fillBill();
+  // The invoice is RM 400. Paid in full already: nothing to raise, and nobody is paid back. RM 140 paid: the bill is the RM 260 still owed.
+  await page.getByLabel('Already paid on this invoice (RM)').fill('400');
+  await page.locator('#bd-owed').getByText('This invoice is already paid in full, so there is nothing to raise.').waitFor();
+  await page.getByRole('button', { name: 'Put the bill on file' }).click();
+  await page.locator('#bd-error').getByText('This invoice is already paid in full, so there is nothing to raise. Gifts pay a clinic what it is still owed. They cannot pay back somebody who has already paid.').waitFor();
+  await page.getByLabel('Already paid on this invoice (RM)').fill('140');
+  await page.locator('#bd-owed').getByText('Still owed to the clinic: RM 260. That is what donors are asked for, and it goes to the clinic.').waitFor();
   // A drawn picture stands in for a photo: the public demo shows no real animal.
   const drawn = await page.evaluate(async () => {
     const c = document.createElement('canvas'); c.width = 640; c.height = 420;
@@ -581,6 +730,8 @@ async function path() {
   await page.getByText('The bill is on file. It is listed under “Bills waiting to be checked” and cannot receive gifts yet.').waitFor();
   const waiting = page.locator('.verify', { hasText: 'Comel' });
   await waiting.getByText(/Put on file by Rescuer D on /).waitFor();
+  assert.match(flat(await waiting.innerText()), /RM 260 still owed to the clinic \(invoice RM 400, of which RM 140 is said to be paid already\)\./);
+  await waiting.getByLabel('Klinik Haiwan Contoh Empat says RM 260 is still unpaid on it').waitFor();   // what the checker confirms with the clinic
   assert.equal(await page.locator('#bills .bill', { hasText: 'Comel' }).count(), 0, 'an unchecked bill is not listed with the open bills');
   await clean(page, 'bill waiting to be checked');
   await snap(page, 'bill-waiting');
@@ -774,7 +925,8 @@ async function path() {
   await page.getByText(new RegExp(`Made ${all} appeal links: `)).waitFor();
   const [list] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: /Download \d+ messages to send \(CSV\)/ }).click()]);
   const sendList = (await readFile(await list.path(), 'utf8')).replace(/^\uFEFF/, '').trim().split('\r\n');
-  assert.equal(sendList[0], 'donor_id,name,ask_for_rm,for,link,message');
+  assert.equal(sendList[0], 'donor_id,name,ask_for_rm,for,link,message,consent_record,file_made_at');
+  assert.ok(sendList.slice(1).every((line) => /,made-up demo donor,\d{4}-\d\d-\d\dT[\d:.]+Z$/.test(line)), 'and each row says why the person may be contacted and when the file was made');
   assert.ok(sendList.length >= 20, `${sendList.length - 1} messages in the file`);
   assert.ok(sendList.slice(1).every((line) => /^D-\d{3},[^,]+,\d+\.00,(Oyen|Bella|Comel|Tompok),http[^,]+give\.html#t=[^,]+,"Hello [^,]+ [A-Z]\., thank you for your gift of RM /.test(line)), 'every row has a donor, an amount, an open bill, a link and a message that greets the donor by their whole name');
   assert.equal(await page.locator('.badge.ask').count(), 0, 'everyone to ask now shows as asked');
@@ -787,7 +939,21 @@ async function path() {
 
   // 18. About page shows the validation table from the model file.
   await page.goto(base + 'about.html');
-  await page.getByText(/ours, the model in this app/).waitFor();
+  await page.getByText(/the model in this app, alone/).waitFor();
+  // The first thing test 1 says is what the order in use raised against the best hand rule, with its interval. The model alone comes after.
+  assert.match(flat(await page.locator('#headline').innerText()), /^The order this app uses, the model and “largest past gift first” together, raised \$74 more per 1,000 asks than the best hand rule when the top 20% of 96,367 unseen donors were asked \(\$1,200 against \$1,126; 95% interval of the difference \$35 to \$118\)\.$/);
+  await page.locator('#validation').getByText(/^Alone, the model raised \$109 more than the best hand rule .+ Test 2 is why the app does not rank by the model alone\./).waitFor();
+  // The cost scenarios: the notebook's cases, worked out by the app's own sum. A paid message can lose money even where the table shows a gain.
+  const costs = page.locator('#scenarios tbody tr');
+  await costs.first().waitFor();
+  const costLines = (await costs.allInnerTexts()).map(flat);
+  assert.equal(costLines.length, 9);
+  assert.equal(costLines[1], 'Gifts per 100 asks 0.06 0.3 1.8 5.1');
+  assert.equal(costLines[6], 'Left, sent by email 3.31 11.68 105.76 499.72');
+  assert.equal(costLines[7], 'Left, sent by WhatsApp −66.61 −58.24 35.84 429.80');
+  assert.equal(costLines[8], 'Of that, caused by the ask −70.00 −70.00 −11.20 351.40');
+  await page.locator('#cost-table').getByText(/counts only gifts that would not have come without the ask, if 0\.8 in 100 of the people asked would have given that month anyway/).waitFor();
+  await page.locator('#cost-table').getByText(/pays for itself only when more than 1\.19 in 100 people give a RM 30 gift because they were asked/).waitFor();
   await page.getByText('This page is running in browser-only mode: the ledger lives in your browser, and so does the key that signs links.').waitFor(); // and it says which of the two modes it is in
   await page.getByText('Browser-only mode: the ledger and the bank are both simulated inside this browser. No server has confirmed anything shown here.').waitFor();
   // The bot test runs in the page, with the checks the checkout uses, and names the bot it does not stop.

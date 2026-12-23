@@ -69,6 +69,43 @@ How the cases were built. The opening rates for Low, Mid and High are assumption
 
 The same table per 1,000 donors **asked** is five times every money line: Mid nets RM 529 and High RM 2,499 before sending costs.
 
+### Three figures that must not be confused
+
+| Figure | Where | What it is |
+|---|---|---|
+| A replay of history, in US dollars | Part A, the notebook, "How it works" | [measured] What a ranking raised in two real past campaigns. Everyone in those files was asked. |
+| "Expected from these asks", in ringgit | The page "Who to ask" | [computed from the model] The model's estimates for the people on that list. With no figure from the organisation it is a **scenario range** between the response levels of the two test charities, not a confidence interval. With the organisation's own "gifts per 100 asks" it is one figure. The line under it says what is left after payment fees and messages; refunds are not counted there. |
+| The scenarios of this part, in ringgit | This document, the write-up, "How it works" | [assumed] A funnel for 1,000 eligible donors with assumed shares. Refunds are counted at 0.5%. |
+
+They are about different people, amounts and deductions. None is a measurement of donors in Malaysia.
+
+### One sum, in two places
+
+The table is one function: `scenario()` in `site/js/core/rules.js`, and the same in section 12 of the notebook. The notebook writes its cases and results to `scenarios.json`; "How it works" draws its cost table from that file with the app's own function, and a test (`tests/scenario.test.mjs`) holds the two to within one sen. Worked through for the Mid case: 200 asked × 15% open × 12% give × RM 30 = RM 108.00 raised; less 1.5% fees and 0.5% refunds, RM 105.84; less 200 WhatsApp messages at RM 0.35, RM 35.84.
+
+### Money the ask itself brought in
+
+The table counts every gift from a person who was asked. Some of those people would have given that month anyway, and neither test file can say how many, because everyone in them was asked. What that does to the sums [reasoned; the share is an assumption]:
+
+- A paid message at RM 0.35 pays for itself only when more than 0.35 ÷ (30 × 0.98) = 1.19 in 100 people give a RM 30 gift **because** they were asked.
+- In the Mid case 1.8 in 100 give. If 0.8 in 100 would have given anyway, 200 WhatsApp messages bring in 200 × (1.8% − 0.8%) × RM 30 × 0.98 − RM 70 = **a loss of RM 11.20**, where the table shows RM 35.84. By email the same case brings in RM 58.72.
+- In the Floor and Low cases fewer than 0.8 in 100 give at all. All of that giving then counts as giving that would have happened anyway, and the asking brought in only its own cost: a loss of RM 70 by WhatsApp, of 8 sen by email.
+- Only an organisation that leaves a random part of its file un-asked can measure this. The notebook sizes that pilot (section 8), and the handover says how to run it. Its measure is the one this section can only assume: **extra net money per 1,000 eligible donors**, which is the money per donor from people on the list who were asked, less the money per donor from people on the list who were held back, times the share of donors on the list, times 1,000, less fees, refunds and messages.
+- The app does not assume a share. On the first page a group can type "gifts per 100 with no ask" [the person's own figure]. The page then shows what the asks add without those gifts, after fees and messages, for the people on this month's list, and says so in red where that is nothing or a loss. For each person the gifts taken out are never more than the gifts expected from them. Beside it, for a paid route, is the answer rate at which an ask pays for its message. For people who are all alike this is the sum above with no refunds, and a test holds the two together (`tests/rules.test.mjs`). With the field empty, the page says that gifts which would have come anyway are in its figures.
+
+### Per 1,000 people who actually open a page
+
+"1,000 active users" can be read two ways. The table above takes it as 1,000 past donors an organisation may contact, of whom 200 are asked and, in the Mid case, 30 open the link. Read as 1,000 people who really open a page in a month, the load on the free plans is this [computed from the per-visit measurements below; the visit counts are assumptions]:
+
+| Who | In a month | Requests to the server | Database rows read | Rows written | Static files |
+|---|---|---|---|---|---|
+| Donors who open their link once; 12 in 100 give | 1,000 visits, 120 gifts | 880 × 14 + 120 × 18 = 14,480 | 880 × 59 + 120 × 144 = 69,200 | 880 × 4 + 120 × 30 = 7,120 | 118 MB |
+| One fundraiser and one bill checker | 8 working sessions | under 400 for what they do, and at most 720 an hour while a page is open and in use (it asks for news every 5 seconds, every 20 seconds after three quiet minutes, and stops after fifteen) | | about 1,400 | under 10 MB |
+| **Whole month** | | **about 15,000, and up to about 21,000 if every working session keeps a page in use for an hour** | **about 70,000 from donors** | **about 8,500** | **about 130 MB** |
+| Free allowance, **each day** | | 100,000 | 5,000,000 | 100,000 | 100 GB a month |
+
+So a whole month of 1,000 active donors uses about a fifth of what the free plan allows in a single day. Hosting and inference stay at RM 0, and would until several thousand donors opened their links on the same day. Those 120 gifts at RM 30 are RM 3,528 after fees and refunds; reaching 1,000 openers takes about 6,700 asks at the Mid opening rate, which by WhatsApp would cost RM 2,333 and by email RM 2.67. The per-visit figures count the browser's permission requests; the fundraiser's line is reasoned from one whole test run (48 calls, 177 rows written) and is not a measurement of a working month.
+
 Part A's finding is not built into Part B. If the top fifth of a Malaysian file answered as the US files did, the app's 200 would raise 1.5 to 3 times what 200 random donors raise. We do not add that to the table, because it is the thing a pilot has to show.
 
 **What the platform itself receives.** A donor can add RM 2 to a gift for the platform. We have no evidence on how many would. If one donor in ten adds it, the Mid case brings the platform RM 0.72 per 1,000 eligible donors before fees. We do not present it as a business model.

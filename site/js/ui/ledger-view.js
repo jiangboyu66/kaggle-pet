@@ -90,7 +90,7 @@ function renderBills() {
         }) }, `Record payout of ${rm(t.allocatedSen)} to the clinic (simulated)`) : null,
         bill.updates.length ? h('ul', { class: 'small updates' }, bill.updates.map((u) => h('li', {}, h('strong', {}, `${u.by}, ${dayOf(u.at)}: `), u.text))) : null,
         t.givers ? h('details', { class: 'tell' }, h('summary', {}, `Tell ${bill.animal}’s donors how it went`), h('div', { class: 'row' }, note, h('button', { onclick: guard(async () => { await ledger.billUpdate(bill.id, { by: bill.rescuer, text: note.value }); }) }, 'Post update'))) : null,
-        h('p', { class: 'paper' }, `${bill.rescuer}. ${bill.clinic}${bill.invoiceNo ? ', invoice ' + bill.invoiceNo : ''}. `, bill.builtin ? 'Demo bill, on file as checked.' : `Checked by ${bill.verifiedBy} on ${dayOf(bill.verifiedAt)}.`)));
+        h('p', { class: 'paper' }, `${bill.rescuer}. ${bill.clinic}${bill.invoiceNo ? ', invoice ' + bill.invoiceNo : ''}. `, bill.alreadyPaidSen ? `${rm(bill.alreadyPaidSen)} of the invoice was paid before; this bill is what the clinic was still owed. ` : null, bill.builtin ? 'Demo bill, on file as checked.' : `Checked by ${bill.verifiedBy} on ${dayOf(bill.verifiedAt)}.`)));
   }), tips.donations ? h('div', { class: 'note info' }, `${rm(tips.tipsSen)} has come in for the platform, from ${tips.donations} gift${tips.donations === 1 ? '' : 's'} where the donor chose to add it. It is kept apart from every bill.`) : null);
 }
 
@@ -100,14 +100,14 @@ function renderToVerify() {
     return void fill($('#to-verify'), h('p', { class: 'muted' }, 'Nothing is waiting. A bill a rescuer adds appears here first. It can receive gifts only after someone other than the rescuer has seen the invoice and confirmed it with the clinic.'));
   }
   fill($('#to-verify'), waiting.map((bill) => {
-    const boxes = [['invoiceSeen', 'I have seen the invoice'], ['clinicConfirmed', `${bill.clinic} confirmed invoice ${bill.invoiceNo} and the patient`], ['amountMatches', `The invoice says ${rm(bill.totalSen)}`]]
+    const boxes = [['invoiceSeen', 'I have seen the invoice'], ['clinicConfirmed', `${bill.clinic} confirmed invoice ${bill.invoiceNo} and the patient`], ['amountMatches', `${bill.clinic} says ${rm(bill.totalSen)} is still unpaid on it`]]
       .map(([name, label]) => [name, h('input', { type: 'checkbox' }), label]);
     const by = h('input', { type: 'text', maxlength: 60, placeholder: 'Your name', 'aria-label': 'Checked by' });
     const reason = h('input', { type: 'text', maxlength: 200, placeholder: 'Why it is turned down', 'aria-label': 'Reason for turning the bill down', class: 'grow' });
     return h('div', { class: 'verify', id: 'verify-' + bill.id },
       h('img', { class: bill.photo ? 'round-photo' : 'round-photo art', src: bill.photo ?? bill.art, width: 220, height: 220, alt: '' }),
       h('div', {},
-        h('h3', {}, `${bill.animal}: ${bill.need}`), h('p', {}, h('strong', {}, rm(bill.totalSen)), `. ${bill.clinic}, invoice ${bill.invoiceNo}. Put on file by ${bill.rescuer} on ${dayOf(bill.submittedAt)}.`),
+        h('h3', {}, `${bill.animal}: ${bill.need}`), h('p', {}, h('strong', {}, rm(bill.totalSen)), ' still owed to the clinic', bill.alreadyPaidSen ? ` (invoice ${rm(bill.totalSen + bill.alreadyPaidSen)}, of which ${rm(bill.alreadyPaidSen)} is said to be paid already)` : '', `. ${bill.clinic}, invoice ${bill.invoiceNo}. Put on file by ${bill.rescuer} on ${dayOf(bill.submittedAt)}.`),
         bill.story ? h('p', { class: 'muted' }, `“${bill.story}”`) : null,
         (bill.turnedDownBefore ?? []).map((x) => h('div', { class: 'note bad', role: 'alert' }, h('strong', {}, 'This invoice was turned down before. '),
           `On ${dayOf(x.at)} ${x.by} wrote: “${x.why}” It was then for ${rm(x.totalSen)}` + (x.totalSen !== bill.totalSen ? `; now it is for ${rm(bill.totalSen)}.` : '.'))),
@@ -133,10 +133,23 @@ async function shrinkPhoto(file) {
   } finally { URL.revokeObjectURL(url); }
 }
 
+/** What the bill form says is still owed to the clinic: the invoice, less what was paid on it already. */
+function owedNow() {
+  const invoice = Math.round(Number($('#bd-amount').value) * 100), paidText = $('#bd-paid').value.trim(), paidSen = paidText === '' ? 0 : Math.round(Number(paidText) * 100);
+  if (!Number.isFinite(invoice) || invoice <= 0) return { problem: 'Enter the amount on the invoice.' };
+  if (!Number.isFinite(paidSen) || paidSen < 0) return { problem: 'The amount already paid to the clinic cannot be below zero.' };
+  if (paidSen >= invoice) return { problem: 'This invoice is already paid in full, so there is nothing to raise. Gifts pay a clinic what it is still owed. They cannot pay back somebody who has already paid.' };
+  return { owedSen: invoice - paidSen, paidSen };
+}
+
 function setupBillDialog() {
   const dlg = $('#bill-dialog');
+  $('#bd-amount').oninput = $('#bd-paid').oninput = () => {
+    const owed = owedNow();
+    fill($('#bd-owed'), $('#bd-amount').value.trim() === '' ? null : owed.problem ?? `Still owed to the clinic: ${rm(owed.owedSen)}. That is what donors are asked for, and it goes to the clinic.`);
+  };
   fill($('#bd-kind'), KINDS.map((kind) => h('option', { value: kind }, kind[0].toUpperCase() + kind.slice(1))));
-  $('#add-bill').onclick = () => { $('#bill-form').reset(); fill($('#bd-error')); dlg.showModal(); };
+  $('#add-bill').onclick = () => { $('#bill-form').reset(); fill($('#bd-error')); fill($('#bd-owed')); dlg.showModal(); };
   $('#bd-cancel').onclick = () => dlg.close();
   $('#bill-form').onsubmit = async (e) => {
     e.preventDefault();
@@ -146,8 +159,11 @@ function setupBillDialog() {
       const billId = 'bill-' + randomId('').slice(1, 9);
       const file = $('#bd-photo').files[0];
       const photo = file ? await shrinkPhoto(file) : null; // read first: a bad picture stops the bill before anything is written
+      // Gifts pay a clinic what it is still owed. A bill that is paid already cannot be raised again, and nobody is paid back.
+      const owed = owedNow();
+      if (owed.problem) throw new Error(owed.problem);
       await ledger.submitBill({ billId, animal: $('#bd-animal').value, kind: $('#bd-kind').value, need: $('#bd-need').value, story: $('#bd-story').value, clinic: $('#bd-clinic').value,
-        invoiceNo: $('#bd-invoice').value, rescuer: $('#bd-rescuer').value, totalSen: Math.round(Number($('#bd-amount').value) * 100) });
+        invoiceNo: $('#bd-invoice').value, rescuer: $('#bd-rescuer').value, totalSen: owed.owedSen, alreadyPaidSen: owed.paidSen || undefined });
       const kept = photo ? store.set('photo:' + billId, photo) : true;
       dlg.close();
       render();
