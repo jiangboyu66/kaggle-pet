@@ -1,5 +1,7 @@
 /* Second Gift: a soft grey-blue page, white rounded cards, sage for action and apricot for warmth.
-   The look follows PawPath, an open-source shelter product under the MIT licence; none of its code is used.
+   The palette is PawPath's, an open-source shelter product (MIT, copyright 2026 Yixuan (Aaron) Xiao): about twenty of
+   the colour values below come from its token file, and LICENSE-pawpath.txt beside this file is its notice. Its
+   rounded cards and pill buttons were followed by eye. No other code and no picture of it is used.
    Headings are set in Geist Bold (SIL Open Font License, a 9 KB subset in ../fonts), the icons are Lucide (ISC) and
    the animals are Fluent Emoji (MIT). docs/third-party.md lists each one. Everything else uses the reader's own system
    font, so only that one font file is fetched. Motion is short and stops for people who ask for less. */
