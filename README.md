@@ -30,7 +30,7 @@ Two lines in [`site/config.js`](site/config.js) decide where the ledger lives: t
 - **Browser-only mode** (any copy that is not the public site: your own machine, a fork). The ledger, the signing key and the simulated bank are in the visitor's browser. Nothing can go down and nothing costs anything, but a page that holds the key could forge anything, so the safeguards are a demonstration.
 - **If the server gives no answer**, the pages say "Not connected" and show nothing as recorded. From that note a visitor can choose the browser-only demo for the next 12 hours; every page then says which demo it is, and one click goes back.
 
-The server is deployed on Cloudflare's free plan, at `https://second-gift.second-gift.workers.dev`, and answers the public site only. It is tested three ways: unit tests against an in-memory database; a real browser on two devices against Cloudflare's local runtime; and, on 23 December 2026, the same two-device browser test through the public pages against the deployed server (every step passes). Its Billplz adapter has **not been run against Billplz's real sandbox**.
+The server is deployed on Cloudflare's free plan, at `https://second-gift.second-gift.workers.dev`, and answers the public site only. It is tested three ways: unit tests against an in-memory database; a real browser on two devices against Cloudflare's local runtime; and, on 23 December 2026, the same two-device browser test through the public pages against the deployed server (every step passes; on the version deployed now, 1.0.2, nine runs out of nine, and 20 of 20 checks of `scripts/check-server.mjs`). Its Billplz adapter has **not been run against Billplz's real sandbox**.
 
 ## Does the model work?
 
@@ -78,7 +78,7 @@ Needs Node 22.13 or newer. The site has no build step.
 
 ```sh
 npm install        # only needed for the browser tests and the film
-npm test           # 135 unit tests: notebook-to-JavaScript parity, the ledger, the rules, the server against an in-memory database, the pages' module lists
+npm test           # 138 unit tests: notebook-to-JavaScript parity, the ledger, the rules, the server against an in-memory database, the pages' module lists
 npm run serve      # http://localhost:8080, browser-only mode
 npm run e2e        # a real browser drives the whole flow in browser-only mode
 npm run e2e:server # the same against the server in Cloudflare's local runtime, fundraiser and donor on separate devices (needs `npm install` in server/)
@@ -102,6 +102,7 @@ To rebuild the model, run the notebook; it downloads the two public datasets it 
 | `site/` | The static site. `index.html` (who to ask), `give.html` (donor), `ledger.html` (bills, checking and ledger), `about.html` |
 | `site/js/core/` | Logic with no page code: features, scoring, rules, signed links, payment interface, ledger, abuse checks, CSV reader |
 | `site/model/model.json` | The model, exactly as exported by the notebook |
+| `site/css/style.css`, `site/fonts/` | The look: one hand-written stylesheet and one heading font (DM Serif Display, SIL Open Font License, a 14 KB subset served from the site itself). No library, no font service |
 | `site/config.js` | Where the ledger lives: the public site's address and the server's. Any other copy of the pages runs in browser-only mode |
 | `server/` | The optional server: a Cloudflare Worker and D1 database that sign links, verify payment events and keep the ledger. It imports `site/js/core/` |
 | `notebook/` | The analysis. `.py` is the source (jupytext); `.ipynb` is the executed copy |

@@ -85,7 +85,7 @@ An active user is a past donor the organisation may contact that month (consente
 
 Mid and High give the response of the two US mailings (1.8% and 5.1% of those asked); nothing here is Malaysian. On those donations the app's 200 raised 1.5 to 3 times what 200 random asks did; the table assumes no such gain.
 
-Hosting and inference are RM 0: static files (53 KB per donor visit), the model in the browser, no paid API. The server runs on Cloudflare's free plan, which allows 100,000 requests a day and fails requests past that instead of billing; measured against a local database, the High case needs about 1,100 a month. People are not costed, as the hosts allow: someone checks each bill and each held gift.
+Hosting and inference are RM 0: static files (78 KB per donor visit), the model in the browser, no paid API. The server runs on Cloudflare's free plan, which allows 100,000 requests a day and fails requests past that instead of billing; measured against a local database, the High case needs about 1,100 a month. People are not costed, as the hosts allow: someone checks each bill and each held gift.
 
 A WhatsApp message (RM 0.35) repays itself only above 1.2% response at RM 30 a gift; the app skips donors below that. FPX's flat RM 1.25 to RM 2.50 takes 6% to 12.5% of a RM 20 gift, DuitNow QR 1.2% to 1.5%, so each amount is routed to the cheaper method. At the Floor, 1,000 donors bring RM 3 and this project fails. Sources: `docs/unit-economics.md`.
 
