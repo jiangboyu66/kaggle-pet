@@ -242,6 +242,20 @@ export function modelBeatsRule(outcomes, { share = 0.2, minAsks = RANKING_MIN_AS
   return { verdict: lo > 0 ? 'model_ahead' : hi < 0 ? 'rule_ahead' : 'no_clear_difference', asks: n, diff, lo, hi, model: model / k, rule: rule / k };
 }
 
+/**
+ * The cost table of the write-up, as one sum. Of `asked` people a share open the link and a share of those pay, each
+ * giving `giftSen` on average. The provider keeps `feeShare` of the gifts, `refundShare` is given back, and each message
+ * costs `costPerAskSen`. `naturalShare` is the part of the people asked who would have given that month without being
+ * asked: only what comes on top of them is money the ask brought in (`extraNetSen`). Where fewer give than that share,
+ * all of the giving counts as giving that would have happened anyway, and the ask brought in only its own cost.
+ * The notebook works out the same cases (section 12), and a test holds the two to within one sen.
+ */
+export function scenario({ asked, openShare, payShare, giftSen, feeShare = 0.015, refundShare = 0.005, costPerAskSen = 0, naturalShare = 0 }) {
+  const response = openShare * payShare, gifts = asked * response, grossSen = gifts * giftSen, keep = 1 - feeShare - refundShare, messagesSen = asked * costPerAskSen;
+  return { response, gifts, grossSen, feesSen: grossSen * feeShare, refundsSen: grossSen * refundShare, messagesSen, netSen: grossSen * keep - messagesSen,
+    extraNetSen: asked * Math.max(0, response - naturalShare) * giftSen * keep - messagesSen, breakEvenResponse: giftSen > 0 ? costPerAskSen / (giftSen * keep) : null };
+}
+
 /** A 95% Wilson interval for `gifts` out of `n`. */
 function wilson(gifts, n) {
   const z = 1.96, p = gifts / n, denom = 1 + (z * z) / n;

@@ -123,7 +123,7 @@ async function path() {
   const page = watch(await ctx.newPage());
 
   // 1. A first visit needs no file and no reading: the made-up campaign is already there. The other pages say what to do.
-  for (const [path, text] of [['', /120 made-up donors are on the list already/], ['give.html', 'A donor reaches this page through a personal link'], ['ledger.html', 'The ledger is empty'], ['about.html', /ours, the model in this app/]]) {
+  for (const [path, text] of [['', /120 made-up donors are on the list already/], ['give.html', 'A donor reaches this page through a personal link'], ['ledger.html', 'The ledger is empty'], ['about.html', /the model in this app, alone/]]) {
     await page.goto(base + path);
     await page.getByText(text).first().waitFor();
     await clean(page, `first visit ${path || 'index.html'}`);
@@ -912,7 +912,21 @@ async function path() {
 
   // 18. About page shows the validation table from the model file.
   await page.goto(base + 'about.html');
-  await page.getByText(/ours, the model in this app/).waitFor();
+  await page.getByText(/the model in this app, alone/).waitFor();
+  // The first thing test 1 says is what the order in use raised against the best hand rule, with its interval. The model alone comes after.
+  assert.match(flat(await page.locator('#headline').innerText()), /^The order this app uses, the model and “largest past gift first” together, raised \$74 more per 1,000 asks than the best hand rule when the top 20% of 96,367 unseen donors were asked \(\$1,200 against \$1,126; 95% interval of the difference \$35 to \$118\)\.$/);
+  await page.locator('#validation').getByText(/^Alone, the model raised \$109 more than the best hand rule .+ Test 2 is why the app does not rank by the model alone\./).waitFor();
+  // The cost scenarios: the notebook's cases, worked out by the app's own sum. A paid message can lose money even where the table shows a gain.
+  const costs = page.locator('#scenarios tbody tr');
+  await costs.first().waitFor();
+  const costLines = (await costs.allInnerTexts()).map(flat);
+  assert.equal(costLines.length, 9);
+  assert.equal(costLines[1], 'Gifts per 100 asks 0.06 0.3 1.8 5.1');
+  assert.equal(costLines[6], 'Left, sent by email 3.31 11.68 105.76 499.72');
+  assert.equal(costLines[7], 'Left, sent by WhatsApp −66.61 −58.24 35.84 429.80');
+  assert.equal(costLines[8], 'Of that, caused by the ask −70.00 −70.00 −11.20 351.40');
+  await page.locator('#cost-table').getByText(/counts only gifts that would not have come without the ask, if 0\.8 in 100 of the people asked would have given that month anyway/).waitFor();
+  await page.locator('#cost-table').getByText(/pays for itself only when more than 1\.19 in 100 people give a RM 30 gift because they were asked/).waitFor();
   await page.getByText('This page is running in browser-only mode: the ledger lives in your browser, and so does the key that signs links.').waitFor(); // and it says which of the two modes it is in
   await page.getByText('Browser-only mode: the ledger and the bank are both simulated inside this browser. No server has confirmed anything shown here.').waitFor();
   // The bot test runs in the page, with the checks the checkout uses, and names the bot it does not stop.

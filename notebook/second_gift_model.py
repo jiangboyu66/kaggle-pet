@@ -47,9 +47,13 @@
 # 2. On the second organisation it does **not** beat the best hand rule where it matters most, at the top of the
 #    list (section 7). A model that looked good on one charity's data would have cost a second charity money.
 # 3. So the app does not rank by the model alone. Its default order is the average of two positions: the donor's
-#    position by the model and their position by the hand rule "largest ever gift first". Over both whole files
-#    this was never behind the hand rule, and it was ahead in six of eight comparisons, two of them only just.
-#    One cut of the second file that we made afterwards is less kind, and we show it (section 7).
+#    position by the model and their position by the hand rule "largest ever gift first". **This default order is
+#    our main result.** With the top 20% asked it raised $74 more per 1,000 asks than the best hand rule on the
+#    first organisation (95% interval $35 to $118) and $85 more on the second, where the interval runs from
+#    -$57 to +$205 and so does not exclude zero. The model alone was $109 ahead on the first and $542 behind on
+#    the second. Over both whole files the default order was never behind the hand rule, and it was ahead in six
+#    of eight comparisons, two of them only just. One cut of the second file that we made afterwards is less kind
+#    (-$155, interval -$316 to -$7), and we show it (section 7). We chose this order after seeing both files.
 # 4. How many people answer does not carry over between organisations either. A group can measure its own level
 #    from about 100 asks. Catching a useless ranking takes about 10,000 asks with known outcomes and confirming a
 #    good one about 50,000, so a single shelter cannot do it and the app says so (section 8).
@@ -1778,6 +1782,25 @@ for where in dict.fromkeys([LIVE_MODEL, PUBLISHED_BRANCH]):
 # | The thresholds of the two checks (100 asks, 10,000 asks) | Chosen from the tables in section 8 | Choices, not test results |
 # | The pilot in section 8 | Nothing has been run | A proposal |
 #
+# ### What is fixed for the next file
+#
+# The table above cannot be made blind after the fact. What can be done is to fix now what a further file will
+# be scored by, so that the next result is one. For a third organisation, or a later period of these two, the
+# following are fixed as of this version of the notebook (24 December 2026), and such a file is to be scored once:
+#
+# * **The order:** the mean of a donor's position under the model's expected money and under "largest ever gift
+#   first", weight 0.5, as exported in section 10. If a file has no single gifts, the 7-feature model of section 7,
+#   and that is then a test of the smaller model only.
+# * **Who is on the list:** last gift at least 90 days and at most 36 months before the appeal, as in the app.
+# * **Amounts:** rescaled by the ratio of typical gifts, as in the app.
+# * **The measure:** money raised per 1,000 asks when the top 20% are asked, as the difference to "largest ever
+#   gift first", with a 95% interval from 2,000 paired bootstrap draws of the same donors.
+# * **Beside it, always:** random order, the hand rule, the model alone, the blend; expected against actual
+#   share of givers; the same difference for last gifts of 3 to 4, 4 to 27 and 27 to 36 months; and with no gift
+#   counted above the file's 95th percentile.
+#
+# No such file has been scored. Until one is, the blend's lead is a result found by people who had seen the data.
+#
 # ### What the results do not show
 #
 # * **Place and time.** Both organisations are American; the letters were paper, in 1997 and 2005. Malaysian
@@ -1802,3 +1825,55 @@ for where in dict.fromkeys([LIVE_MODEL, PUBLISHED_BRANCH]):
 # * **One appeal.** We see the response to a single mailing. We cannot say when to ask or how often.
 # * **Amounts and matching.** Not modelled, for the reasons in section 9.
 # * **No field test.** Nothing here has been tried with PetFinder.my donors. Every payment in the demo is simulated.
+
+# %% [markdown]
+# ## 12. The cost table of the write-up, from one formula
+#
+# The write-up gives what 1,000 eligible past donors could bring in a month, in ringgit. Those figures are
+# scenarios, not results: nobody has measured how Malaysian donors answer. This section works them out from one
+# small function, so that anyone can change an assumption and see what follows. The app has the same function
+# (`scenario` in `site/js/core/rules.js`); the cases and results below are written to `scenarios.json`, and a
+# test in the repository holds the app's sums to within one sen of these.
+#
+# Of the people asked, a share open the link and a share of those pay. The provider keeps its fee, a small part
+# is refunded, and each message has a price. The last column asks a different question: if some of these donors
+# would have given that month anyway, how much did the ask itself bring in? Neither of our two files can answer
+# that (section 11), so the share is an assumption here. Where fewer people give than that share, all of the
+# giving is counted as giving that would have happened anyway, and the ask brought in nothing but its own cost.
+
+# %%
+def scenario(asked, open_share, pay_share, gift_rm, fee_share=0.015, refund_share=0.005, message_rm=0.0, natural_share=0.0):
+    response = open_share * pay_share
+    gross = asked * response * gift_rm
+    keep = 1 - fee_share - refund_share
+    messages = asked * message_rm
+    return dict(response=response, gifts=asked * response, gross_rm=gross, fees_rm=gross * fee_share, refunds_rm=gross * refund_share,
+                messages_rm=messages, net_rm=gross * keep - messages,
+                extra_net_rm=asked * max(0.0, response - natural_share) * gift_rm * keep - messages,
+                break_even_response=message_rm / (gift_rm * keep))
+
+
+# 200 of 1,000 eligible donors are asked once. Opening and paying shares and average gifts as in the write-up.
+CASES = {"Floor": dict(open_share=0.0048, gift_rm=30), "Low": dict(open_share=0.025, gift_rm=20),
+         "Mid": dict(open_share=0.15, gift_rm=30), "High": dict(open_share=0.425, gift_rm=50)}
+CHANNEL_RM = {"no message cost": 0.0, "email": 0.08 / 200, "WhatsApp": 0.35}   # per message; the WhatsApp price is an assumption
+NATURAL = 0.008   # assumed: 0.8% of those asked would have given that month without the ask
+scenario_rows, scenario_cases = [], []
+for case, c in CASES.items():
+    for channel, price in CHANNEL_RM.items():
+        args = dict(asked=200, open_share=c["open_share"], pay_share=0.12, gift_rm=c["gift_rm"], message_rm=price, natural_share=NATURAL)
+        r = scenario(**args)
+        scenario_cases.append(dict(case=case, channel=channel, args=args, result=r))
+        scenario_rows.append(dict(case=case, channel=channel, gifts_per_100_asks=round(100 * r["response"], 2), gross=round(r["gross_rm"], 2),
+                                  net=round(r["net_rm"], 2), net_if_some_would_give_anyway=round(r["extra_net_rm"], 2) + 0.0))
+scenario_table = pd.DataFrame(scenario_rows)
+print(scenario_table.to_string(index=False))
+mid_whatsapp = scenario(asked=200, open_share=0.15, pay_share=0.12, gift_rm=30, message_rm=0.35, natural_share=NATURAL)
+print(f"\nA paid message at RM 0.35 pays for itself only when more than {100 * mid_whatsapp['break_even_response']:.2f} in 100 give a RM 30 gift "
+      f"because they were asked. In the Mid case 1.8 in 100 give; if 0.8 of them would have given anyway, "
+      f"200 WhatsApp messages bring in RM {mid_whatsapp['extra_net_rm']:.2f}, a loss.")
+assert abs(scenario(200, 0.15, 0.12, 30)["net_rm"] - 105.84) < 0.005 and abs(mid_whatsapp["extra_net_rm"] + 11.20) < 0.005
+with open(os.path.join(OUT, "scenarios.json"), "w") as f:
+    json.dump(dict(note="Scenarios, not results. 200 of 1,000 eligible donors asked once; shares and prices as in the write-up.", cases=scenario_cases), f, indent=1)
+print("wrote scenarios.json with", len(scenario_cases), "cases")
+

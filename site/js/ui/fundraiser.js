@@ -443,7 +443,7 @@ function drawFigures() {
   ]);
   const channel = CHANNELS[s.channel];
   fill($('#figure-source'), !list.length || !m ? null : [
-    `Where these figures come from: the gifts are the model’s estimates for the ${plural(asked.length, 'person', 'people')} to ask. Fees are ${FEE_PRESETS[s.preset]?.label ?? s.preset}’s published prices. `,
+    `Where these figures come from: the gifts are the model’s estimates for the people to ask. Fees are ${FEE_PRESETS[s.preset]?.label ?? s.preset}’s published prices. `,
     channel?.costSen ? `A ${channel.short} message is counted at ${rm(channel.costSen)}, which is our assumption and not a quoted price. ` : 'Email is counted as free. ',
     'Refunds are not counted. ', m.range ? 'The range is a scenario, not a confidence interval: nobody has measured how donors in Malaysia answer. ' : null,
     h('a', { href: 'about.html#h-tests' }, 'How the model was tested')]);
@@ -527,7 +527,7 @@ function drawNotes() {
         `The file made on ${dayTime(last.at)} has ${plural(gone.length, 'row')} for ${gone.length === 1 ? 'somebody' : 'people'} who must not be contacted now: they asked not to be, the record of their consent changed, or their link was taken back. Their links no longer take a gift. `,
         asked.some((r) => seen.askOf.has(r.id)) ? h('button', { class: 'link', id: 'export-again', onclick: downloadMessages }, 'Download the current file') : h('button', { class: 'link', id: 'export-forget', onclick: () => { store.set('lastExport', null); render(); } }, 'I have deleted it')));
     }
-    if (seen.sharedNames.size) notes.push(h('div', { class: 'note info', id: 'same-names' }, `${plural(seen.sharedNames.size, 'name is', 'names are')} carried by more than one donor ID. They are kept apart by ID, which is shown beside the name, and each is asked once at most.`));
+    if (list.some((d) => !d.synthetic && d.name && seen.sharedNames.has(nameKey(d.name)))) notes.push(h('div', { class: 'note info', id: 'same-names' }, `${plural(seen.sharedNames.size, 'name is', 'names are')} carried by more than one donor ID. They are kept apart by ID, which is shown beside the name, and each is asked once at most.`));
     const dupes = findDuplicateDonors(list);
     if (dupes.length) notes.push(h('div', { class: 'note warn' }, `${dupes.length} donor${dupes.length > 1 ? 's look' : ' looks'} like a repeat of another row (same name and gifts), for example ${dupes[0].join(' and ')}. Check before asking twice.`));
   }

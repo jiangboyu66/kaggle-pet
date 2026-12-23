@@ -26,7 +26,7 @@ The site runs in one of two modes, set in `site/config.js`. In **browser-only mo
 
 ## 4. Rules where there is no evidence
 
-**Chose:** fixed, labelled rules for the suggested amount, the payment method, and who is never asked: anyone who gave in the last 90 days, anyone silent for over three years, anyone who opted out or whose file says they did not agree to be contacted, and anyone asked in the last 30 days.
+**Chose:** fixed, labelled rules for the suggested amount, the payment method, and who is never asked: anyone who gave in the last 90 days, anyone silent for over three years, anyone who opted out or whose file says they did not agree to be contacted, and anyone asked in the last 30 days. The suggested amount starts from the donor's last gift and is never more than the gift that covers what the bill still needs after the provider's fee; anything a donor chooses to give above that is held for the same rescuer's next checked bill, and both pages say so before the payment.
 **Did not choose:** models for amount, timing or matching. Neither dataset randomises timing; in the one experiment that randomised the suggested amount, asking for 25% or 50% more changed neither response nor revenue detectably (notebook, section 9); our uplift model for matching did not beat chance.
 **Switch when:** the ledger has enough randomised asks to test an amount or timing policy.
 
@@ -99,7 +99,7 @@ The site runs in one of two modes, set in `site/config.js`. In **browser-only mo
 
 ## 15. Bills live on the ledger and need a second person
 
-**Chose:** a vet bill is an entry on the ledger, added by a rescuer with the clinic's name, the invoice number and the amount. It takes gifts only after someone with a different name has ticked three checks (invoice seen, clinic confirmed, amount matches). One clinic invoice can be used once, and a rescuer can have three unpaid bills at most. A bill's photo stays in the browser that added it.
+**Chose:** a vet bill is an entry on the ledger, added by a rescuer with the clinic's name, the invoice number, the amount and anything already paid on it. The bill is what the clinic is still owed: an invoice paid in full is refused, and the checker confirms the unpaid amount with the clinic. Nobody is paid back for what they have already paid, because a proof of payment is easier to forge than an open invoice is to confirm. It takes gifts only after someone with a different name has ticked three checks (invoice seen, clinic confirmed, amount matches). One clinic invoice can be used once, and a rescuer can have three unpaid bills at most. A bill's photo stays in the browser that added it.
 **Did not choose:** a fixed list of bills in the code (nothing for a rescuer to do), reading invoices with a vision model (a paid API, and a forged invoice reads as well as a real one), or automatic approval.
 **Switch when:** there are accounts. Then the checker is a signed-in staff member and the rule "not the same person" is enforced by identity. In the demo it compares typed names, which a browser cannot verify, and the page says so.
 
@@ -183,3 +183,21 @@ Two requests that arrive together both read the ledger, both compute their lines
 **Switch when:** the organisation has a brand and photographs of its own, or a designer joins: change the variables and the files in `site/img/photos/`. Drop the heading font if the slowest phones matter more than the look: every heading falls back to the phone's own font.
 **What it costs, measured** on the public demo in the night to 24 December with an empty cache: 118 KB for a donor's visit, of which 40 KB is the photograph of the bill; for the organisation, 520 KB for the first page when it is opened on a phone and 603 KB on a desktop or once a phone has been scrolled to its end, most of it photographs, 311 KB for the bills and 175 KB for "How it works". The first page weighs 130 KB more than with the third look, because the four steps bring photographs of their own. The speed on a slow phone is in section 2.
 **Checked:** the browser tests pass in two system fonts of different widths, with their checks that no table scrolls sideways and that every photograph loads; the contrast of all text on plain colours was computed on every page at two widths and is 4.5:1 or better; the words on the two large photographs were measured at eleven window sizes; the large figures were compared with the width of their columns at 21 widths from 320 to 1,920 pixels; the cover, the ten screenshots and the film were made again from the pages as published. **Not checked:** a real phone, Safari, Firefox, and a Windows machine.
+
+## 26. An organisation's own response figure is evidence, weighed by its size
+
+**Chose:** "gifts per 100 asks" can be typed together with the number of asks it rests on. The page then uses (own gifts + half a gift) ÷ (own asks + the asks in which the model expects half a gift): the same pull towards the test data as the check on a group's own results (section 14). Zero is an answer; with no number of asks it is read as none in 100. The page says which level it used and where it came from. An answer it cannot use (a negative figure, one above 100, more people than the list holds) pauses every appeal, single and in bulk, until it is corrected. When no one is worth a paid message at the level in use, the list is empty and the page says why and offers email.
+**Did not choose:** taking a typed figure as it stands (no gift from three asks would stop every paid message), reading zero as an empty box (the list stayed as it was although the fundraiser had said nobody answers), or falling back without a word to the last setting that worked.
+**Switch when:** the ledger holds a few hundred asks with an outcome. The page's own offer to set the level from them then replaces typing.
+
+## 27. Consent the file does not carry is a named statement
+
+**Chose:** a gift log without a consent column can be looked at, but nobody from it is asked until a named person records on the page that everyone in it agreed, and how they know. The record is written into every message file made from the list. Taking it back, or loading a later file that says no for somebody, takes back the links nobody has used, and the page warns against sending from a message file downloaded earlier.
+**Did not choose:** a tick box without a name (nobody answers for it), or refusing such files (a log exported from a bank statement has no such column, and the page would be of no use to the groups it is for).
+**Switch when:** there are accounts, so that the record carries an identity, or a consent register the app can read.
+
+## 28. One sum for the cost scenarios
+
+**Chose:** the cost table of the write-up is one function, `scenario()`, in the app's shared code and again in the notebook (section 12). The notebook writes its cases and results to `site/model/scenarios.json`; "How it works" draws its table from that file with the app's function, and `tests/scenario.test.mjs` holds the two to within one sen. The function also gives what the asking itself brought in when a stated share of the people would have given anyway, and the response above which a paid message repays itself.
+**Did not choose:** figures typed into the documents by hand, or a table in the notebook alone that the pages could drift away from.
+**Switch when:** an organisation has measured its own opening and giving shares. Its figures then replace the assumed ones in the cases file.

@@ -32,9 +32,11 @@ Two lines in [`site/config.js`](site/config.js) decide where the ledger lives: t
 - **Browser-only mode** (any copy that is not the public site: your own machine, a fork). The ledger, the signing key and the simulated bank are in the visitor's browser. Nothing can go down and nothing costs anything, but a page that holds the key could forge anything, so the safeguards are a demonstration.
 - **If the server gives no answer**, the pages say "Not connected" and show nothing as recorded. From that note a visitor can choose the browser-only demo for the next 12 hours; every page then says which demo it is, and one click goes back.
 
-The server is deployed on Cloudflare's free plan, at `https://second-gift.second-gift.workers.dev`, and answers the public site only. It is tested three ways: unit tests against an in-memory database; a real browser on two devices against Cloudflare's local runtime; and, on 23 and 24 December 2026, the same two-device browser test through the public pages against the deployed server (every step passes; on the version deployed now, 1.0.2, seventeen runs out of seventeen, and 20 of 20 checks of `scripts/check-server.mjs`). Its Billplz adapter has **not been run against Billplz's real sandbox**.
+The server is deployed on Cloudflare's free plan, at `https://second-gift.second-gift.workers.dev`, and answers the public site only. It is tested three ways: unit tests against an in-memory database; a real browser on two devices against Cloudflare's local runtime; and, on 23 and 24 December 2026, the same two-device browser test through the public pages against the deployed server (every step passes; on the version deployed now, 1.0.2, seventeen runs out of seventeen, and 20 of 20 checks of `scripts/check-server.mjs`). The server in the repository is 1.0.3: it also keeps what was paid on an invoice before the bill was added, and the pages work with either version. Its Billplz adapter has **not been run against Billplz's real sandbox**.
 
 ## Does the model work?
+
+**The main result is about the order the app uses by default**: the average of each donor’s position under the model and under the best hand rule, largest ever gift first. With the top 20% asked, it raised $74 more per 1,000 asks than the hand rule on the first charity (95% interval $35 to $118) and $85 more on the second (−$57 to +$205, which does not exclude zero). We chose this order after seeing both files, and neither file can show how much would have been given without the ask.
 
 **Test 1: the same charity, unseen donors.** 191,779 lapsed donors of a US national veterans’ organisation (KDD Cup 1998), fitted on 95,412 and scored on the other 96,367. US dollars raised per 1,000 asks when asking the top 20%, with 95% bootstrap intervals:
 
@@ -44,11 +46,12 @@ The server is deployed on Cloudflare's free plan, at `https://second-gift.second
 | Classifier only: who is most likely to give | 754 [710, 797] |
 | Rule: RFM score | 1,058 [963, 1,157] |
 | Rule: largest ever gift first (best hand rule) | 1,126 [1,018, 1,247] |
-| **Second Gift model** | **1,236 [1,120, 1,353]** |
+| Second Gift model, alone | 1,236 [1,120, 1,353] |
+| **The app’s default order: model and best hand rule together** | **1,200** (74 above the best hand rule; 35 to 118) |
 | Gradient boosting, same 20 inputs | 1,248 [1,132, 1,359] |
 | Gradient boosting, all 470 columns (not available to a shelter) | 1,342 [1,231, 1,446] |
 
-The model raises $109 more per 1,000 asks than the best hand rule (95% interval $55 to $164), about 10%. Ranking by likelihood alone is no better than random here, because people who give often give little. A larger model was not better on the same inputs, so we did not ship it.
+Alone, the model raises $109 more per 1,000 asks than the best hand rule (95% interval $55 to $164), about 10%, and more than the default order does. Test 2 is why the app does not use it alone. Ranking by likelihood alone is no better than random here, because people who give often give little. A larger model was not better on the same inputs, so we did not ship it.
 
 A check from outside: the 1998 competition this file comes from scored its 21 entries by the money kept after a $0.68 letter, on the same 96,367 donors. The best entry kept $14,712 and mailing everyone kept $10,560 ([organisers’ table](https://www.kdnuggets.com/news/98/n19.html)). Scored the same way, this model keeps $14,675 (95% interval $12,204 to $17,494). We had hindsight and the entrants had 481 fields; the comparison only shows that the numbers are the right size.
 
@@ -80,7 +83,7 @@ Needs Node 22.13 or newer. The site has no build step.
 
 ```sh
 npm install        # only needed for the browser tests and the film
-npm test           # 145 unit tests: notebook-to-JavaScript parity, the ledger, the rules, the server against an in-memory database, the pages' module lists, the watch
+npm test           # 151 unit tests: notebook-to-JavaScript parity, the ledger, the rules, the server against an in-memory database, the pages' module lists, the watch
 npm run serve      # http://localhost:8080, browser-only mode
 npm run e2e        # a real browser drives the whole flow in browser-only mode
 npm run e2e:server # the same against the server in Cloudflare's local runtime, fundraiser and donor on separate devices (needs `npm install` in server/)
@@ -95,7 +98,7 @@ npm run film -- out             # films the product as it runs: out/walkthrough.
 
 To deploy the server and switch the site to server mode, follow [`server/README.md`](server/README.md).
 
-To rebuild the model, run the notebook; it downloads the two public datasets it names and takes about five minutes. It writes `model.json` and four fixture files. Copy `model.json` to `site/model/` and the fixtures to `tests/fixtures/`, then run `npm test`. Two full runs give byte-identical files.
+To rebuild the model, run the notebook; it downloads the two public datasets it names and takes about five minutes. It writes `model.json`, `scenarios.json` (the cost scenarios of the write-up) and four fixture files. Copy the first two to `site/model/` and the fixtures to `tests/fixtures/`, then run `npm test`. Two full runs give byte-identical files.
 
 ## Layout
 
