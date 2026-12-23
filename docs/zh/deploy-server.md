@@ -20,7 +20,7 @@
 **1. 下载代码并安装部署工具**
 
 ```powershell
-git clone -b build/second-gift https://github.com/jiangboyu66/kaggle-pet.git
+git clone https://github.com/jiangboyu66/kaggle-pet.git
 cd kaggle-pet/server
 npm install
 ```
