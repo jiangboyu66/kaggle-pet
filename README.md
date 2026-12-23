@@ -69,7 +69,9 @@ On the whole of the second charity’s file the model alone raised 37% less than
 
 Two cautions. We chose to blend after seeing both files, so this was not a blind test; the notebook's last section lists, for each result, what had already been seen when the test was chosen. And in one cut of the second file made afterwards, donors 4 to 27 months after their last gift, the blend was behind the hand rule at the top 20%, only just ($155 per 1,000 asks, interval $7 to $316). The hand rule is one click away in the app.
 
-**What these files cannot show.** Everyone in both files was asked, so nothing here says how much money the ask itself brought in. The notebook sizes the pilot that would: one eligible donor in five held back at random, everyone else on either list asked, analysed by assignment. About 2,200 eligible donors are enough to see whether asking adds money if none of it would have come anyway, and about 7,900 if a quarter would have. Showing that the app's order beats the hand rule takes about 74,000 donors, which no single shelter has.
+**What these files cannot show.** Everyone in both files was asked, so nothing here says how much money the ask itself brought in. The notebook sizes the pilot that would: one eligible donor in five held back at random, everyone else on either list asked, analysed by assignment. About 2,200 eligible donors are enough to see whether asking adds money if none of it would have come anyway, and about 7,900 if a quarter would have. Showing that the app's order beats the hand rule takes about 74,000 donors, which no single shelter has. The pilot's measure is extra net money per 1,000 eligible donors. A reviewer proposed four separate groups instead (nobody asked, a random fifth, the hand rule's fifth, the app's fifth); the notebook sizes that design beside ours: it needs about three times as many donors for the first question (7,200 against 2,200 if none of the money would have come anyway) and about fifty times as many for the second (3.8 million against 74,000). Until a group has such a measurement, the first page counts every gift from the people asked and says so; a group can type how many of 100 such donors give with no ask, and the page then shows what its asks add without them and warns where that is a loss.
+
+**No third file yet.** What a third organisation's file will be scored by is fixed in the notebook (section 11). We looked for one on 24 December 2026 and found none that is public, clearly licensed and lists donors one by one.
 
 **The app’s own code path.** The app never sees the summary fields the model was fitted on. It builds them from a gift log. For the 19,879 held-out donors whose every gift is listed in the file, the app’s code path reproduces all 20 inputs for 99.8% of them and raises the same money as the training path.
 
@@ -83,7 +85,7 @@ Needs Node 22.13 or newer. The site has no build step.
 
 ```sh
 npm install        # only needed for the browser tests and the film
-npm test           # 151 unit tests: notebook-to-JavaScript parity, the ledger, the rules, the server against an in-memory database, the pages' module lists, the watch
+npm test           # 152 unit tests: notebook-to-JavaScript parity, the ledger, the rules, the server against an in-memory database, the pages' module lists, the watch
 npm run serve      # http://localhost:8080, browser-only mode
 npm run e2e        # a real browser drives the whole flow in browser-only mode
 npm run e2e:server # the same against the server in Cloudflare's local runtime, fundraiser and donor on separate devices (needs `npm install` in server/)

@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { askLadder, chooseRail, feeFor, giftToCover, splitCharge, daysBetween, planAsks, modelBeatsRule, responseLevel, ownResponse, fitLadder, FEE_PRESETS, MIN_ASK_SEN, LEVEL_MIN_ASKS, LEVEL_PRIOR_GIFTS, TIP_SEN, shareAsks } from '../site/js/core/rules.js';
+import { askLadder, chooseRail, feeFor, giftToCover, splitCharge, daysBetween, planAsks, modelBeatsRule, responseLevel, ownResponse, fitLadder, causedByAsks, scenario, FEE_PRESETS, MIN_ASK_SEN, LEVEL_MIN_ASKS, LEVEL_PRIOR_GIFTS, TIP_SEN, shareAsks } from '../site/js/core/rules.js';
 import { signAppeal, readAppeal } from '../site/js/core/appeal.js';
 import { blendScores, shareRanks } from '../site/js/core/model.js';
 
@@ -350,4 +350,31 @@ test('one donor, a budget of nought and a budget above the file are all answered
   const none = planAsks(model, [{ ...one[0], optedOut: true }, { id: 'x', gifts: one[0].gifts, consent: false }], { ...base, budget: 5 });
   assert.deepEqual(none.map((r) => r.decision).sort(), ['no_consent', 'opted_out']);
   assert.ok(none.every((r) => r.reason && r.expectedSen === undefined), 'people who may not be asked get a reason and no score');
+});
+
+test('what asking adds: the gifts that would have come anyway are taken out, and never more than a person was expected to give', () => {
+  const rail = { feeShare: 0.015 }, alike = Array.from({ length: 200 }, () => ({ chance: 0.018, sizeSen: 3000, rail }));
+  // People who are all alike: the same sum as the cost table of the write-up, with no refunds.
+  for (const [naturalShare, costPerAskSen] of [[0, 0], [0.008, 35], [0.008, 0.04], [0.05, 35]]) {
+    const here = causedByAsks(alike, { anywayShare: naturalShare, costPerAskSen }), there = scenario({ asked: 200, openShare: 0.15, payShare: 0.12, giftSen: 3000, refundShare: 0, costPerAskSen, naturalShare });
+    assert.ok(Math.abs(here.netSen - there.extraNetSen) < 1e-6, `${naturalShare} ${costPerAskSen}: ${here.netSen} against ${there.extraNetSen}`);
+    assert.ok(Math.abs(here.breakEvenShare - (there.breakEvenResponse ?? 0)) < 1e-12);
+    assert.ok(Math.abs(here.expectedSen - there.grossSen) < 1e-6);
+  }
+  // The evaluation's sum, with the write-up's 2% for fees and refunds, comes to a loss of RM 11.20. Here, with fees only, RM 10.90.
+  assert.equal(Math.round(causedByAsks(alike, { anywayShare: 0.008, costPerAskSen: 35 }).netSen), -1090);
+  // Unlike people: someone below the share adds nothing, and is not counted as taking money away.
+  const mixed = [{ chance: 0.10, sizeSen: 5000, rail }, { chance: 0.004, sizeSen: 20000, rail }];
+  const c = causedByAsks(mixed, { anywayShare: 0.01, costPerAskSen: 35 });
+  assert.equal(Math.round(c.expectedSen), 580);
+  assert.equal(Math.round(c.extraSen), 450);            // (0.10 − 0.01) × 5,000, and nothing from the second person
+  assert.equal(Math.round(c.anywaySen), 130);           // 0.01 × 5,000 and all of 0.004 × 20,000
+  assert.equal(Math.round(c.netSen), Math.round(450 * 0.985 - 70));
+  // The low end of a range moves every chance before the share is taken out.
+  assert.equal(Math.round(causedByAsks(mixed, { anywayShare: 0.01, scale: 0.5 }).extraSen), 200);   // (0.05 − 0.01) × 5,000
+  // A share above everybody's chance: nothing is added, and the messages are still paid for.
+  assert.deepEqual([causedByAsks(mixed, { anywayShare: 0.6 }).netSen, causedByAsks(mixed, { anywayShare: 0.6, costPerAskSen: 35 }).netSen], [0, -70]);
+  // Nobody to ask, and a free route: no sums that divide by nothing.
+  assert.deepEqual(causedByAsks([], { anywayShare: 0.01, costPerAskSen: 35 }), { expectedSen: 0, anywaySen: 0, extraSen: 0, sendSen: 0, netSen: 0, breakEvenShare: 0 });
+  assert.equal(causedByAsks(mixed).breakEvenShare, 0);
 });

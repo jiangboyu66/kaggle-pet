@@ -112,8 +112,10 @@
               <div><label for="response">Gifts per 100 asks</label><input id="response" type="number" min="0" max="100" step="0.1" inputmode="decimal" placeholder="auto"></div>
               <div><label for="response-asks">Out of how many asks? <span class="muted">(optional)</span></label><input id="response-asks" type="number" min="1" max="10000000" step="1" inputmode="numeric" placeholder="not known"></div>
               <div><label for="typical">Typical gift (RM)</label><input id="typical" type="number" min="1" max="10000" step="1" inputmode="decimal" placeholder="auto"></div>
+              <div><label for="anyway">Gifts per 100 with no ask <span class="muted">(optional)</span></label><input id="anyway" type="number" min="0" max="100" step="0.1" inputmode="decimal" placeholder="not known"></div>
             </div>
             <p class="small muted" style="margin:1rem 0 0">“Gifts per 100 asks” is how many past donors give when you ask them. A low figure means a paid message stops being worth sending to small donors. Zero is an answer too: say how many asks it rests on, or the app reads it as none of 100.</p>
+            <p class="small muted" style="margin:.6rem 0 0">“With no ask” is how many of 100 such donors give again in a month anyway. Those gifts are not the app’s doing. Nobody knows the figure until some donors were left unasked on purpose, so the app assumes none: type one to see what the asks add without them.</p>
           </div>
           <div id="settings-note"></div>
           <div class="quiz-foot">
@@ -130,6 +132,7 @@
       <div class="shelf-head"><h2 id="h-list">Who to ask this month</h2><button class="dark" id="change-answers" type="button">Change your answers</button></div>
       <div class="chips" id="answers" role="group" aria-label="What this list rests on"></div>
       <ul class="circles" id="summary"></ul>
+      <div id="caused"></div>
       <p class="small muted" id="figure-source"></p>
       <div id="notes"></div>
       <div class="finder" id="finder">

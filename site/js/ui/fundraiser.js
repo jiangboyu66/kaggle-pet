@@ -1,6 +1,6 @@
 import { frame, h, $, fill, rm, pct, store, settings, preset, today, todayMonth, localDate, loadModel, fail, ruleTag, ledger, allBills, closeStalePledges, onLedgerChange, serverMode } from '../app.js';
 import { makeAppeals, withdrawAppeals, startAdminSync, APPEAL_DAYS } from '../gateway.js';
-import { planAsks, shareAsks, modelBeatsRule, responseLevel, ownResponse, fitLadder, CHANNELS, FEE_PRESETS, RAIL_SHORT, TOO_RECENT_DAYS, LEVEL_MIN_ASKS } from '../core/rules.js';
+import { planAsks, shareAsks, modelBeatsRule, responseLevel, ownResponse, fitLadder, causedByAsks, CHANNELS, FEE_PRESETS, RAIL_SHORT, TOO_RECENT_DAYS, LEVEL_MIN_ASKS } from '../core/rules.js';
 import { median } from '../core/model.js';
 import { parseGiftLog, EARLIEST_YEAR } from '../core/csv.js';
 import { monthIndex } from '../core/features.js';
@@ -38,6 +38,7 @@ const SETTING_WORDS = {
   typicalGift: (v) => (v ? `You set the typical gift to RM ${v}.` : 'You cleared the typical gift, so the file’s own figure is used.'),
   responsePer100: (v) => (v === 0 ? 'You said that nobody gave when asked.' : v ? `You set gifts per 100 asks to ${v}.` : 'You cleared gifts per 100 asks.'),
   responseAsks: (v) => (v ? `You said that figure rests on ${v.toLocaleString('en')} asks.` : null),
+  anywayPer100: (v) => (v == null ? 'You cleared gifts per 100 with no ask.' : `You set gifts per 100 with no ask to ${v}.`),
   fileConsent: (v) => (v ? `${v.by} recorded that everyone in the file agreed to be contacted.` : 'The record that everyone in the file agreed to be contacted was taken back.'),
 };
 const save = (patch) => {
@@ -134,8 +135,10 @@ function setupControls() {
   if (s.typicalGift) $('#typical').value = s.typicalGift;
   if (s.responsePer100 != null) $('#response').value = s.responsePer100;
   if (s.responseAsks) $('#response-asks').value = s.responseAsks;
+  if (s.anywayPer100 != null) $('#anyway').value = s.anywayPer100;
   numberSetting('#budget', 'budget', { min: 0, max: 100000, whole: true, empty: 0, label: 'How many people' });
   numberSetting('#typical', 'typicalGift', { min: 1, max: 10000, empty: null, label: 'Typical gift' });
+  numberSetting('#anyway', 'anywayPer100', { min: 0, max: 100, empty: null, label: 'Gifts per 100 with no ask' });
   responseSetting();
   $('#change-answers').onclick = () => openQuestion('people');
   $('#find').oninput = (e) => { query = e.target.value.trim(); cardsShown = MORE_CARDS; rowsShown = FIRST_ROWS; drawPeople(true); };
@@ -429,7 +432,11 @@ function moneyNow() {
   // of the level the model learned from the first, and nothing says which of the two a new group resembles.
   const low = model.validation?.second_organisation?.level_ratio, range = s.responsePer100 == null && low > 0 && low < 1, ends = range ? [low, 1] : [1];
   // Net: what the gifts are expected to bring, less the provider's fees on them, less the messages. Refunds are not counted.
-  return { range, send, expected: ends.map((k) => Math.round(expected * k)), fees: ends.map((k) => Math.round(fees * k)), net: ends.map((k) => Math.round((expected - fees) * k - send)) };
+  // Caused: the same, less the gifts that would have come with no ask. Only where the person typed how many those are.
+  const anyway = s.anywayPer100 == null ? null : s.anywayPer100 / 100, caused = anyway === null ? null : ends.map((k) => causedByAsks(asked, { anywayShare: anyway, costPerAskSen: opts.costPerAskSen, scale: k }));
+  return { range, send, expected: ends.map((k) => Math.round(expected * k)), fees: ends.map((k) => Math.round(fees * k)), net: ends.map((k) => Math.round((expected - fees) * k - send)),
+    breakEven: causedByAsks(asked, { costPerAskSen: opts.costPerAskSen }).breakEvenShare,
+    caused: caused && { net: caused.map((c) => Math.round(c.netSen)), anyway: caused.map((c) => Math.round(c.anywaySen)) } };
 }
 
 function drawFigures() {
@@ -442,10 +449,13 @@ function drawFigures() {
     m ? { id: 'net', icon: 'fees', values: m.net, words: money, label: ['left after fees and messages', h('small', {}, `payment fees ${money(...m.fees)}, ${CHANNELS[s.channel]?.short ?? s.channel} ${money(m.send)}`)] } : null,
   ]);
   const channel = CHANNELS[s.channel];
+  drawCaused();
   fill($('#figure-source'), !list.length || !m ? null : [
     `Where these figures come from: the gifts are the model’s estimates for the people to ask. Fees are ${FEE_PRESETS[s.preset]?.label ?? s.preset}’s published prices. `,
     channel?.costSen ? `A ${channel.short} message is counted at ${rm(channel.costSen)}, which is our assumption and not a quoted price. ` : 'Email is counted as free. ',
     'Refunds are not counted. ', m.range ? 'The range is a scenario, not a confidence interval: nobody has measured how donors in Malaysia answer. ' : null,
+    s.anywayPer100 == null && asked.length ? ['Gifts that would have come with no ask are counted as well: nobody has measured how many those are. ',
+      h('button', { class: 'link', id: 'try-anyway', onclick: () => { openQuestion('figures'); $('#anyway').focus({ preventScroll: true }); } }, 'Try a figure'), '. '] : null,
     h('a', { href: 'about.html#h-tests' }, 'How the model was tested')]);
   const auto = plan[0]?.meanModelChance;
   $('#response').placeholder = auto ? `auto: ${(100 * auto).toFixed(1)}` : 'auto';
@@ -456,6 +466,32 @@ function drawFigures() {
     more ? `That is ${Math.abs(more)} ${more > 0 ? 'more' : 'fewer'} than before.` : change && change.added.length ? `${plural(change.added.length, 'name')} changed.` : null]);
 }
 const typicalFromFile = () => fileMedianGift(seen.list) || 30;
+
+/**
+ * Under the figures: what the asks add once the gifts that would have come anyway are taken out, where the person said
+ * how many those are; when an ask pays for its message; and a warning where the asks cost more than they bring in.
+ */
+function drawCaused() {
+  const { asked, s, money: m } = seen, channel = CHANNELS[s.channel], notes = [];
+  if (m && asked.length) {
+    const even = m.breakEven > 0 ? `At ${rm(channel.costSen)} a message, an ask on this list pays for itself when it adds more than ${per100(m.breakEven)} gifts per 100 asks.` : null;
+    if (m.caused) {
+      const lost = m.caused.net.at(-1) <= 0, lowLost = !lost && m.caused.net[0] <= 0, paid = m.caused.net.at(-1) < 0;
+      notes.push(h('div', { class: 'note ' + (lost ? 'bad' : lowLost ? 'warn' : 'info'), id: 'caused-note', role: lost || lowLost ? 'alert' : null },
+        h('strong', {}, !lost ? `Added by asking: ${money(...m.caused.net)}. ` : paid ? 'At this figure the asks cost more than they add. ' : 'At this figure the asks add nothing. '),
+        `You said ${s.anywayPer100} of 100 such donors give in a month with no ask. Their gifts, ${money(...m.caused.anyway)} of the ${money(...m.expected)} expected, would have come anyway. `,
+        !lost ? `What is left after fees${m.send ? ' and messages' : ''} is what the asks add${!lowLost ? '' : m.caused.net[0] < 0 ? ', and at the low end of the range that is a loss' : ', and at the low end of the range that is nothing'}. `
+          : paid ? `What is left does not cover the fees${m.send ? ' and the messages' : ''}: ${money(...m.caused.net)}. Ask fewer people, ask by a cheaper route, or do not ask this month. `
+            : 'Nobody on the list is more likely to answer an ask than to give without one. ',
+        even, ' Your figure is an assumption until some donors are left unasked on purpose. ', h('a', { href: 'about.html#h-cost' }, 'How this is worked out')));
+    } else {
+      if (m.net[0] < 0) notes.push(h('div', { class: 'note warn', id: 'loss-note', role: 'alert' }, h('strong', {}, m.net.at(-1) < 0 ? 'These asks are expected to cost more than they bring in. ' : 'At the low end of the range these asks cost more than they bring in. '),
+        `Fees and messages come to more than the gifts expected${m.net.at(-1) < 0 ? '' : ' there'}: ${money(...m.net)} is left.`));
+      if (even) notes.push(h('p', { class: 'small muted', id: 'break-even' }, even));
+    }
+  }
+  fill($('#caused'), notes);
+}
 
 /** What the list rests on, as small chips. Each leads back to its question. */
 function drawAnswers() {
@@ -468,6 +504,7 @@ function drawAnswers() {
     chip('prices', 'prices', FEE_PRESETS[s.preset]?.label ?? s.preset),
     chip('rank', 'rank', { blend: 'Model and largest gift', model: 'Model alone', rule: 'Largest past gift first' }[s.mode] ?? s.mode),
     s.responsePer100 != null ? chip('figures', 'figures', s.responsePer100 === 0 ? 'No gifts so far' : `${s.responsePer100} gifts per 100 asks`) : null,
+    s.anywayPer100 != null ? chip('anyway', 'figures', `${s.anywayPer100} of 100 give with no ask`) : null,
     chip('typical', 'figures', `Typical gift ${rm(Math.round(typical.value * 100))}${{ set: ', set by you', file: '', default: ', a placeholder' }[typical.source]}`));
 }
 

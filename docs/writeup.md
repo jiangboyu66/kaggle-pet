@@ -19,15 +19,15 @@ The hosts say most rescuers pay vet bills from their own pocket, some owe their 
 
 **Past donors pay.** The appeal offers one animal, a checked bill and proof of where the money went.
 
-**Path.** Donor → payment provider → the collecting organisation's own merchant account (PetFinder.my or a registered shelter) → the clinic named on the bill. Rescuers receive no cash, and nobody is paid back for a bill already settled: only unpaid balances are raised. Money above a bill waits on the ledger for that rescuer's next checked bill. The software holds no money; it keeps the record.
+**Path.** Donor → payment provider → the collecting organisation's own merchant account (PetFinder.my or a registered shelter) → the clinic named on the bill. Rescuers receive no cash; only unpaid balances are raised, never a bill already settled. Money above a bill waits on the ledger for that rescuer's next checked bill. The software holds no money; it keeps the record.
 
-**PetFinder.my** is the natural first user: it holds the gift records. Rescuers without records take part by adding bills. An optional RM 2 for the platform is ledgered apart; we count no income from it.
+**PetFinder.my** is the natural first user: it holds the gift records. Rescuers without records take part by adding bills. An optional RM 2 platform tip is ledgered apart; we count no income from it.
 
 ## What is simulated
 
 Payments (a simulated bank), sending (messages are written, not sent), donors (synthetic), animals, rescuers and clinics (fictional), and the bill checker's identity (a typed name). No sponsors.
 
-**The server** (Cloudflare, free plan) signs links, keeps the ledger, and records a gift only from a payment event whose signature, time, amount, currency and payee it has verified, once however often it arrives. The public demo runs on it, tested end to end on two devices. Its Billplz sandbox adapter has not met the real sandbox. If the server is away, a visitor can choose a browser-only copy, which protects nothing.
+**The server** (Cloudflare, free plan) signs links, keeps the ledger, and records a gift only from a payment event whose signature, time, amount, currency and payee it has verified, once however often it arrives. The public demo runs on it, tested on two devices. Its Billplz sandbox adapter has not met the real sandbox. If it is away, visitors can use a browser-only copy that protects nothing.
 
 ## The model and its validation
 
@@ -35,7 +35,7 @@ The starter data has no donations; we used two public files of real giving, neit
 
 **Model and measure.** Logistic regression for the chance of a gift times ridge regression for its size, on 20 numbers computed from a gift log. The default order averages each donor's position under this model and under the best hand rule, largest ever gift first. We judge by money per 1,000 asks when only the top 20% are asked (95% bootstrap intervals), not by AUC (0.61).
 
-**Main result.** At a 20% contact budget, the default blended ranking returned $74 more per 1,000 asks than the strongest simple rule in the first campaign (95% interval $35 to $118). In a second charity, with a reduced model, its advantage was an uncertain $85 (−$57 to +$205). We chose the blend after seeing both files. Neither campaign measured how much would have been given without contact.
+**Main result.** At a 20% contact budget, the default blended ranking returned $74 more per 1,000 asks than the strongest simple rule in the first campaign (95% interval $35 to $118). In a second charity, with a reduced model, its advantage was an uncertain $85 (−$57 to +$205). We chose the blend after seeing both files; a third file's scoring is fixed in the notebook. Neither campaign measured how much would have been given without contact.
 
 |Top 20% asked, USD per 1,000 asks|Test 1|Test 2|
 |---|---|---|
@@ -44,23 +44,23 @@ The starter data has no donations; we used two public files of real giving, neit
 |Model alone|1,236|2,185|
 |**Default: model and rule together**|**1,200**|**2,812**|
 
-Test 1: KDD Cup 1998, lapsed donors of a US veterans' organisation; fitted on 95,412, scored on the 96,367 held out. Test 2: Karlan and List (2007), a US civil-liberties nonprofit; 25,175 donors never used for fitting; its file allows only 7 inputs.
+Test 1: KDD Cup 1998, lapsed donors of a US veterans' organisation; fitted on 95,412, scored on the 96,367 held out. Test 2: Karlan and List (2007), a US civil-liberties nonprofit; 25,175 donors never used for fitting; its file allows 7 inputs.
 
 **Why not the model alone.** On test 1 it led the rule by $109 ($55 to $164), more than the blend; on test 2 it raised 17% less than the rule at the top 20% and 37% less at the top 10%. So the app blends, and keeps the rule one click away. Likelihood alone (754) is no better than random: frequent givers give little. Gradient boosting was within noise; removed.
 
 **How far it holds.** Across both charities, at every list size from 2% to 98%, the blend was never clearly behind the rule. But a later cut (second charity, donors 4 to 27 months after their last gift) put it behind at the top 20% (−$155; −$316 to −$7). So: safer than the model alone, not reliably better than the rule.
 
-**What a pilot must show.** The response level did not transfer (7.3% expected on the second charity, 2.1% gave), so money is shown as a scenario range until a group enters its own figure or has 100 finished appeals. The notebook sizes a pilot with a random fifth held back: 2,200 eligible donors show whether asking adds money; showing that the app's order beats the rule takes 74,000.
+**What a pilot must show.** The response level did not transfer (7.3% expected on the second charity, 2.1% gave), so money is shown as a scenario range until a group enters its own figure or has 100 finished appeals. The notebook sizes a pilot with a random fifth held back (measure: extra net money per 1,000 eligible donors): 2,200 donors show whether asking adds money; showing that the app's order beats the rule takes 74,000.
 
 **Same model, both sides.** Tests hold the JavaScript to the notebook on 606 fixed cases.
 
-**Negative results.** Aiming matching grants by model did not beat chance; asking above a donor's highest gift changed nothing detectable. We ship neither.
+**Negative results.** Aiming matching grants by model did not beat chance; asking above a donor's highest gift changed nothing detectable. Neither ships.
 
 ## Safeguards
 
-A bill needs a second person's check; one invoice, once. Payouts go only to the bill's clinic, never above the bill, never while the ledger's hash chain fails. A file without a consent column is preview-only until a named person records the basis; withdrawn consent takes back unused links. An unusable answer pauses appeals. Limits apply per device, link and donor; large or instant gifts wait for a person. The server enforces them, refuses a made-up payment confirmation, and its database refuses a second line for one payment (151 automated tests).
+A bill needs a second person's check; one invoice, once. Payouts go only to the bill's clinic, never above the bill, never while the ledger's hash chain fails. A file without a consent column is preview-only until a named person records the basis; withdrawn consent takes back unused links. An unusable answer pauses appeals. Limits apply per device, link and donor; large or instant gifts wait for a person. The server enforces them, refuses a made-up payment confirmation, and its database refuses a second line for one payment (152 automated tests).
 
-On "How it works", scripted attacks run in the browser: link replay blocked 297 of 300, card testing 146 of 150, slow large-amount bots held 100 of 100, honest pledges stopped 0 of 2,276. A patient bot paying ordinary amounts gets through; no human has tried to break it.
+Scripted attacks on "How it works": link replay blocked 297 of 300, card testing 146 of 150, slow large-amount bots held 100 of 100, honest pledges stopped 0 of 2,276. A patient bot paying ordinary amounts gets through; no human has tried.
 
 ## Cost and funds per 1,000 active users a month
 
@@ -74,9 +74,9 @@ An active user is a past donor the organisation may contact that month. Of 1,000
 |Net, RM, after 1.5% QR fee and 0.5% refunds|3|106|500|
 |Net, RM, if sent by WhatsApp (RM 70)|−67|36|430|
 
-Mid and High give the response of the two US mailings (1.8% and 5.1% of those asked). Every gift is counted as raised by the ask; if 0.8 in 100 would have given anyway, Mid by WhatsApp turns from RM 36 into a loss of RM 11. A RM 0.35 message repays itself only above 1.2% extra response at RM 30 a gift, so the app skips donors not expected to repay it, and email is the default.
+Mid and High give the response of the two US mailings (1.8% and 5.1% of those asked). Every gift is counted as raised by the ask; if 0.8 in 100 would have given anyway, Mid by WhatsApp turns from RM 36 into a loss of RM 11. A RM 0.35 message repays itself only above 1.2% extra response at RM 30 a gift, so the app skips donors not expected to repay it, defaults to email, and shows what asks add once a group types that share.
 
-Hosting and inference are RM 0: static files, the model in the browser, no paid API. Counted the other way, per 1,000 donors who actually open a link in a month (120 giving), the server answers about 14,500 requests and writes 7,100 database rows (measured per visit, locally); Cloudflare's free plan allows 100,000 of each a day and fails requests past that instead of billing. People are not costed, as the hosts allow.
+Hosting and inference are RM 0: static files, the model in the browser, no paid API. Per 1,000 donors who open a link in a month (120 giving), the server answers about 14,500 requests and writes 7,100 database rows (measured per visit, locally); Cloudflare's free plan allows 100,000 of each a day and fails requests past that instead of billing. People are not costed (the hosts allow that).
 
 FPX's flat RM 1.25 to RM 2.50 takes 6% to 12.5% of a RM 20 gift, DuitNow QR 1.2% to 1.5%, so each amount is routed to the cheaper method. At the Floor, 1,000 donors bring RM 3 and this project fails. Sources: `docs/unit-economics.md`.
 

@@ -273,6 +273,10 @@ async function path() {
   await answer(page, 'WhatsApp');
   await page.locator('#figure-source').getByText('A WhatsApp message is counted at RM 0.35, which is our assumption and not a quoted price.').waitFor();
   assert.match(await stat('net'), /WhatsApp RM 8\.75$/, '25 messages at RM 0.35');
+  // What a paid message has to add to pay for itself. And the page says that gifts which would have come anyway are in its figures.
+  await page.locator('#break-even').getByText(/^At RM 0\.35 a message, an ask on this list pays for itself when it adds more than \d(\.\d+)? gifts per 100 asks\.$/).waitFor();
+  await page.locator('#figure-source').getByText('Gifts that would have come with no ask are counted as well: nobody has measured how many those are.').waitFor();
+  assert.equal(await page.locator('#caused-note').count(), 0, 'nothing is assumed about them until the person types a figure');
   await question(page, 'typical');
   // Zero is an answer. With no number of asks it is read as none of 100, half a gift is added, and the list is worked out again.
   await rate.fill('0');
@@ -312,6 +316,29 @@ async function path() {
   await outOf.fill('');
   await page.waitForFunction(() => !document.querySelector('#paused-note') && !document.querySelector('#bulk-make').disabled);
   assert.match(await stat('expected'), /a scenario range, not a confidence interval/);
+  // Gifts that would have come with no ask. Once the person says how many, the page shows what the asks add without them.
+  const anyway = page.getByLabel(/Gifts per 100 with no ask/);
+  await anyway.fill('0.8');
+  await page.locator('#caused-note').getByText(/^Added by asking: RM\s[\d.,]+–[\d.,]+\. You said 0\.8 of 100 such donors give in a month with no ask\. Their gifts, RM\s[\d.,]+(–[\d.,]+)? of the RM\s[\d.,]+–[\d.,]+ expected, would have come anyway\. What is left after fees is what the asks add\./).waitFor();
+  assert.match(await changed(), /You set gifts per 100 with no ask to 0\.8\./);
+  await page.locator('#chip-anyway').getByText('0.8 of 100 give with no ask').waitFor();
+  assert.equal(await page.locator('.badge.ask').count(), 25, 'the figure changes what is counted as added, not who is asked');
+  await snap(page, 'added-by-asking');
+  // A figure above everybody's chance: by email the asks add nothing, by paid message they are a loss. Both are said in red.
+  await anyway.fill('60');
+  await page.locator('#caused-note.bad').getByText(/^At this figure the asks add nothing\. .* Nobody on the list is more likely to answer an ask than to give without one\./).waitFor();
+  await question(page, 'reach');
+  await answer(page, 'WhatsApp');
+  await page.locator('#caused-note.bad').getByText(/^At this figure the asks cost more than they add\. .* What is left does not cover the fees and the messages: RM\s−8\.75\./).waitFor();
+  await question(page, 'reach');
+  await answer(page, 'Email');
+  await question(page, 'typical');
+  // A figure that cannot be one pauses the appeals, like any other answer that cannot be used.
+  await anyway.fill('-3');
+  await page.locator('#settings-note').getByText(/Gifts per 100 with no ask: enter a number from 0 to 100\./).waitFor();
+  assert.ok(await page.locator('#bulk-make').isDisabled());
+  await anyway.fill('');
+  await page.waitForFunction(() => !document.querySelector('#paused-note') && !document.querySelector('#caused-note') && !document.querySelector('#chip-anyway') && !document.querySelector('#bulk-make').disabled);
 
   // 4c. No card asks for more than its bill still needs. The donor whose last gift was above Bella's RM 320 is asked for the gift that covers it.
   await lookAt(page, 'Cards');

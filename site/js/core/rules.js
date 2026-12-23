@@ -256,6 +256,26 @@ export function scenario({ asked, openShare, payShare, giftSen, feeShare = 0.015
     extraNetSen: asked * Math.max(0, response - naturalShare) * giftSen * keep - messagesSen, breakEvenResponse: giftSen > 0 ? costPerAskSen / (giftSen * keep) : null };
 }
 
+/**
+ * What a list of asks adds to what would have come anyway. `anywayShare` is the share of such donors who give in the
+ * same month with no ask at all. Nobody knows it for a group until some of its donors were left unasked on purpose, so
+ * it is a figure the person types and never a default. A person's chance of an extra gift is their chance less that
+ * share, and never below zero: where fewer answer than give anyway, the ask added nothing and still cost its message.
+ * `scale` moves every chance, for the low end of a scenario range. For people who are all alike this is `scenario`
+ * above with no refunds, and a test holds the two together. `breakEvenShare` is the extra answer rate at which the
+ * average ask on the list pays for its own message.
+ */
+export function causedByAsks(rows, { anywayShare = 0, costPerAskSen = 0, scale = 1 } = {}) {
+  let expectedSen = 0, extraSen = 0, extraKeptSen = 0, keptPerGiftSen = 0;
+  for (const r of rows) {
+    const chance = Math.min(1, r.chance * scale), keep = 1 - (r.rail?.feeShare ?? 0), extra = Math.max(0, chance - anywayShare) * r.sizeSen;
+    expectedSen += chance * r.sizeSen; extraSen += extra; extraKeptSen += extra * keep; keptPerGiftSen += r.sizeSen * keep;
+  }
+  const sendSen = rows.length * costPerAskSen;
+  return { expectedSen, anywaySen: expectedSen - extraSen, extraSen, sendSen, netSen: extraKeptSen - sendSen,
+    breakEvenShare: costPerAskSen > 0 && keptPerGiftSen > 0 ? (costPerAskSen * rows.length) / keptPerGiftSen : 0 };
+}
+
 /** A 95% Wilson interval for `gifts` out of `n`. */
 function wilson(gifts, n) {
   const z = 1.96, p = gifts / n, denom = 1 + (z * z) / n;
