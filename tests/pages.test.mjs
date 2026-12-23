@@ -83,3 +83,27 @@ test('the tab icon of every page is the mark the stylesheet draws beside the nam
   for (const page of PAGES) assert.ok((await read(page)).includes(`<link rel="icon" type="image/svg+xml" href="${mark}">`), `${page} shows the same mark in the tab`);
   assert.ok(!/🐾 Second Gift/.test(await read('js/app.js')), 'the name is not led by an emoji any more');
 });
+
+// The donor's page on a slow phone: its opening line must not wait for the stylesheet.
+test("the donor page paints its opening line from styles of its own, which are the stylesheet's values", async () => {
+  const css = await read('css/style.css'), html = await read('give.html');
+  const head = html.slice(0, html.indexOf('</head>')), body = html.slice(html.indexOf('<body>'));
+  assert.ok(!/rel="stylesheet"/.test(head), 'no stylesheet in the head: it would hold back the first words');
+  const opening = body.indexOf('Opening the appeal'), sheet = body.indexOf('<link rel="stylesheet" href="css/style.css">'), script = body.indexOf('<script type="module"');
+  assert.ok(opening > 0 && opening < sheet && sheet < script, 'the opening line, then the stylesheet, then the script (which waits for the stylesheet)');
+  const inline = head.match(/<style>([\s\S]*?)<\/style>/)?.[1];
+  assert.ok(inline, 'the head carries the few styles the opening line needs');
+  assert.ok(Buffer.byteLength(inline) < 1000, 'and they stay few');
+  // Same values as the stylesheet, so nothing moves or changes colour when it arrives.
+  const token = (name) => css.match(new RegExp(`--${name}:([^;]+);`))[1].trim();
+  const squeeze = (s) => s.replace(/var\(--([a-z-]+)\)/g, (_, n) => token(n)).replace(/\s+/g, '').replace(/;}/g, '}');
+  const all = squeeze(css), mine = squeeze(inline);
+  for (const rule of mine.match(/\.skeleton[^{]*\{[^}]*\}/g)) assert.ok(all.includes(rule), `the stylesheet has the same rule: ${rule}`);
+  assert.equal(mine.match(/\.skeleton[^{]*\{[^}]*\}/g).length, 5, 'all five skeleton rules are there');
+  for (const [mineHas, sheetHas] of [
+    [`background:${token('bg')}`, 'background:' + token('bg')], [`color:${token('text')}`, 'color:' + token('text')],
+    [squeeze(`font:16px/1.5 ${token('sans')}`), squeeze(`font:16px/1.5 ${token('sans')}`)],
+    ['max-width:520px', 'main.narrow{max-width:520px}'], ['padding:1.25rem1rem1rem', 'padding:1.25rem1rem1rem'],
+    ['margin:.4em0.8em', 'p{margin:.4em0.8em}'], [`color:${token('muted')}`, `.muted{color:${token('muted')}}`], ['*{box-sizing:border-box}', '*{box-sizing:border-box}'],
+  ]) { assert.ok(mine.includes(mineHas), `the page's own styles say ${mineHas}`); assert.ok(all.includes(sheetHas), `and the stylesheet says ${sheetHas}`); }
+});
