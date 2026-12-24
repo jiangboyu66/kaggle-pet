@@ -1,11 +1,14 @@
 // The watch on the public demo: is the site up, is it the code in this repository, does its server answer, and how
-// much of the day's free allowance is used. It only reads. On the server it calls /api/health and nothing else.
+// much of the day's free allowance is used. It changes nothing on the site or on the server: it reads the public files,
+// and on the server it calls /api/health and nothing else. In this clone it reads the commit that is checked out, and
+// when the published site says that it is another commit of this repository, it fetches that commit to compare.
 //
 //   node scripts/monitor.mjs
 //   SITE_URL=https://example.org/copy/ node scripts/monitor.mjs      another copy of the site
 //
 // It ends with exit code 1 when something a visitor would notice is wrong, so a scheduler can raise an alarm
-// (.github/workflows/monitor.yml runs it every hour). A warning is printed and does not fail the run.
+// (.github/workflows/monitor.yml is set to run it every hour). A warning is printed and does not fail the run.
+import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { appendFile, readFile, readdir } from 'node:fs/promises';
 import { dirname, join, relative } from 'node:path';
@@ -28,6 +31,14 @@ function note(state, what, detail = '') {
   console.log(`${state.padStart(5)}  ${what}${detail ? '  → ' + detail : ''}`);
 }
 const sha = (bytes) => createHash('sha256').update(bytes).digest('hex');
+/** Git's own name for a file's content: two files are the same exactly when it is the same. */
+const blobId = (bytes) => createHash('sha1').update(`blob ${bytes.length}\0`).update(bytes).digest('hex');
+const REPO = join(HERE, '..');
+const git = (...args) => execFileSync('git', args, { cwd: REPO, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], timeout: 90_000,
+  maxBuffer: 64 * 1024 * 1024, env: { ...process.env, GIT_TERMINAL_PROMPT: '0' } });
+/** The files of site/ in a commit of this repository, each with git's name for its content. Throws when this clone lacks the commit. */
+const siteIn = (commit) => new Map(git('ls-tree', '-r', '-z', `${commit}:site`).split('\0').filter(Boolean)
+  .map((line) => [line.slice(line.indexOf('\t') + 1), line.slice(0, line.indexOf('\t')).split(' ')[2]]));
 const serverNamedIn = (text) => /^const SERVER = '([^']*)';/m.exec(text)?.[1] ?? null;
 
 /** One GET that gives up after 20 seconds and tries once more, so that a single lost connection is not an alarm. */
@@ -68,6 +79,62 @@ function built(name, code) {
 }
 const walk = async (dir) => (await Promise.all((await readdir(dir, { withFileTypes: true }))
   .map((e) => (e.isDirectory() ? walk(join(dir, e.name)) : [join(dir, e.name)])))).flat();
+/**
+ * What this copy holds: every file of site/ with git's name for its content. A file that has not been changed here is
+ * read from the commit and not from the folder: a clone made on Windows usually has other line endings in the folder
+ * than in the commit, and it is the commit that gets published. A file that is being changed here is read from the
+ * folder, and so is every file of a copy that is not a clone.
+ */
+async function thisCopy() {
+  const names = (await walk(ROOT)).map((file) => relative(ROOT, file).split('\\').join('/')).sort();
+  let committed = new Map(), changed = null;
+  try {
+    if (git('rev-parse', '--show-prefix').trim() !== '') throw new Error('this folder is not the top of a clone');
+    committed = siteIn('HEAD');
+    changed = new Set([git('diff', '--name-only', '--no-renames', '-z', 'HEAD', '--', 'site'), git('ls-files', '-z', '--others', '--exclude-standard', '--', 'site')]
+      .flatMap((out) => out.split('\0').filter(Boolean)).map((path) => path.slice('site/'.length)));
+  } catch { /* no git here: the folder is all there is */ }
+  const mine = new Map();
+  for (const name of names) mine.set(name, changed && committed.has(name) && !changed.has(name) ? committed.get(name) : blobId(await readFile(join(ROOT, name))));
+  return mine;
+}
+/**
+ * Which commit of this repository the published site is, as far as the site says so: scripts/publish-pages.sh writes
+ * the commit to version.json beside the site. Gives { why } when the site names no commit that this clone can read.
+ * Otherwise the commit, the files online that are not that commit's (`off`), and whether this copy already contains the
+ * commit. Contained: this copy is that version or a later one, and a difference is something here that has not been
+ * published. Not contained: the site is ahead of this copy, as it is while a published change waits to be merged.
+ */
+async function publishedCommit(online, gone) {
+  const stamp = await get(SITE_URL + 'version.json?watch=' + Date.now());
+  if (stamp.status !== 200) return { why: 'the site carries no version.json to say which commit it is' };
+  let commit = null;
+  try { commit = JSON.parse(stamp.bytes.toString('utf8')).commit; } catch { /* not JSON */ }
+  if (typeof commit !== 'string' || !/^[0-9a-f]{40}$/.test(commit)) return { why: 'version.json online names no commit' };
+  let files, shallow = false;
+  try {
+    shallow = git('rev-parse', '--is-shallow-repository').trim() === 'true';
+    try { files = siteIn(commit); } catch { git('fetch', '--quiet', ...(shallow ? ['--depth', '1'] : []), 'origin', commit); files = siteIn(commit); }
+  } catch (err) {
+    const said = String(err.stderr || err.message).trim().split('\n').at(-1).slice(0, 140);
+    return { why: `version.json online names commit ${commit.slice(0, 7)}, which this clone could not read: ${said}` };
+  }
+  const off = [];
+  for (const [name, id] of files) {
+    if (!online.has(name) && !gone.has(name)) {
+      const there = await get(SITE_URL + name + '?watch=' + Date.now());
+      if (there.status === 200) online.set(name, blobId(there.bytes));
+    }
+    if (online.get(name) !== id) off.push(name);
+  }
+  for (const name of online.keys()) if (!files.has(name)) off.push(name);
+  let contained = true; // the stricter reading, unless the history shows otherwise
+  try {
+    if (shallow) git('fetch', '--quiet', '--unshallow', 'origin'); // a clone without history cannot tell what it contains
+    try { git('merge-base', '--is-ancestor', commit, 'HEAD'); } catch (err) { if (err.status === 1) contained = false; }
+  } catch { /* the history could not be completed: stay strict */ }
+  return { commit, count: files.size, off, contained };
+}
 
 // 1. The site: the first page, then every file of site/ and every file the published pages themselves ask for. The two
 // lists are the same until the site is published from another version than this copy, and then only the second one counts:
@@ -79,18 +146,20 @@ else note('ok', `the site answers at ${SITE_URL}`, `${front.ms} ms`);
 
 let publicConfig = null;
 if (front.status === 200) {
-  let code = '';
-  const different = [], gone = new Map(), asked = new Set(['model/model.json', ...asksFor('index.html', front.bytes.toString('utf8'))]);
-  const here = new Set((await walk(ROOT)).map((file) => relative(ROOT, file).split('\\').join('/')).sort()), seen = new Set();
-  for (let next = [...here]; next.length; next = [...asked].filter((name) => !seen.has(name))) {
+  let code = '', modelOnline = '';
+  const different = [], gone = new Map(), online = new Map(), asked = new Set(['model/model.json', ...asksFor('index.html', front.bytes.toString('utf8'))]);
+  const mine = await thisCopy(), seen = new Set();
+  for (let next = [...mine.keys()]; next.length; next = [...asked].filter((name) => !seen.has(name))) {
     for (const name of next) {
       seen.add(name);
       const there = await get(SITE_URL + name + '?watch=' + Date.now());
       if (there.status !== 200) { gone.set(name, there.error ?? 'HTTP ' + there.status); continue; }
+      online.set(name, blobId(there.bytes));
       if (name === 'config.js') publicConfig = there.bytes.toString('utf8');
+      if (name === 'model/model.json') modelOnline = sha(there.bytes).slice(0, 16) + '…';
       if (name.endsWith('.js')) code += there.bytes.toString('utf8') + '\n';
       if (/\.(html|css|js)$/.test(name)) for (const other of asksFor(name, there.bytes.toString('utf8'))) asked.add(other);
-      if (!here.has(name) || sha(there.bytes) !== sha(await readFile(join(ROOT, name)))) different.push(name);
+      if (online.get(name) !== mine.get(name)) different.push(name);
     }
   }
   const missing = [...gone.keys()].filter((name) => asked.has(name) || built(name, code) || gone.get(name) !== 'HTTP 404');
@@ -98,11 +167,27 @@ if (front.status === 200) {
   const loads = `all ${seen.size - gone.size + missing.length} files of the site load`;
   if (missing.length) note('FAIL', loads, missing.map((name) => `${name} (${gone.get(name)})`).join(', '));
   else note('ok', loads);
+  // When the published site is not this copy, it can still be this repository: a change that is published and waits to
+  // be merged looks exactly like that from the branch it will be merged into. If the site says which commit it is, every
+  // file of that commit is online unchanged, and this copy does not contain the commit yet, then nothing is wrong that
+  // a visitor would notice, and a model that differs is part of a warning about two versions. In every other case a
+  // model that differs is an alarm, as it was before the site said which commit it is.
+  const version = different.length ? await publishedCommit(online, gone) : null;
+  const some = (names) => `${names.slice(0, 6).join(', ')}${names.length > 6 ? ', …' : ''}`;
+  const short = version?.commit?.slice(0, 7), whole = Boolean(version?.commit) && !version.off.length, ahead = whole && !version.contained;
+  if (whole) note('ok', 'the published site is a commit of this repository', `${short}: all ${version.count} files of its site/ are online unchanged`);
+  else if (version?.commit) note('warn', 'the published site is the commit it names', `it names ${short}, and ${version.off.length} file(s) online are not that commit's (${some(version.off)})`);
   if (!missing.includes('model/model.json') && different.includes('model/model.json')) {
-    note('FAIL', 'the model online is the file in this repository', 'model/model.json differs: publish again (bash scripts/publish-pages.sh)');
-  } else if (!missing.length) note('ok', 'the model online is the file in this repository', sha(await readFile(join(ROOT, 'model/model.json'))).slice(0, 16) + '…');
-  const others = different.filter((name) => name !== 'model/model.json');
-  if (others.length) note('warn', 'the site online is the same as site/ here', `${others.length} file(s) differ (${others.slice(0, 6).join(', ')}${others.length > 6 ? ', …' : ''}): this copy of the repository and the published site are different versions`);
+    if (ahead) note('ok', 'the model online is a model of this repository', `${modelOnline}, the file of commit ${short}, which this copy does not contain yet`);
+    else note('FAIL', 'the model online is the file in this repository', 'model/model.json differs'
+      + (whole ? `. The site is commit ${short}, which this copy already contains, so the model here is the newer one` : version?.why ? `, and ${version.why}` : '')
+      + ': publish again (bash scripts/publish-pages.sh)');
+  } else if (!missing.length) note('ok', 'the model online is the file in this repository', modelOnline);
+  const others = ahead ? different : different.filter((name) => name !== 'model/model.json');
+  if (others.length) note('warn', 'the site online is the same as site/ here', `${others.length} file(s) differ (${some(others)}): `
+    + (ahead ? `the site was published from commit ${short}, which this copy does not contain yet. A change that is published and waits to be merged looks like this, and the warning ends with the merge`
+      : whole ? `the site is commit ${short}, which this copy already contains: what was changed here since then has not been published`
+        : 'this copy of the repository and the published site are different versions'));
   else if (!missing.length && !different.length) note('ok', 'the site online is the same as site/ here');
 }
 

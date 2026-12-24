@@ -22,7 +22,7 @@ Nothing else is needed for this mode. There is no server, no database and no bil
 
 **To prepare a month of appeals:** on **Who to ask**, set how many people you can ask, then click **Prepare appeals for all … people to ask** and **Download … messages to send (CSV)**. The file has one row per donor with their link and a short message. Send it with the email or WhatsApp tool you already use. The app sends nothing itself.
 
-**To change the wording or the demo animals:** edit the files in `site/` (for example `site/js/demo.js`), then ask a developer to run `bash scripts/publish-pages.sh`, which copies `site/` to the `gh-pages` branch.
+**To change the wording or the demo animals:** edit the files in `site/` (for example `site/js/demo.js`), then ask a developer to commit the change and run `bash scripts/publish-pages.sh`, which puts `site/` as it stands in that commit on the `gh-pages` branch.
 
 **If something breaks:** click **Reset the demo** at the bottom of any page. It clears the data kept in that browser (in server mode it also deletes that browser's demo space on the server).
 
@@ -61,13 +61,13 @@ Each of these needs a developer, and some need a lawyer or an accountant first (
 
 ## D. What to watch
 
-The repository carries its own watch. `scripts/monitor.mjs` reads the public site and the server's `/api/health` and nothing else, and GitHub runs it every hour (`.github/workflows/monitor.yml`). One run checks that the site answers, that every file of the site loads, that the model online is the file in the repository, that the server answers pages from the site, reaches its database and has its signing secret, and how much of the day's free allowance is used. A failed run shows red under the repository's **Actions** tab, with a table that says which check failed.
+The repository carries its own watch. `scripts/monitor.mjs` reads the public site and the server's `/api/health` and nothing else, and GitHub runs it every hour (`.github/workflows/monitor.yml`). One run checks that the site answers, that every file of the site loads, that the model online is a model of the repository, that the server answers pages from the site, reaches its database and has its signing secret, and how much of the day's free allowance is used. A failed run shows red under the repository's **Actions** tab, with a table that says which check failed.
 
 | What | Why | How | State on 24 December 2026, 02:30 Malaysia time |
 |---|---|---|---|
 | The site answers | Judges and donors must be able to open it | The hourly watch | **On `main` since 23 December 2026, 15:39 Malaysia time**, when the owner approved it. The run that the merge itself started passed on GitHub's machine (run 51278208995 under Actions): every check, the server answering that machine in 0.5 seconds. **It does not run every hour.** Of the first eleven slots, up to 02:17, GitHub started one, at 23:49 (run 51373542690). **That one run failed, and it was a false alarm:** `main` held an older version of the pages than the public site, and the watch reported three files of that older version as missing although nothing on the site asks for them. The site was up. The watch now checks what the published pages themselves ask for, and calls the rest a difference between two versions, which is a warning (`tests/monitor.test.mjs`). The corrected script has been on `main` since the owner approved the merge on 24 December 2026, 02:35 Malaysia time |
 | The server answers | In server mode nothing is recorded while it is down | The hourly watch, which says what it is in its `User-Agent`, as a `workers.dev` address requires | The same |
-| The model online is the notebook's export | A stale or damaged model file would rank the wrong people | The hourly watch compares the public file with the one in the repository, byte for byte | The same |
+| The model online is the notebook's export | A stale or damaged model file would rank the wrong people | The watch compares the public file with the one in the copy of the repository it runs from, byte for byte. Between a publish and its merge the site is ahead of `main`: the site names its commit in `version.json`, the watch checks every file online against that commit, and then says "two versions" in a warning. In every other case another model is an alarm | The same |
 | The day's free allowance | Past it the server stops until 08:00 Malaysia time | The hourly watch warns at 80% and fails at 100%; Cloudflare's dashboard has the billed counts | The same |
 | The server runs the code in the repository | A fix that is not deployed protects nobody | The hourly watch warns when the versions differ | **Not the same since 24 December 2026, 10:30 Malaysia time.** Online is 1.0.3, deployed by the owner at 07:45 that day. The repository holds 1.0.4 (one link per donor decided by the database, an answer for every link in a batch, no refund by a click after a payout). Until the owner deploys again the watch says so in a warning, and the pages work with 1.0.3 as before. 1.0.4 has run only on Cloudflare's local runtime during development, not on Cloudflare itself |
 | Spending | No paid service is used, so there is nothing to cap today | If a paid plan or a paid message service is added: a hard monthly limit and an alert, set in that service's own billing page, before the first message | Not needed yet |
@@ -75,13 +75,14 @@ The repository carries its own watch. `scripts/monitor.mjs` reads the public sit
 | Payments that arrived after their checkout had closed | The donor gets no receipt and the money is not counted until a person has looked: the app cannot know whether the provider kept or returned it | The same page, under review, with the provider's event beside it. Settle it in the payment provider's own dashboard | Manual. In the demo nothing can be settled, because no money moves |
 | Gifts kept for a rescuer's next bill | A gift that arrives after its bill was covered is not sent to the clinic and is not refunded by a click. It waits, whole, for that rescuer's next checked bill | The "Kept for a next bill" tab on the same page; when a next bill is checked the page offers to use the money for it | Manual. How long such money may wait, and what happens if no next bill comes, is a question for section E |
 
-Five things the owner should know about the watch:
+Six things the owner should know about the watch:
 
 1. **Who hears about a failure.** GitHub emails the person who created the workflow file or last changed its schedule, if that person's notification settings allow it (GitHub, Settings, Notifications, Actions). Whether it arrives can be told from the failed run of 23 December 2026, 23:49 Malaysia time: if the owner got an email about it that night, failures reach them. If not, they do not, and the Actions tab has to be opened once a week during the judging period.
 2. **It can stop by itself.** GitHub pauses a schedule in a public repository after 60 days without a commit, and writes to the owner first. Any commit, or the "Enable workflow" button under Actions, starts it again. This is from GitHub's documentation as the assistant knows it; the page was not opened during this project.
 3. **It is not exact.** GitHub starts scheduled runs late or drops them when it is busy; of the first eleven slots it kept one. Count on a check a few times a day, not on one an hour. One lost connection is retried once before it counts as a failure.
-4. **To run it by hand:** `node scripts/monitor.mjs`, or the "Run workflow" button under Actions, Monitor.
+4. **To run it by hand:** `node scripts/monitor.mjs` in a clone of the repository, on any system (it compares with the commit that is checked out, so the line endings that Git for Windows puts in the folder do not matter), or the "Run workflow" button under Actions, Monitor.
 5. **To have failures sent to the owner.** Every commit to the workflow file is recorded under the assistant's name, not the owner's account, and GitHub ties a schedule, and its emails, to the person who last changed it. If no email came, the owner can open `.github/workflows/monitor.yml` on github.com, press the pencil, change the minute in the `cron` line (for example 17 to 23) and commit to `main` under their own account. Whether this is enough has not been tried.
+6. **A warning that the site and this copy are two versions** is what the time between publishing a change and merging it looks like from `main`. It names the commit that is online and ends with the merge. If no merge is waiting, somebody published from a branch that was never merged: publish again from `main`, or merge that branch.
 
 ## E. Questions for local professionals
 
@@ -104,7 +105,7 @@ We are not lawyers or accountants. Please put these to people who are, in Malays
 
 The steps for the server come from Cloudflare's documentation (read 22 December 2026). The owner deployed the server with them on 23 December 2026. **Going back to an earlier version of the server and restoring its database have not been carried out.** The steps for the site are the ones used to publish the demo.
 
-**Update the site.** Change the files in `site/`, then run `bash scripts/publish-pages.sh` from the repository's main folder. The script runs the tests first and publishes nothing if one fails. The new version is usually online within a few minutes. Publishing does not touch what visitors have stored in their own browsers.
+**Update the site.** Change the files in `site/`, commit the change, then run `bash scripts/publish-pages.sh` from the repository's main folder. The script runs the tests first and publishes nothing if one fails, or while `site/` holds a change that is not committed: what is online is always a commit of the repository, and the script writes which one to `version.json` beside the site, where the watch reads it. The new version is usually online within a few minutes. Publishing does not touch what visitors have stored in their own browsers.
 
 **Go back to an earlier version of the site.** Undo the change in the repository (a developer runs `git revert` on the commit that made it), then run `bash scripts/publish-pages.sh` again.
 
