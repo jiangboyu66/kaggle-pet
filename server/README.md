@@ -80,7 +80,11 @@ npm run check-server -- https://second-gift.YOUR-SUBDOMAIN.workers.dev
 ```
 
 This starts one demo space, walks a gift through it (a link edited by hand, a made-up payment confirmation, six
-simultaneous "pay" clicks, a payout), checks every answer, and deletes the space again. All lines should say `ok`.
+simultaneous "pay" clicks, a payout), then tries the rules that came with version 1.0.4 (no refund by a click once
+the clinic was paid, one link when two requests for one donor arrive together, the same link when a request is sent
+again, a gift above its bill set aside whole), checks every answer, and deletes the space again. All 32 lines should
+say `ok`. A run writes about 160 database rows. A server that is a version behind fails the newer checks, and the
+script then says to deploy again.
 
 ## Connect the site
 

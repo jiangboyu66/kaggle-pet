@@ -58,7 +58,7 @@ Test 1: KDD Cup 1998, lapsed donors of a US veterans' organisation; fitted on 95
 
 ## Safeguards
 
-A bill needs a second person's check; one invoice, once. Payouts go only to the bill's clinic, never above the bill, never while the ledger's hash chain fails. A file without a consent column is preview-only until a named person records the basis. Limits apply per device, link and donor; large, instant or late payments wait for a person. The server enforces them, refuses a made-up payment confirmation, and its database refuses a second line for one payment or a second link for one donor (174 automated tests).
+A bill needs a second person's check; one invoice, once. Payouts go only to the bill's clinic, never above the bill, never while the ledger's hash chain fails. A file without a consent column is preview-only until a named person records the basis. Limits apply per device, link and donor; large, instant or late payments wait for a person. The server enforces them, refuses a made-up payment confirmation, and its database refuses a second line for one payment or a second link for one donor (177 automated tests).
 
 Scripted attacks: link replay blocked 297 of 300, card testing 146 of 150, slow large-amount bots held 100 of 100, honest pledges stopped 0 of 2,276. A patient bot paying ordinary amounts gets through; no human has tried.
 
