@@ -1,6 +1,6 @@
 {
  "name": "second-gift two-part model",
- "version": "1.2.0",
+ "version": "1.2.1",
  "trained_on": "KDD Cup 1998 learning set, 95,412 lapsed donors of a US national veterans' organisation",
  "features": [
   "recency_m",
@@ -932,6 +932,78 @@
       "lo99": -4,
       "hi99": 242,
       "verdict": "ahead, only just"
+     }
+    }
+   ],
+   "app_window": [
+    {
+     "donors": "everyone in the test half (the comparison above)",
+     "order": "ranked over the whole half",
+     "n": 25175,
+     "asked": 5035,
+     "share": 0.2,
+     "rule": 2727,
+     "blend": 2812,
+     "blend_minus_rule": {
+      "dollars": 85,
+      "lo": -57,
+      "hi": 205
+     }
+    },
+    {
+     "donors": "last gift 3 to 36 months before the letter (the app's window)",
+     "order": "ranked over the whole half, then cut",
+     "n": 19753,
+     "asked": 3950,
+     "share": 0.2,
+     "rule": 2710,
+     "blend": 2648,
+     "blend_minus_rule": {
+      "dollars": -62,
+      "lo": -202,
+      "hi": 98
+     }
+    },
+    {
+     "donors": "last gift 3 to 36 months before the letter (the app's window)",
+     "order": "cut, then ranked (what the app does)",
+     "n": 19753,
+     "asked": 3950,
+     "share": 0.2,
+     "rule": 2710,
+     "blend": 2648,
+     "blend_minus_rule": {
+      "dollars": -62,
+      "lo": -217,
+      "hi": 93
+     }
+    },
+    {
+     "donors": "last gift 4 to 36 months before the letter",
+     "order": "ranked over the whole half, then cut",
+     "n": 17851,
+     "asked": 3570,
+     "share": 0.2,
+     "rule": 2741,
+     "blend": 2711,
+     "blend_minus_rule": {
+      "dollars": -29,
+      "lo": -177,
+      "hi": 104
+     }
+    },
+    {
+     "donors": "last gift 4 to 36 months before the letter",
+     "order": "cut, then ranked (what the app does)",
+     "n": 17851,
+     "asked": 3570,
+     "share": 0.2,
+     "rule": 2741,
+     "blend": 2706,
+     "blend_minus_rule": {
+      "dollars": -35,
+      "lo": -176,
+      "hi": 117
      }
     }
    ]

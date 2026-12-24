@@ -268,7 +268,18 @@ table.compare td.name, table.compare th.name { white-space:normal; }
 table.compare td.num { white-space:nowrap; }
 table.compare td.num .small { white-space:normal; }
 /* On a phone the first column may break too, so the table still fits where the system font is a wide one. */
-@media (max-width:480px) { table.compare td:first-child, table.compare th:first-child { white-space:normal; } #scenarios { font-size:.8rem; } #scenarios th, #scenarios td { padding:.42rem .22rem; } }
+@media (max-width:480px) { table.compare td:first-child, table.compare th:first-child { white-space:normal; } }
+/* The cost table has four columns of figures. On a phone each label gets a line of its own and its four figures stand
+   in equal columns under it, so the table needs little more than 200px whatever font the phone uses. As one row of
+   five cells it fitted a 360px screen with under 2px to spare. The cells carry their table roles in the markup. */
+@media (max-width:480px) {
+  #scenarios, #scenarios thead, #scenarios tbody { display:block; }
+  #scenarios { font-size:.8rem; }
+  #scenarios tr { display:grid; grid-template-columns:repeat(4, minmax(0, 1fr)); border-bottom:1px solid var(--line); }
+  #scenarios th, #scenarios td { padding:.16rem .22rem .46rem; border-bottom:0; }
+  #scenarios .name { grid-column:1 / -1; padding:.46rem .22rem 0; }
+  #scenarios thead .name { color:var(--ink); }
+}
 /* The list in use next to the hand rule's: two columns of names that fit a phone. */
 table.side { table-layout:fixed; max-width:40rem; }
 table.side th, table.side td { white-space:normal; overflow-wrap:anywhere; padding-top:.45rem; padding-bottom:.45rem; }
