@@ -113,14 +113,25 @@ export function askLadder(lastGiftSen) {
  * @param {{id:string, gifts:{month:number, amount:number, date?:string}[], optedOut?:boolean, consent?:boolean|null}[]} donors
  *   amounts in ringgit; date is 'YYYY-MM-DD' when the log gives the day
  * @param {{todayMonth:number, today?:string, typicalGift:number, costPerAskSen:number, budget:number, preset?:object,
- *   mode?:'blend'|'model'|'rule', responseRate?:number}} opts
+ *   mode?:'blend'|'model'|'rule', responseRate?:number, responseAsks?:number, anywayShare?:number}} opts
  *   mode: 'blend' (default) ranks by the model's estimate and the largest past gift together; 'model' by the model's
  *   estimate after fees and message cost; 'rule' by the largest past gift alone. Without a model the mode is 'rule'.
+ *   The hand rule's order never uses the model: equal largest gifts go to the more recent giver, then to the id, so the
+ *   rule gives the same order with the model loaded and without it. Pass no model to get the hand rule with nothing
+ *   from the model at all; that is what the page sets its list against.
  *   Whenever the model is loaded, in every mode, a donor whose expected gift does not cover the message is skipped.
  *   responseRate: the share of past donors who give when asked, for this group and this channel (0.02 = 2 in 100).
  *   responseAsks: how many asks that share rests on, when known. With it, zero is an answer ("nobody gave") and not "no figure".
- *   The model's chances are rescaled so that their average over the file equals it. Leave it out to keep the level
- *   the model learned from the test data. Rescaling does not change the order of donors, only who is worth a paid message.
+ *   The model's chances are rescaled so that their average over the people who can be asked equals it. Leave it out to
+ *   keep the level the model learned from the test data. Rescaling does not change the order of donors, only who is
+ *   worth a paid message.
+ *   anywayShare: the share of such donors who give in a month with no ask, where the group has said so (0.008 = 0.8 in
+ *   100). With it, a paid message goes only to a donor for whom what the ask adds, the gift less that share of it, is
+ *   expected to cover the message. It changes nothing on a free channel.
+ *
+ * Who may be asked is settled before anything is compared. A donor who cannot be asked (no consent, opted out, gave too
+ * recently, silent for too long) therefore changes nothing for anybody else: adding such a donor to the file moves no
+ * one's place and no one's figures.
  * @returns {object[]} one row per donor, best first
  */
 export function planAsks(model, donors, opts) {
@@ -149,7 +160,9 @@ export function planAsks(model, donors, opts) {
     return row;
   });
 
-  const scored = rows.filter((r) => r.modelChance !== undefined);
+  const unsettled = rows.filter((r) => !r.settled);
+  const open = unsettled.filter((r) => !r.tooRecent && !(r.recency > LONG_LAPSED_MONTHS)), resting = unsettled.filter((r) => r.tooRecent || r.recency > LONG_LAPSED_MONTHS);
+  const scored = open.filter((r) => r.modelChance !== undefined);
   const meanChance = scored.length ? scored.reduce((t, r) => t + r.modelChance, 0) / scored.length : 0;
   // The group's own level, where they gave one. A figure that rests on a known number of asks is pulled towards the
   // model's level by half a gift, as in `responseLevel`: "0 gifts of 100 asks" lowers every chance and makes none of them zero.
@@ -158,29 +171,42 @@ export function planAsks(model, donors, opts) {
   const level = typed === null || !(meanChance > 0) || !(typed > 0 || sample > 0) ? null
     : sample ? (typed * sample + LEVEL_PRIOR_GIFTS) / (sample + LEVEL_PRIOR_GIFTS / meanChance) : typed;
   const scale = level === null ? 1 : level / meanChance;
-  for (const row of scored) {
+  const anyway = opts.costPerAskSen > 0 && Number.isFinite(opts.anywayShare) && opts.anywayShare > 0 ? Math.min(1, opts.anywayShare) : 0;
+  for (const row of unsettled) {
+    if (row.modelChance === undefined) continue;
     row.chance = Math.min(1, row.modelChance * scale);
     row.expectedSen = row.chance * row.sizeSen;
     row.netSen = row.expectedSen * (1 - row.rail.feeShare) - opts.costPerAskSen;
+    // What the ask itself is expected to add: the gift, less the part of it that would have come with no ask, less the message.
+    if (anyway) row.addedNetSen = Math.max(0, row.chance - anyway) * row.sizeSen * (1 - row.rail.feeShare) - opts.costPerAskSen;
   }
 
   let asked = 0;
-  const open = rows.filter((r) => !r.settled);
+  const byId = (a, b) => (String(a.id) < String(b.id) ? -1 : String(a.id) > String(b.id) ? 1 : 0);
+  // The hand rule's own order: largest past gift, then the more recent giver, then the id. Nothing in it is the model's.
+  const byRule = (a, b) => b.ruleScore - a.ruleScore || b.lastMonth - a.lastMonth || byId(a, b);
   const blended = mode === 'blend' ? blendScores(open.map((r) => r.expectedSen), open.map((r) => r.ruleScore), model.blend_weight ?? 0.5) : null;
   const ranked = open.map((r, i) => ({ ...r, rank: mode === 'blend' ? blended[i] : mode === 'model' ? r.netSen : r.ruleScore }))
-    // Ties go to the larger expected gift, then to the id, so the same donors give the same list in any file order.
-    .sort((a, b) => b.rank - a.rank || (b.netSen ?? 0) - (a.netSen ?? 0) || (String(a.id) < String(b.id) ? -1 : String(a.id) > String(b.id) ? 1 : 0));
-  for (const row of ranked) {
+    // Ties under the model's rankings go to the larger expected gift, then to the id. Either way the same donors give
+    // the same list in any file order.
+    .sort(mode === 'rule' ? byRule : (a, b) => b.rank - a.rank || (b.netSen ?? 0) - (a.netSen ?? 0) || byId(a, b));
+  for (const row of resting) {
     if (row.tooRecent) {
       row.decision = 'too_recent';
       row.reason = row.daysAgo !== null ? `Gave ${row.daysAgo === 0 ? 'today' : row.daysAgo === 1 ? 'yesterday' : row.daysAgo + ' days ago'}. Nobody is asked again within ${TOO_RECENT_DAYS} days of a gift. Thank them instead.`
         : `Gave within the last ${TOO_RECENT_MONTHS} months. Thank them instead.`;
-    } else if (row.recency > LONG_LAPSED_MONTHS) {
+    } else {
       row.decision = 'long_lapsed';
       row.reason = `Last gave more than ${LONG_LAPSED_MONTHS / 12} years ago. The model was tested on last gifts 4 to 27 months old, so it has nothing to say about this donor.`;
-    } else if (row.netSen !== undefined && row.netSen <= 0) {
+    }
+  }
+  for (const row of ranked) {
+    if (row.netSen !== undefined && row.netSen <= 0) {
       row.decision = 'not_worth_it';
       row.reason = 'The expected gift after fees is below what this message costs to send.';
+    } else if (row.addedNetSen !== undefined && row.addedNetSen <= 0) {
+      row.decision = 'not_worth_it'; row.addsTooLittle = true;
+      row.reason = 'Some donors like this one give with no ask, by the figure you entered. What a paid message is expected to add on top of that is below what it costs to send.';
     } else if (asked >= opts.budget) {
       row.decision = 'over_budget';
       row.reason = 'Worth asking, but beyond the number of people you set for this month.';
@@ -193,7 +219,7 @@ export function planAsks(model, donors, opts) {
   }
   // People to ask come first, then the rest grouped by reason. Within a group the best stay on top.
   const group = { ask: 0, over_budget: 1, not_worth_it: 2, long_lapsed: 3, too_recent: 4, opted_out: 5, no_consent: 6, no_history: 7 };
-  return [...ranked, ...rows.filter((r) => r.settled)]
+  return [...ranked, ...resting.sort(byRule), ...rows.filter((r) => r.settled)]
     .map((r, i) => ({ ...r, mode, hasModel: !!model, order: i, responseScale: scale, meanModelChance: meanChance, levelUsed: level }))
     .sort((x, y) => group[x.decision] - group[y.decision] || x.order - y.order);
 }

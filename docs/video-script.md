@@ -4,7 +4,7 @@
 
 `scripts/make-walkthrough.mjs` films the product as it runs and writes `walkthrough.mp4`: 2 minutes 48 seconds, 1920×1080, no sound, with the words below shown as captions under the picture. Run it with `npm run film -- <folder>` (it needs Chrome and ffmpeg). With `BASE=<address of the public demo>` it films the public demo, after checking that the demo serves exactly the files in `site/`.
 
-The film of 24 December 2026 was shot that way at 07:16 Malaysia time, against https://jiangboyu66.github.io/kaggle-pet/, so the address bar and the appeal link in the picture are the public ones. The demo was in server mode: the link in the picture was signed by the deployed server, the simulated bank ran there, and the ledger lines were read from its database.
+The film of 24 December 2026 was shot that way at 10:53 Malaysia time, after the changes a re-test asked for were published (the words are those of the 07:16 film; the pages are the newer ones), against https://jiangboyu66.github.io/kaggle-pet/, so the address bar and the appeal link in the picture are the public ones. The demo was in server mode: the link in the picture was signed by the deployed server, the simulated bank ran there, and the ledger lines were read from its database.
 
 Everything the product shows in the film is real: a browser opens the pages, clicks, types and pays through the simulated checkout, and each picture is a screenshot of that browser. The film adds only its own frame: the caption band, the pointer, the outline of a phone, the bubble around the message the app wrote, one chart copied from the notebook, the cost table read from `docs/writeup.md`, and the closing card with one of the site's photographs.
 

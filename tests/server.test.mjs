@@ -277,6 +277,102 @@ test('refunds: a full refund is recorded once, and only before the money has lef
   assert.equal((await command(s, other, 'refund', [p.json.payment.paymentId])).status, 404, 'not from another space');
   const q = await pledge(s, other.token, {}, { ip: '198.51.100.77' });
   assert.match((await command(s, other, 'refund', [q.json.payment.paymentId])).json.error, /has not been paid/);
+
+  // Once the clinic has been paid from a gift, a refund is not a click any more. The bank is not told to refund, so
+  // it and the ledger keep saying the same thing: before this check the bank said "refunded" and the ledger "paid out".
+  await settle(s, other.token, q.json.payment.paymentId);
+  assert.equal((await command(s, other, 'disburse', [q.donationId, { payee: 'Klinik Haiwan Contoh Tiga', payoutRef: 'TT-9' }])).status, 200);
+  const late = await command(s, other, 'refund', [q.json.payment.paymentId]);
+  assert.deepEqual([late.status, late.json.code], [409, 'rule']);
+  assert.match(late.json.error, /already been paid to the clinic, so it cannot be refunded from here/);
+  assert.deepEqual(types(await ledgerOf(s, other)), ['pledged', 'paid', 'allocated', 'disbursed'], 'no flag, no refund line');
+  assert.equal(s.db.raw.prepare('SELECT body FROM payments WHERE id = ?').all(q.json.payment.paymentId).map((r) => JSON.parse(r.body).status)[0], 'succeeded', 'the bank still holds the payment as paid');
+});
+
+test('a gift its bill turns out not to need is set aside on the server, and cannot be refunded by a click', async () => {
+  const s = setup();
+  const sp = await spaceWithAppeal(s, { ladder: [5000, 10000, 20000] });         // Kopi's bill is RM 180
+  const two = await addAppeal(s, sp, { donorId: 'D-002' });
+  // Two donors open their checkouts while the bill still needs money, and both pay. A third finds the bill covered.
+  const first = await pledge(s, sp.token, { giftSen: 20000 }), second = await pledge(s, two.token, { giftSen: 2000 });
+  await settle(s, sp.token, first.json.payment.paymentId);
+  await settle(s, two.token, second.json.payment.paymentId);
+  const three = await addAppeal(s, sp, { donorId: 'D-003' });
+  assert.deepEqual([(await pledge(s, three.token)).json.code, types(await ledgerOf(s, sp))], ['covered', ['pledged', 'pledged', 'paid', 'allocated', 'paid', 'allocated']]);
+  assert.equal((await command(s, sp, 'disburse', [first.donationId, { payee: 'Klinik Haiwan Contoh Tiga', payoutRef: 'TT-1' }])).status, 200);
+  const entries = await ledgerOf(s, sp);
+  assert.deepEqual(types(entries).slice(-2), ['disbursed', 'kept'], 'the payout and the set-aside line are stored together');
+  const copy = new Ledger({ store: new MemoryStore(entries), secret: 'unused', bills: DEMO_BILLS });
+  const b = copy.bills()['bill-kopi'];
+  assert.deepEqual([b.disbursedSen, b.heldSen, b.disbursedSen + b.heldSen === b.netSen], [18000, 19875 - 18000 + 1970, true], 'RM 200 by online banking is RM 198.75 after the fee, RM 20 by QR is RM 19.70');
+  assert.equal((await copy.verify()).ok, true);
+  const no = await command(s, sp, 'refund', [second.json.payment.paymentId]);
+  assert.deepEqual([no.status, /set aside for the rescuer’s next bill/.test(no.json.error)], [409, true]);
+  // The donor's own page is told the same.
+  assert.deepEqual(types((await openLink(s, two.token)).json.entries.filter((e) => e.donationId === second.donationId)), ['pledged', 'paid', 'allocated', 'kept']);
+});
+
+test('one donor, one link: requests at the same moment, a request sent again, and a database that stops half way', async () => {
+  const s = setup();
+  const sp = (await s.call('POST', '/api/spaces')).json;
+  const make = (list, more = {}) => s.call('POST', `/api/spaces/${sp.space}/appeals`, { key: sp.adminKey, body: { appeals: list, ...more } });
+  const link = (donorId, appealId = id('ap')) => ({ appealId, donorId, billId: 'bill-oyen', ladder: [2000] });
+  const rows = () => s.db.raw.prepare('SELECT id, donor_id FROM appeals WHERE space = ? AND withdrawn_at IS NULL').all(sp.space);
+
+  // Two requests for the same donor arrive together, each with its own link id. Both read "not asked yet"; the database lets one in.
+  const [x, y] = await Promise.all([make([link('D-1')]), make([link('D-1')])]);
+  const answers = [x.json.results[0], y.json.results[0]];
+  assert.deepEqual([x.status, y.status, answers.filter((r) => r.token).length], [200, 200, 1]);
+  assert.equal(answers.find((r) => !r.token).error, 'This donor was already asked in the last 30 days.');
+  assert.equal(rows().length, 1);
+  assert.equal((await openLink(s, answers.find((r) => r.token).token)).status, 200, 'the link that was signed is the one on file');
+
+  // The same request sent again (the answer was lost on the way) gives the same links and stores nothing.
+  const batch = Array.from({ length: 3 }, (_, i) => link(`D-1${i}`));
+  const once = await make(batch);
+  s.clock.skip(5 * MIN);
+  const again = await make(batch);
+  assert.deepEqual(again.json.results.map((r) => [r.appealId, r.createdAt, r.repeated, !!r.token]), once.json.results.map((r) => [r.appealId, r.createdAt, true, true]));
+  assert.equal(rows().length, 4);
+  const read = (token) => JSON.parse(Buffer.from(token.split('.')[0], 'base64url'));
+  assert.equal(read(again.json.results[0].token).expires, read(once.json.results[0].token).expires, 'a repeated link does not live longer');
+  // Asking which links are on file stores nothing, whatever is sent.
+  const known = await make([batch[0], link('D-77')], { recover: true });
+  assert.deepEqual(known.json.results.map((r) => [!!r.token, r.missing ?? false]), [[true, false], [false, true]]);
+  assert.equal(rows().length, 4);
+  // A link id cannot be moved to another donor, and cannot be used twice in one request.
+  assert.equal((await make([{ ...batch[0], donorId: 'D-88' }])).json.results[0].error, 'This link id is already in use for another donor or bill.');
+  const twice = await make([link('D-20', 'ap_sameid01'), link('D-21', 'ap_sameid01')]);
+  assert.deepEqual(twice.json.results.map((r) => r.error ?? 'signed'), ['signed', 'This link id appears twice in the request. Each link needs its own id.']);
+
+  // 41 links whose last id repeats the first: the other 40 are made and each is answered for. Before, the answer was
+  // "Nothing new was created" although 40 had been stored.
+  const many = Array.from({ length: 40 }, (_, i) => link(`D-3${String(i).padStart(2, '0')}`));
+  const r41 = await make([...many, { ...link('D-399'), appealId: many[0].appealId }]);
+  assert.deepEqual([r41.status, r41.json.results.filter((r) => r.token).length, r41.json.results.at(-1).error], [200, 40, 'This link id appears twice in the request. Each link needs its own id.']);
+  assert.equal(rows().length, 45);
+
+  // The database stops answering after the first 40 of 60 are stored. The answer says which 40 exist; sending the
+  // same request again makes the other 20 and nothing twice.
+  s.clock.skip(61 * MIN);
+  const sixty = Array.from({ length: 60 }, (_, i) => link(`D-5${String(i).padStart(2, '0')}`));
+  const real = s.db.batch;
+  let chunks = 0;
+  s.db.batch = async (list) => { if (list.some((q) => /INTO appeals/.test(q.sql)) && ++chunks === 2) throw new Error('D1_ERROR: the database is not answering'); return real(list); };
+  const half = await make(sixty);
+  s.db.batch = real;
+  assert.deepEqual([half.status, half.json.results.filter((r) => r.token).length, half.json.results.filter((r) => /stopped answering before this link was stored/.test(r.error ?? '')).length], [200, 40, 20]);
+  assert.equal(rows().length, 85);
+  const rest = await make(sixty);
+  assert.deepEqual([rest.json.results.filter((r) => r.token).length, rest.json.results.filter((r) => r.repeated).length], [60, 40]);
+  assert.equal(rows().length, 105);
+  assert.equal(new Set(rows().map((r) => r.donor_id)).size, 105, 'no donor has two links');
+
+  // A link that was taken back cannot come back under its old id.
+  const gone = sixty[0].appealId;
+  assert.deepEqual((await s.call('POST', `/api/spaces/${sp.space}/appeals/withdraw`, { key: sp.adminKey, body: { appealIds: [gone] } })).json.withdrawn, [gone]);
+  assert.equal((await make([sixty[0]])).json.results[0].error, 'This link id was used before. Make the link again to give it a new id.');
+  assert.equal((await make([link(sixty[0].donorId)])).json.results[0].error, undefined, 'under a new id the donor can be asked again');
 });
 
 test('limits are counted on the server: per network address within a space, per link, and after failed payments', async () => {

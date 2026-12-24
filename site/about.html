@@ -21,6 +21,7 @@
 <link rel="modulepreload" href="js/core/model.js">
 <link rel="modulepreload" href="js/core/payments.js">
 <link rel="modulepreload" href="js/core/rules.js">
+<link rel="modulepreload" href="js/core/store.js">
 <link rel="modulepreload" href="js/demo.js">
 <link rel="modulepreload" href="js/remote.js">
 <link rel="modulepreload" href="js/ui/menu.js">
@@ -125,9 +126,11 @@
       <li>A bill takes gifts only after a second person has checked it. Names are compared without regard to capitals, spaces or punctuation. The same clinic invoice cannot be added twice, an invoice that was turned down comes back to the checker with a warning, and a rescuer can have at most three unpaid bills at a time.</li>
       <li>Money is paid out only to the clinic named on the bill, never to a person, never above the bill, and not at all while the ledger fails its own check.</li>
       <li>A bill is what the clinic is still owed. An invoice that is already paid in full cannot be added, and gifts never pay back somebody who paid before: the checker confirms the unpaid amount with the clinic, and money leaves only to the clinic.</li>
-      <li>A gift that arrives above the bill is shown to the donor before they pay, kept on the ledger as surplus, and held for the same rescuer’s next bill. Once the first bill’s payout is recorded, a named person can move that money to the rescuer’s next checked bill. The move is a ledger entry, and the donor’s page shows where the money went.</li>
+      <li>A gift that arrives above the bill is shown to the donor before they pay, kept on the ledger as surplus, and held for the same rescuer’s next bill. Once the first bill’s payout is recorded, a named person can move that money to the rescuer’s next checked bill. The move is a ledger entry, and the donor’s page shows where the money went. When two people pay for one bill at the same moment, the later gift can arrive after the bill is covered. Once the clinic has been paid, such a gift is kept whole for that next bill, by a ledger entry of its own, and its donor’s page says so.</li>
+      <li>A gift that has been paid out to the clinic, or kept for the next bill, cannot be refunded from these pages. A refund that the bank itself makes arrives as a question for a person, like every payment event that does not fit.</li>
       <li>Only people on record as having agreed to be contacted are asked. In a file with a consent column, an empty or unclear cell is not a yes. A donor’s “don’t ask me again” is a ledger entry the list obeys.</li>
-      <li>Appeal links are signed. A link edited to point at another bill or donor is refused.</li>
+      <li>Appeal links are signed. A link edited to point at another bill or donor is refused. A donor gets one link in 30 days; when a server keeps the ledger, the database itself enforces this, so two requests at the same moment cannot give one person two links. After 30 days a link takes no gift, no message goes out for it, and the person can be asked again.</li>
+      <li>A checkout left open for more than 30 minutes is closed. A payment that comes in after that is not counted by itself and gets no receipt: the donor is told that it waits for a person, and not to pay again.</li>
       <li>A payment confirmation counts only if it carries a valid signature made in the last five minutes, is in ringgit, names the collecting account and matches the amount that was pledged. The same confirmation delivered twice is counted once. One that does not fit goes to a person and moves no money.</li>
       <li>Limits per device and per link stop scripted pledges. When a server keeps the ledger it also keeps the counters, per network address within one organisation’s ledger, where a page cannot clear them. Very large, instant or out-of-range gifts wait for a person, and do not count towards the bill until that person has looked. A donor who goes back to change the amount does not use the link up.</li>
       <li>Every ledger entry carries the fingerprint of the one before it, so a later edit is detectable. Try it on the ledger page.</li>
@@ -250,6 +253,14 @@ loadModel().then((m) => {
       ahead.length ? ` and ahead at the top ${list(ahead)}` : '',
       behind.length ? '. So ranking by both is safer than the model alone, but it is not a guarantee on every kind of file.' : '.'));
   }
+  // A second cut made afterwards: the donors this app would actually ask (last gift 90 days to 36 months back).
+  const looks = v.blend.app_window ?? [], own = looks.find((x) => /what the app does/.test(x.order) && /3 to 36/.test(x.donors)), all = looks.find((x) => /whole half$/.test(x.order));
+  if (own) {
+    const d = own.blend_minus_rule, w = verdict(d), turned = all && Math.sign(all.blend_minus_rule.dollars) !== Math.sign(d.dollars);
+    $('#second').append(h('p', { id: 'app-window' }, `A second cut, asked for by a re-test of these results and not a planned test either: this app asks only people whose last gift is between 90 days and 36 months old. Among the ${own.n.toLocaleString('en')} such donors in the half shown above, with the top 20% asked, the two together raised ${usd(own.blend)} per 1,000 asks and the hand rule ${usd(own.rule)}: a difference of ${usd(d.dollars)} (95% interval ${usd(d.lo)} to ${usd(d.hi)}). `,
+      w === 'no clear difference' ? `${turned ? 'The difference points the other way than over the whole half, and its' : 'Its'} interval includes zero. On the donors this app would ask at that charity, the order in use cannot be called better or worse than the hand rule.`
+        : /^behind/.test(w) ? 'On the donors this app would ask at that charity, the hand rule did better.' : 'On the donors this app would ask at that charity, the order in use did better.'));
+  }
   const ratio = v.second_organisation?.level_ratio;
   if (ratio) $('#level-note').textContent = `The second charity’s donors answered at ${Math.round(100 * ratio)}% of the rate the model expected.`;
 }).catch(() => { for (const id of ['#validation', '#second']) fill($(id), h('p', { class: 'note warn' }, 'The results could not be loaded. They are in the notebook.')); });
@@ -260,12 +271,13 @@ fetch('model/scenarios.json').then((r) => { if (!r.ok) throw new Error(String(r.
   const ringgit = (sen) => (sen < 0 ? '−' : '') + (Math.abs(sen) / 100).toLocaleString('en-MY', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   const run = (c) => scenario({ asked: c.args.asked, openShare: c.args.open_share, payShare: c.args.pay_share, giftSen: 100 * c.args.gift_rm, feeShare: c.args.fee_share, refundShare: c.args.refund_share, costPerAskSen: 100 * c.args.message_rm, naturalShare: c.args.natural_share });
   const names = [...new Set(file.cases.map((c) => c.case))], of = (name, channel) => file.cases.find((c) => c.case === name && c.channel === channel), free = names.map((n) => of(n, 'no message cost'));
-  const line = (label, cells, strong) => h('tr', {}, h(strong ? 'th' : 'td', { class: 'name', scope: strong ? 'row' : null }, label), cells.map((text) => h('td', { class: 'num' }, strong ? h('strong', {}, text) : text)));
+  // Every part says what it is: on a phone the rows are laid out as grids, and a browser then forgets what a table tag meant.
+  const line = (label, cells, strong) => h('tr', { role: 'row' }, h(strong ? 'th' : 'td', { class: 'name', scope: strong ? 'row' : null, role: 'rowheader' }, label), cells.map((text) => h('td', { class: 'num', role: 'cell' }, strong ? h('strong', {}, text) : text)));
   const natural = of(names[0], 'WhatsApp').args.natural_share, even = run(of('Mid', 'WhatsApp')).breakEvenResponse;
   fill($('#cost-table'),
-    h('div', { class: 'table-wrap' }, h('table', { class: 'compare', id: 'scenarios' },
-      h('thead', {}, h('tr', {}, h('th', { class: 'name' }, 'One month, in RM'), names.map((n) => h('th', { class: 'num' }, n)))),
-      h('tbody', {},
+    h('div', { class: 'table-wrap' }, h('table', { class: 'compare', id: 'scenarios', role: 'table' },
+      h('thead', { role: 'rowgroup' }, h('tr', { role: 'row' }, h('th', { class: 'name', role: 'columnheader' }, 'One month, in RM'), names.map((n) => h('th', { class: 'num', role: 'columnheader' }, n)))),
+      h('tbody', { role: 'rowgroup' },
         line('Open the link', free.map((c) => `${Number((100 * c.args.open_share).toFixed(2))}%`)),
         line('Gifts per 100 asks', free.map((c) => String(Number((100 * run(c).response).toFixed(2))))),
         line('Average gift', free.map((c) => ringgit(100 * c.args.gift_rm))),
@@ -276,7 +288,7 @@ fetch('model/scenarios.json').then((r) => { if (!r.ok) throw new Error(String(r.
         line('Left, sent by WhatsApp', names.map((n) => ringgit(run(of(n, 'WhatsApp')).netSen)), true),
         line('Of that, caused by the ask', names.map((n) => ringgit(run(of(n, 'WhatsApp')).extraNetSen)))))),
     h('p', { class: 'small' }, `A WhatsApp message is counted at RM 0.35, an email at almost nothing. The last line counts only gifts that would not have come without the ask, if ${Number((100 * natural).toFixed(1))} in 100 of the people asked would have given that month anyway; where fewer than that give at all, the ask brought in only its own cost.`),
-    h('p', { class: 'small' }, `Every share and price in this table is an assumption or comes from a source outside Malaysia; the write-up marks which. A paid message at RM 0.35 pays for itself only when more than ${Number((100 * even).toFixed(2))} in 100 people give a RM 30 gift because they were asked. In the Floor case the project is not worth running, and the last line shows that a paid message can lose money even in the Mid case. That is why the app leaves out anyone who is not expected to repay their message, and why email is the default. On the first page a group can type how many of 100 such donors give with no ask at all; the list then shows what its asks add without them, and says so where that is a loss.`));
+    h('p', { class: 'small' }, `Every share and price in this table is an assumption or comes from a source outside Malaysia; the write-up marks which. A paid message at RM 0.35 pays for itself only when more than ${Number((100 * even).toFixed(2))} in 100 people give a RM 30 gift because they were asked. In the Floor case the project is not worth running, and the last line shows that a paid message can lose money even in the Mid case. That is why the app leaves out anyone who is not expected to repay their message, and why email is the default. On the first page a group can type how many of 100 such donors give with no ask at all; the list then shows what its asks add without them, and a paid message goes only to people for whom it is expected to add more than it costs.`));
 }).catch(() => fill($('#cost-table'), h('p', { class: 'note warn' }, 'The cost scenarios could not be loaded. They are in the write-up and the notebook.')));
 </script>
 <noscript><p style="padding:1rem">This page needs JavaScript to show the results table.</p></noscript>

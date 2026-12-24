@@ -615,3 +615,100 @@ test('events out of order never move money: success after failure, refund before
   assert.equal((await b.ledger.applyCallback(second.rawBody, second.signature, second.timestamp)).status, 'review', 'a different event claiming the same payment again');
   assert.equal(b.ledger.entries().filter((e) => e.type === 'paid').length, 1);
 });
+
+test('a gift its bill no longer needs is set aside whole, and all the money above the bill can be carried on', async () => {
+  // The case a reviewer reported: a RM 320 bill, RM 322 by online banking (flat fee RM 1.25) and then RM 20 by QR (1.5%).
+  const bella = { id: 'bella', animal: 'Bella', kind: 'dog', need: 'Surgery', clinic: 'Klinik Satu', invoiceNo: 'B-1', rescuer: 'Aina', totalSen: 32000 };
+  const next = { id: 'next', animal: 'Oyen', kind: 'cat', need: 'Dental', clinic: 'Klinik Dua', invoiceNo: 'B-2', rescuer: 'Aina', totalSen: 50000 };
+  const { ledger, provider } = strictSetup([bella, next]);
+  const give = async (id, billId, amountSen, rail) => {
+    await ledger.pledge({ donationId: id, amountSen, donorId: id, appealId: 'ap-' + id, billId, rail });
+    const pay = await provider.createPayment({ intentId: id, amountSen, rail });
+    const cb = await provider.simulate(pay.paymentId);
+    await ledger.applyCallback(cb.rawBody, cb.signature, cb.timestamp);
+    await ledger.allocate(id, billId);
+    return pay;
+  };
+  await give('g1', 'bella', 32200, 'fpx');
+  const second = await give('g2', 'bella', 2000, 'duitnow_qr');
+  let b = ledger.bills().bella;
+  assert.deepEqual([b.netSen, b.shares.g1, b.shares.g2, b.surplusSen, b.heldSen], [34045, 32000, 0, 2045, 0]);
+  assert.equal(ledger.state('g2'), 'allocated', 'until the clinic is paid the second gift could still be needed, so it waits');
+
+  const paid = await ledger.disburse('g1', { payee: 'Klinik Satu', payoutRef: 'P1' });
+  assert.deepEqual([paid.paidOutSen, paid.surplusSen], [32000, 75]);
+  const lines = ledger.entries().filter((e) => e.donationId === 'g2').map((e) => e.type);
+  assert.deepEqual(lines, ['pledged', 'paid', 'allocated', 'kept'], 'the payout that completes the bill sets the other gift aside in the same step');
+  const kept = ledger.entries().at(-1);
+  assert.deepEqual([kept.type, kept.billId, kept.amountSen, kept.surplusSen, kept.payee], ['kept', 'bella', 2000, 1970, undefined], 'no payout is written for it');
+  b = ledger.bills().bella;
+  assert.deepEqual([b.disbursedSen, b.allocatedSen, b.surplusSen, b.heldSen, b.shares], [32000, 0, 2045, 2045, {}]);
+  assert.equal(b.disbursedSen + b.heldSen, b.netSen, 'every sen is at the clinic or free for the next bill: nothing is stranded');
+
+  // A set-aside gift is final. It cannot be paid out, refunded by a bank event, or set aside twice.
+  await assert.rejects(ledger.disburse('g2', { payee: 'Klinik Satu', payoutRef: 'P2' }), /is kept cannot become disbursed/);
+  const refund = await provider.simulate(second.paymentId, 'refunded');
+  assert.equal((await ledger.applyCallback(refund.rawBody, refund.signature, refund.timestamp)).status, 'review', 'a refund the bank made anyway goes to a person');
+  assert.equal(ledger.state('g2'), 'kept');
+  assert.match(Ledger.refundRefusal(ledger.entries(), 'g2'), /set aside for the rescuer’s next bill/);
+  assert.match(Ledger.refundRefusal(ledger.entries(), 'g1'), /already been paid to the clinic/);
+  assert.equal(await ledger.expirePledges(30 * 60_000), 0, 'the routine pass finds nothing more to do');
+
+  const moved = await ledger.carry('bella', 'next', { by: 'Officer' });
+  assert.equal(moved.amountSen, 2045, 'all of it moves, not only the RM 0.75 left over from the first gift');
+  await assert.rejects(ledger.carry('bella', 'next', { by: 'Officer' }), /Nothing from Bella/);
+  const all = ledger.bills();
+  assert.deepEqual([all.bella.heldSen, all.bella.carriedOutSen, all.next.carriedInSen, all.next.countedSen], [0, 2045, 2045, 2045]);
+
+  // A gift that is paid after the clinic has its money is set aside the moment it is assigned.
+  await give('g3', 'bella', 1000, 'duitnow_qr');
+  assert.equal(ledger.state('g3'), 'kept');
+  assert.equal(ledger.bills().bella.heldSen, 985);
+  assert.equal(Ledger.giftsByDonor(ledger.entries()).get('g3').length, 1, 'it still counts as a gift from that donor');
+  assert.equal((await ledger.verify()).ok, true);
+});
+
+test('gifts are set aside only once the bill is covered by money that is final, in any order of payouts', async () => {
+  const bill = { id: 'b', animal: 'Kopi', kind: 'cat', need: 'Medicine', clinic: 'Klinik Satu', invoiceNo: 'K-9', rescuer: 'Aina', totalSen: 18000 };
+  const { ledger, provider } = strictSetup([bill]);
+  for (const id of ['g1', 'g2', 'g3']) {
+    await ledger.pledge({ donationId: id, amountSen: 10000, donorId: id, appealId: 'ap-' + id, billId: 'b', rail: 'duitnow_qr' });
+    const pay = await provider.createPayment({ intentId: id, amountSen: 10000, rail: 'duitnow_qr' });
+    const cb = await provider.simulate(pay.paymentId);
+    await ledger.applyCallback(cb.rawBody, cb.signature, cb.timestamp);
+    await ledger.allocate(id, 'b');
+  }
+  assert.deepEqual(Ledger.spareGifts(ledger.entries(), ledger.registry()), [], 'nothing has been paid out, so nothing is spare yet');
+  // The last gift is paid out first: the order of payouts is the organisation's choice.
+  await ledger.disburse('g3', { payee: 'Klinik Satu', payoutRef: 'P1' });
+  assert.deepEqual(['g1', 'g2', 'g3'].map((id) => ledger.state(id)), ['allocated', 'allocated', 'disbursed'], 'RM 98.50 of RM 180 is paid: the others are still needed');
+  const last = await ledger.disburse('g1', { payee: 'Klinik Satu', payoutRef: 'P1' });
+  assert.deepEqual([last.paidOutSen, last.surplusSen], [8150, 1700]);
+  assert.deepEqual(['g1', 'g2', 'g3'].map((id) => ledger.state(id)), ['disbursed', 'kept', 'disbursed']);
+  const b = ledger.bills().b;
+  assert.deepEqual([b.disbursedSen, b.heldSen, b.netSen], [18000, 11550, 29550]);
+  assert.equal((await ledger.verify()).ok, true);
+});
+
+test('a ledger written before gifts were set aside is repaired by the routine pass', async () => {
+  const bill = { id: 'b', animal: 'Kopi', kind: 'cat', need: 'Medicine', clinic: 'Klinik Satu', invoiceNo: 'K-9', rescuer: 'Aina', totalSen: 5000 };
+  // The old shape: one gift paid out in full, a second left assigned with nothing to do. The line that sets the
+  // second gift aside is the last one written, so leaving it off gives what the earlier version stored.
+  const { ledger: writer, provider } = strictSetup([bill]);
+  for (const id of ['g1', 'g2']) {
+    await writer.pledge({ donationId: id, amountSen: 6000, donorId: id, appealId: 'ap-' + id, billId: 'b', rail: 'duitnow_qr' });
+    const pay = await provider.createPayment({ intentId: id, amountSen: 6000, rail: 'duitnow_qr' });
+    const cb = await provider.simulate(pay.paymentId);
+    await writer.applyCallback(cb.rawBody, cb.signature, cb.timestamp);
+    await writer.allocate(id, 'b');
+  }
+  await writer.disburse('g1', { payee: 'Klinik Satu', payoutRef: 'P1' });
+  const lines = writer.entries(), before = lines.slice(0, -1);
+  assert.equal(lines.at(-1).type, 'kept');
+  const ledger = new Ledger({ store: new MemoryStore(before.slice()), secret: SECRET, now: () => 9_000, bills: [bill], strictBills: true });
+  assert.deepEqual([ledger.state('g2'), ledger.bills().b.heldSen], ['allocated', 910], 'the second gift is stuck: RM 59.10 that nobody can use');
+  assert.equal(await ledger.expirePledges(30 * 60_000), 1);
+  assert.deepEqual([ledger.state('g2'), ledger.bills().b.heldSen], ['kept', 6820]);
+  assert.equal(await ledger.expirePledges(30 * 60_000), 0);
+  assert.equal((await ledger.verify()).ok, true);
+});

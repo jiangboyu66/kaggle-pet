@@ -19,7 +19,7 @@ import { DEMO_BILLS } from '../../site/js/demo.js';
 import { Data, ensureSchema, isConflict } from './db.js';
 import { createBill, getBill, readBill, verifyXSignature, billplzReady } from './billplz.js';
 
-export const VERSION = '1.0.3';
+export const VERSION = '1.0.4';
 const MIN = 60_000, HOUR = 60 * MIN, DAY = 24 * HOUR;
 const MAX_GIFT_SEN = 5_000_000;
 export const SERVER_LIMITS = {
@@ -313,6 +313,10 @@ export function createApp({ sha256, now = Date.now, fetch: outbound = (...args) 
         const payment = await c.data.payment(idOf(a, /^[A-Za-z0-9_]{4,64}$/, 'payment'));
         if (!payment || payment.space !== space.id) refuse(404, 'This payment is not in this demo space.');
         if (payment.provider !== 'simulated') refuse(400, 'A Billplz payment is refunded in Billplz’s own dashboard, not from here.');
+        // Asked before the bank moves anything: a gift the clinic was paid from, or one set aside for the next bill, is
+        // not refunded by a click. Without this the bank would say "refunded" while the ledger says "paid out".
+        const no = Ledger.refundRefusal(await c.data.entries(space.id), payment.intentId);
+        if (no) refuse(409, no, 'rule');
         ({ entries } = await settleSimulated(c, payment, 'refunded'));
       } else if (op === 'setProvider') {
         if (a !== 'simulated' && !(a === 'billplz' && billplzReady(c.env))) refuse(400, 'That payment provider is not available on this server.');
@@ -323,42 +327,83 @@ export function createApp({ sha256, now = Date.now, fetch: outbound = (...args) 
       return [200, { ok: true, entries: entries.filter((e) => e.seq > since) }];
     },
 
-    /** Signs appeal links. The limits on asking live here, where a page cannot clear them. */
+    /**
+     * Signs appeal links. The limits on asking live here, where a page cannot clear them.
+     *
+     * One donor gets one link in 30 days, and the database itself refuses a second one: two requests arriving at the
+     * same moment cannot both get a link for the same donor. A link is signed only after its row is on file, and each
+     * link is answered for separately, so one bad link in a request never hides what happened to the others.
+     *
+     * Sending a request again is safe. A link that was stored the first time comes back as the same link, with its
+     * first creation time and end date, and nothing is stored twice. With `recover: true` nothing new is stored at
+     * all: the page only learns which of the links it once sent are on file, after an answer was lost on the way.
+     *
+     * The limit per hour is counted before storing, so requests racing each other can pass it by one request's worth.
+     */
     async createAppeals(c, request, env, [spaceId]) {
       const space = await adminSpace(c, request, spaceId);
-      const { appeals } = await readJson(request);
+      const { appeals, recover = false } = await readJson(request);
       if (!Array.isArray(appeals) || !appeals.length || appeals.length > SERVER_LIMITS.appealsPerRequest) refuse(400, `Send between 1 and ${SERVER_LIMITS.appealsPerRequest} appeals at a time.`);
-      await roomToWrite(c);
-      const t = c.now(), bills = Ledger.billRegistry(await c.data.entries(space.id), DEMO_BILLS);
-      const recent = await c.data.appealsSince(space.id, t - 30 * DAY);
-      const asked = new Set(recent.map((r) => r.donor_id));
-      let lastHour = recent.filter((r) => r.created_at > t - HOUR).length;
-      const accepted = [], results = [];
+      if (recover !== true) await roomToWrite(c);
+      const t = c.now(), since = t - SERVER_LIMITS.appealDays * DAY, bills = Ledger.billRegistry(await c.data.entries(space.id), DEMO_BILLS);
+      const onFile = async () => new Map((await c.data.appealsSince(space.id, since)).map((r) => [r.id, r]));
+      const before = await onFile();
+      const asked = new Set([...before.values()].map((r) => r.donor_id)), ids = new Set();
+      let lastHour = [...before.values()].filter((r) => r.created_at > t - HOUR).length;
+      const sign = (payload, createdAt) => signAppeal({ ...payload, expires: createdAt + SERVER_LIMITS.appealDays * DAY }, c.keys.token);
+      const fresh = [], results = [];
       for (const raw of appeals) {
         const a = raw !== null && typeof raw === 'object' ? raw : {};
         try {
           const appealId = idOf(a.appealId, /^ap_[a-z0-9]{6,24}$/, 'appeal id');
+          if (ids.has(appealId)) refuse(400, 'This link id appears twice in the request. Each link needs its own id.');
+          ids.add(appealId);
           const donorId = typeof a.donorId === 'string' && a.donorId.length >= 1 && a.donorId.length <= 64 && !/[\u0000-\u001f]/.test(a.donorId) ? a.donorId : refuse(400, 'That is not a valid donor id.');
           if (bills.get(a.billId)?.status !== 'verified') refuse(409, 'This bill is not open for gifts.');
           const ladder = Array.isArray(a.ladder) && a.ladder.length >= 1 && a.ladder.length <= 6 && a.ladder.every((v) => Number.isInteger(v) && v >= MIN_ASK_SEN && v <= MAX_GIFT_SEN) ? a.ladder : refuse(400, 'The suggested amounts are not valid.');
-          if (asked.has(donorId)) refuse(429, 'This donor was already asked in the last 30 days.');
-          if (lastHour >= LIMITS.appealsPerFundraiserPerHour) refuse(429, 'Too many appeals created in the last hour.');
           const g = a.greet !== null && typeof a.greet === 'object' ? a.greet : {};
           const greet = { ...(greetingName(g.name) ? { name: greetingName(g.name) } : {}), ...(Number.isInteger(g.lastGiftSen) && g.lastGiftSen > 0 && Number.isInteger(g.lastMonth) && g.lastMonth > 0 ? { lastGiftSen: g.lastGiftSen, lastMonth: g.lastMonth } : {}) };
-          const payload = { v: 1, space: space.id, appealId, donorId, billId: a.billId, ladder, fees: own(FEE_PRESETS, a.fees) ? a.fees : 'billplz_basic', expires: t + SERVER_LIMITS.appealDays * DAY, ...(Object.keys(greet).length ? { greet } : {}) };
-          results.push({ appealId, token: await signAppeal(payload, c.keys.token), createdAt: t });
-          accepted.push(payload); asked.add(donorId); lastHour += 1;
+          const payload = { v: 1, space: space.id, appealId, donorId, billId: a.billId, ladder, fees: own(FEE_PRESETS, a.fees) ? a.fees : 'billplz_basic', ...(Object.keys(greet).length ? { greet } : {}) };
+          const same = before.get(appealId);
+          if (same) {
+            // This very link is on file already: the request is being sent again, and gets the link it got before.
+            if (same.donor_id !== donorId || same.bill_id !== a.billId) refuse(409, 'This link id is already in use for another donor or bill.');
+            results.push({ appealId, token: await sign(payload, same.created_at), createdAt: same.created_at, repeated: true });
+            continue;
+          }
+          if (recover === true) { results.push({ appealId, missing: true, error: 'This link is not on file.' }); continue; }
+          if (asked.has(donorId)) refuse(429, 'This donor was already asked in the last 30 days.');
+          if (lastHour >= LIMITS.appealsPerFundraiserPerHour) refuse(429, 'Too many appeals created in the last hour.');
+          results.push({ appealId, payload });
+          fresh.push(payload); asked.add(donorId); lastHour += 1;
         } catch (err) {
           if (!(err instanceof Refusal)) throw err;
           results.push({ appealId: String(a.appealId ?? '').slice(0, 40), error: err.message });
         }
       }
-      try {
-        for (let i = 0; i < accepted.length; i += 40) {
-          const part = accepted.slice(i, i + 40);
-          await c.data.db.batch([...part.map((p) => c.data.insertAppeal(space.id, p, t)), c.data.touchSpace(space.id, t), c.data.usage(t, 2 * part.length + 2)]);
+      // Stored 40 at a time. If the database fails part of the way, what went in before stays in, and is answered for below.
+      let tried = 0;
+      for (; tried < fresh.length; tried += 40) {
+        const part = fresh.slice(tried, tried + 40);
+        try { await c.data.db.batch([...part.map((p) => c.data.insertAppeal(space.id, p, t, since)), c.data.touchSpace(space.id, t), c.data.usage(t, 2 * part.length + 2)]); } catch (err) {
+          if (tried === 0) throw err; // nothing of this request is on file: the usual "nothing was recorded" is true
+          break;
         }
-      } catch (err) { if (isConflict(err)) refuse(409, 'One of these links already exists. Nothing new was created.'); throw err; }
+      }
+      // What is on file now decides every answer.
+      const after = fresh.length ? await onFile() : before;
+      const lost = new Set(fresh.slice(tried).map((p) => p.appealId)), taken = new Set([...after.values()].map((r) => r.donor_id));
+      for (const r of results) {
+        const p = r.payload;
+        if (!p) continue;
+        delete r.payload;
+        const row = after.get(p.appealId);
+        if (row && row.donor_id === p.donorId && row.bill_id === p.billId) Object.assign(r, { token: await sign(p, row.created_at), createdAt: row.created_at });
+        else r.error = row ? 'This link id is already in use for another donor or bill.'
+          : taken.has(p.donorId) ? 'This donor was already asked in the last 30 days.'
+          : lost.has(p.appealId) ? 'The database stopped answering before this link was stored. It was not made. Send it again.'
+          : 'This link id was used before. Make the link again to give it a new id.';
+      }
       return [200, { results }];
     },
 

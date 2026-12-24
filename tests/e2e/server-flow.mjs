@@ -52,15 +52,20 @@ const call = async (method, path, { key, body } = {}) => {
   const res = await fetch(api + path, { method, headers: { 'User-Agent': USER_AGENT, Origin: origin, ...(body ? { 'Content-Type': 'application/json' } : {}), ...(key ? { Authorization: 'Bearer ' + key } : {}) }, body: body ? JSON.stringify(body) : undefined });
   return { status: res.status, json: await res.json().catch(() => null) };
 };
+let serverVersion = '';
 for (let i = 0; ; i++) {
   let health = null;
   try { health = await call('GET', '/api/health'); } catch (err) { if (DEPLOYED) { console.error(`Could not reach ${api}: ${err?.cause?.code ?? err?.cause?.message ?? err}`); process.exit(2); } /* local: not up yet */ }
-  if (health?.json?.ok && (!DEPLOYED || health.json.configured)) break;
+  if (health?.json?.ok && (!DEPLOYED || health.json.configured)) { serverVersion = String(health.json.version ?? ''); break; }
   if (DEPLOYED) { console.error(`${api} is not ready: HTTP ${health?.status}, ${JSON.stringify(health?.json)}`); process.exit(2); }
   if (i > 80) { console.error('The server did not start:\n' + workerLog.slice(-2000)); worker.kill(); process.exit(2); }
   await new Promise((r) => setTimeout(r, 500));
 }
 
+// A deployed server can be one version behind the pages for a while (the owner deploys it by hand). The pages must work
+// with it all the same; a step that needs the newer server is skipped there, and the run says so.
+const serverHas = (min) => { const a = serverVersion.split('.').map(Number), b = min.split('.').map(Number); for (let i = 0; i < 3; i++) if ((a[i] || 0) !== b[i]) return (a[i] || 0) > b[i]; return true; };
+const skipped = [];
 const executablePath = process.env.CHROME ?? ['/usr/bin/google-chrome', '/usr/bin/chromium', '/usr/bin/chromium-browser'].find(existsSync);
 const browser = await chromium.launch({ executablePath, args: ['--no-sandbox', '--lang=en-GB'], env: { ...process.env, LANG: 'en_GB.UTF-8', LANGUAGE: 'en_GB', LC_ALL: 'en_GB.UTF-8' },
   ...(DEPLOYED && process.env.HTTPS_PROXY ? { proxy: { server: process.env.HTTPS_PROXY, bypass: '127.0.0.1,localhost' } } : {}) });
@@ -173,7 +178,7 @@ try {
   await snap(phone, 'safeguards');
 
   // 5. The fundraiser's open page hears of the gift from the server, with no reload: this donor is now thanked, not asked.
-  await page.getByText('1 appeal made in this browser. 1 has ended in a gift.').waitFor({ timeout: POLL });
+  await page.locator('#still-running').getByText(/^1 is still within its 30 days, with 1 gift so far\./).waitFor({ timeout: POLL });
   await row.locator('.badge.paid').getByText(`Gave ${charged}`).waitFor();
 
   // 6. The ledger page reads the server's ledger, checks every fingerprint in the browser, and records the payout.
@@ -256,6 +261,30 @@ try {
   await phone.getByText('You said “not this time”, and that is on record').waitFor();
   await page.locator('.badge.skipped').waitFor({ timeout: POLL });
 
+  // 9b. The server stores a new link and its answer is lost on the way back. The page does not guess: it says that it
+  //     does not know, keeps the link written down, and finds it on the server the next time it is opened. One link, once.
+  if (serverHas('1.0.4')) {
+    const lose = async (route) => { if (route.request().method() !== 'POST') return route.fallback(); await route.fetch(); await route.abort(); };
+    await desk.route(api + '/api/spaces/*/appeals', lose);
+    const unlucky = page.locator('table.plan tbody tr', { has: page.getByRole('button', { name: 'Create appeal' }) }).first();
+    const unluckyRow = '#' + await unlucky.getAttribute('id');
+    await unlucky.getByRole('button', { name: 'Create appeal' }).click();
+    await page.getByRole('button', { name: 'Create link' }).click();
+    await page.locator('#detail').getByText('The server did not answer, so it is not known yet whether this link was made. Nothing is lost: it is looked for the next time this page is opened or links are made.').waitFor();
+    assert.equal(await page.getByText('Appeal link ready').count(), 0, 'no link is shown that the page has no answer for');
+    await page.locator('#detail-dialog').getByRole('button', { name: 'Close' }).click();
+    await desk.unroute(api + '/api/spaces/*/appeals', lose);
+    await page.reload();
+    await page.locator(unluckyRow).getByRole('button', { name: 'See appeal' }).waitFor({ timeout: POLL });
+    await page.locator(unluckyRow).getByRole('button', { name: 'See appeal' }).click();
+    const found = (await page.locator('.linkbox').innerText()).trim();
+    await page.locator('#detail-dialog').getByRole('button', { name: 'Close' }).click();
+    await phone.goto('about:blank'); await phone.goto(found);
+    await phone.getByRole('button', { name: /^Give RM / }).waitFor();        // the link the server stored is the one this page now has
+    const twice = await call('POST', `/api/spaces/${mine.id}/appeals`, { key: mine.adminKey, body: { appeals: [{ appealId: 'ap_secondtry01', donorId: unluckyRow.slice(5), billId: 'bill-oyen', ladder: [1000] }] } });
+    assert.equal(twice.json?.results?.[0]?.error, 'This donor was already asked in the last 30 days.', 'the server holds one link for this person, and makes no second one: ' + JSON.stringify(twice.json));
+  } else skipped.push(`step 9b (a link whose answer was lost is found again): the server is ${serverVersion}, and this needs 1.0.4`);
+
   // 10. The server stops answering. Pages say so, keep what runs in the browser, and show nothing as recorded.
   await cut(desk); await cut(pocket);
   await phone.goto('about:blank'); await phone.goto(link2);
@@ -269,7 +298,8 @@ try {
   const third = page.locator('table.plan tbody tr', { has: page.getByRole('button', { name: 'Create appeal' }) }).first();
   await third.getByRole('button', { name: 'Create appeal' }).click();
   await page.getByRole('button', { name: 'Create link' }).click();
-  await page.locator('#detail').getByText('The server that keeps the ledger cannot be reached. Nothing was recorded.').waitFor();
+  // No answer is not a "no": the page cannot tell a request that never arrived from one whose answer was lost.
+  await page.locator('#detail').getByText('The server did not answer, so it is not known yet whether this link was made.').waitFor();
   assert.equal(await page.getByText('Appeal link ready').count(), 0);
   await page.locator('#detail-dialog').getByRole('button', { name: 'Close' }).click();
   await snap(page, 'server-down-fundraiser');
@@ -371,7 +401,8 @@ try {
   assert.deepEqual(errors, [], 'no script errors on any page');
   const usedAfter = (await call('GET', '/api/health')).json.usedToday;
   console.log(`the pages made ${answered} calls that the server answered; by the server’s own count this run wrote ${usedAfter.writes - usedBefore.writes} database rows and started ${usedAfter.spaces - usedBefore.spaces} demo space(s)`);
-  console.log('e2e (server mode): all steps passed');
+  for (const s of skipped) console.log('SKIPPED ' + s);
+  console.log(skipped.length ? `e2e (server mode): every step that server ${serverVersion} can take passed; ${skipped.length} skipped` : 'e2e (server mode): all steps passed');
 } catch (err) {
   if (errors.length) console.error('Errors the pages reported:\n  ' + errors.join('\n  '));
   if (shots) for (const ctx of browser.contexts()) for (const [i, p] of ctx.pages().entries()) await p.screenshot({ path: `${shots}/failed-${ctx.pages().length}-${i}.png`, fullPage: true, animations: 'disabled' }).catch(() => {});

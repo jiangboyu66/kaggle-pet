@@ -8,10 +8,16 @@ export const EARLIEST_YEAR = 1980;
 const word = (list) => new RegExp(`(^|_)(${list})($|_)`);
 const WHEN = [word('date|tarikh'), /(^|_)(donated|created|received|paid)_(at|on)$/, word('timestamp|time|masa')];
 const AMOUNT = [word('amount|jumlah|amaun'), /^(rm|myr)$/, /^(?!.*_(id|no|ref|number)$).*(^|_)(gift|donation|derma|sumbangan|value|nilai)($|_)/];
-// A payment or receipt number is not a person, so a column that merely ends in "id" is the last resort.
-const WHO = [/^(donor|penderma|member|supporter|customer|contact|payer)_?(id|no|number)$/, /^(donorid|id)$/, word('donor|penderma|supporter|payer'), word('email|emel'),
-  word('phone|telefon|mobile'), word('name|nama'), /(^|_)id$/];
-const NAME = [word('name|nama')];
+// Who a row belongs to. A donor number, an email address or a phone number tells two people apart; a name may not, so
+// a column of names is used only where the file has nothing better. A payment or receipt number is not a person, so a
+// column that merely ends in "id" is the last resort.
+const PERSON = word('donor|penderma|supporter|payer'), NAMED = word('name|nama');
+const WHO = [/^(donor|penderma|member|supporter|customer|contact|payer)_?(id|no|number)$/, /^(donorid|id)$/, word('email|emel'), word('phone|telefon|mobile'),
+  { test: (n) => PERSON.test(n) && !NAMED.test(n) }, NAMED, /(^|_)id$/];
+// What to call them on the page: a name column or, where the donor column was not needed to tell people apart, that one.
+const NAME = [NAMED, PERSON];
+/** The longest donor id kept whole. The server takes the same length, so a link can be made for every donor a file holds. */
+export const MAX_ID = 64;
 const CONSENT = [word('consent|opt_?in|contact_ok|can_contact|izin|kebenaran')];
 const YES = new Set(['yes', 'y', 'true', '1', 'ya', 'boleh', 'ok', 'setuju']);
 const NO = new Set(['no', 'n', 'false', '0', 'tidak', 'tak', 'tidak_setuju']);
@@ -68,6 +74,15 @@ export function parseAmount(raw) {
 
 const normalise = (h) => h.toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '');
 
+/** A short fingerprint of a text (FNV-1a, 32 bits, as 8 hex digits). Not for secrets: it only keeps two long ids apart. */
+function fingerprint(text) {
+  let x = 0x811c9dc5;
+  for (let i = 0; i < text.length; i++) { x ^= text.charCodeAt(i); x = Math.imul(x, 0x01000193); }
+  return (x >>> 0).toString(16).padStart(8, '0');
+}
+/** The id a donor is kept under. A longer one is cut, with a fingerprint of the whole in place of its end, so that two long ids which start alike stay two people. */
+export const donorKey = (who) => (who.length <= MAX_ID ? who : `${who.slice(0, MAX_ID - 9)}~${fingerprint(who)}`);
+
 /**
  * Works out which column is which from the header row. A column is used for one thing only: "Donation Date" is the
  * date, so "Donation Amount (RM)" is left to be the amount.
@@ -93,10 +108,11 @@ export function findColumns(header) {
  *   rows dated after todayMonth are skipped. `columns` overrides what the header row says (column numbers from 0).
  * @returns {{donors:{id:string,name:string,gifts:{month:number,amount:number,date:string}[],consent?:boolean|null}[], rows:number,
  *   skipped:{line:number,why:string}[] (first 50), skippedCount?:number, skippedBy?:Record<string,{count:number,firstLine:number}>,
- *   repeatedRows?:number, dateOrder?:'day/month/year'|'month/day/year', columns?:object,
+ *   repeatedRows?:number, dateOrder?:'day/month/year'|'month/day/year', columns?:object, whoIsName?:boolean,
  *   error?:string, needColumns?:boolean, header?:string[], sample?:string[], guess?:object}}
  *   With needColumns the file could be read but its columns could not be told apart: ask the person, then call again
- *   with `columns`.
+ *   with `columns`. `whoIsName` is true when people could only be told apart by a column of names: two people with
+ *   the same name are then one donor, and the page says so.
  */
 export function parseGiftLog(text, opts = {}) {
   const empty = { donors: [], rows: 0, skipped: [] };
@@ -155,12 +171,13 @@ export function parseGiftLog(text, opts = {}) {
     rows += 1;
     const date = iso(y, m, d), rowKey = `${row.who}|${date}|${row.amount}`;
     if (seenRows.has(rowKey)) repeatedRows += 1; else seenRows.add(rowKey);
-    if (!byDonor.has(row.who)) byDonor.set(row.who, { id: row.who.slice(0, 80), name: (row.name || row.who).slice(0, 80), gifts: [] });
+    if (!byDonor.has(row.who)) byDonor.set(row.who, { id: donorKey(row.who), name: (row.name || row.who).slice(0, 80), gifts: [] });
     const donor = byDonor.get(row.who);
     donor.gifts.push({ month, amount: row.amount, date });
-    // The newest row that says anything about contact decides.
+    // The newest row that says anything about contact decides. Dates are read to the day, so where two rows of one day
+    // disagree the no stands, in whatever order the file lists them.
     if (YES.has(row.consent) || NO.has(row.consent)) {
-      if (!donor.consentDate || date >= donor.consentDate) { donor.consent = YES.has(row.consent); donor.consentDate = date; }
+      if (!donor.consentDate || date > donor.consentDate || (date === donor.consentDate && NO.has(row.consent))) { donor.consent = YES.has(row.consent); donor.consentDate = date; }
     }
   }
   const tell = { skipped, skippedCount, skippedBy };
@@ -169,5 +186,7 @@ export function parseGiftLog(text, opts = {}) {
   const donors = [...byDonor.values()].map(({ consentDate, ...d }) => (iConsent >= 0 && d.consent === undefined ? { ...d, consent: null } : d));
   const out = { donors, rows, ...tell, repeatedRows, columns: { who: header[iWho], when: header[iWhen], amount: header[iAmount], ...(iConsent >= 0 ? { consent: header[iConsent] } : {}) } };
   if (dayFirstProof + monthFirstProof + ambiguous > 0) out.dateOrder = monthFirst ? 'month/day/year' : 'day/month/year';
+  // Only the header can say what a column holds. Columns a person pointed at are taken as they chose them.
+  if (!opts.columns && NAMED.test(normalise(header[iWho]))) out.whoIsName = true;
   return out;
 }

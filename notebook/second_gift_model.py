@@ -53,7 +53,10 @@
 #    -$57 to +$205 and so does not exclude zero. The model alone was $109 ahead on the first and $542 behind on
 #    the second. Over both whole files the default order was never behind the hand rule, and it was ahead in six
 #    of eight comparisons, two of them only just. One cut of the second file that we made afterwards is less kind
-#    (-$155, interval -$316 to -$7), and we show it (section 7). We chose this order after seeing both files.
+#    (-$155, interval -$316 to -$7), and we show it (section 7). And on the second organisation's donors whom
+#    the app would actually ask (last gift 3 to 36 months before), the difference at the top 20% is -$62 with an
+#    interval from -$217 to +$93: there the default order cannot be called better or worse than the hand rule.
+#    We chose this order after seeing both files.
 # 4. How many people answer does not carry over between organisations either. A group can measure its own level
 #    from about 100 asks. Catching a useless ranking takes about 10,000 asks with known outcomes and confirming a
 #    good one about 50,000, so a single shelter cannot do it and the app says so (section 8).
@@ -991,6 +994,79 @@ print("\nWhole file, the model alone against the hand rule: %s" % ", ".join("top
 # about how a group could tell which of the two serves it better.
 
 # %% [markdown]
+# ### The donors the app would actually ask
+#
+# The app does not rank a whole file. It first sets aside everyone who gave in the last 90 days and everyone whose
+# last gift is more than 36 months old, and ranks the rest. The comparison on the test half above ranks everyone.
+# A re-test of our published results, which the project's owner passed on to us on 24 December 2026, asked what
+# that comparison looks like on the donors the app would ask. We had not planned this cut. It is one more look
+# made after the results were known, like the two above, and it is reported whatever it shows.
+#
+# The same thing can be done in two orders. *Ranked, then cut*: positions are worked out over the whole test
+# half and the people outside the window are dropped afterwards. *Cut, then ranked*: the people outside the
+# window are dropped first and positions are worked out among the rest, which is what the app does. The file
+# gives whole months since the last gift, so "90 days" is read once as 3 months and once as 4.
+
+# %%
+test_b = ~half_a
+model_b, rule_b, gift_b, months_b = SK[K_MODEL][test_b], largest2[test_b], amt2[test_b], months_since[test_b]
+blend_b = blend(model_b, rule_b, BLEND_W)                     # positions over the whole test half
+
+
+def paired(score, base, gift, share, seed):
+    """Two rankings on the same donors: dollars per 1,000 asks under each, the difference, and the 95% interval of
+    the difference when donors are resampled (both rankings always see the same resampled donors)."""
+    r = np.random.default_rng(seed)
+    gaps = np.empty(N_BLEND)
+    for j in range(N_BLEND):
+        i = r.integers(0, len(gift), len(gift))
+        gaps[j] = per_1000(score[i], gift[i], share) - per_1000(base[i], gift[i], share)
+    a, b = per_1000(score, gift, share), per_1000(base, gift, share)
+    return a, b, a - b, *np.percentile(gaps, [2.5, 97.5])
+
+
+published_b = blend_table[(blend_table.test == "Karlan-List, half B") & (blend_table.share == 0.2)].iloc[0]
+window_rows = [dict(donors="everyone in the test half (the comparison above)", order="ranked over the whole half", n=int(test_b.sum()),
+                    asked=int(test_b.sum() * 0.2), rule=published_b.rule, blend=published_b.blend, diff=published_b.blend_minus_rule, lo=published_b.blend_lo, hi=published_b.blend_hi)]
+for j, (name, first_month) in enumerate((("last gift 3 to 36 months before the letter (the app's window)", 3), ("last gift 4 to 36 months before the letter", 4))):
+    inside = (months_b >= first_month) & (months_b <= 36)
+    for k, (order, score) in enumerate((("ranked over the whole half, then cut", blend_b[inside]),
+                                        ("cut, then ranked (what the app does)", blend(model_b[inside], rule_b[inside], BLEND_W)))):
+        a, b, d, lo, hi = paired(score, rule_b[inside], gift_b[inside], 0.2, 80 + 2 * j + k)
+        window_rows.append(dict(donors=name, order=order, n=int(inside.sum()), asked=int(inside.sum() * 0.2), rule=b, blend=a, diff=d, lo=lo, hi=hi))
+window_table = pd.DataFrame(window_rows)
+print("Karlan-List test half, top 20%% asked: dollars per 1,000 asks, and the blend minus the hand rule (95%% interval, %d draws)" % N_BLEND)
+for r in window_table.itertuples():
+    print("  %-62s %-38s %6d donors, %5d asked: rule %5.0f, blend %5.0f, difference %+4.0f (%+.0f to %+.0f)" % (r.donors, r.order, r.n, r.asked, r.rule, r.blend, r.diff, r.lo, r.hi))
+print("donors of the test half outside 3 to 36 months: %d who gave under 3 months before, %d over 36 months before" % ((months_b < 3).sum(), (months_b > 36).sum()))
+# Where the difference over the whole half comes from: how much of each list lies outside the window, and what those places bring.
+places_b, outside_b = int(test_b.sum() * 0.2), (months_b < 3) | (months_b > 36)
+for label, score in (("hand rule", rule_b), ("blend", blend_b)):
+    w = top_weights(score, places_b)
+    print("whole half, %-9s: %4.0f of its %d places go to donors outside the window; they bring $%.0f of the $%.0f per 1,000 asks, the donors inside the window $%.0f" % (
+        label, (w * outside_b).sum(), places_b, 1000 * (w * outside_b * gift_b).sum() / places_b, 1000 * (w * gift_b).sum() / places_b, 1000 * (w * ~outside_b * gift_b).sum() / places_b))
+
+# %% [markdown]
+# **Reading this.** On the donors the app would ask, the difference changes sign. Over the whole test half the
+# blend raised $85 more per 1,000 asks than the hand rule. Among the 19,753 donors whose last gift was 3 to 36
+# months old it raised $62 less (interval -$217 to +$93 with the cut made first, as the app does), and with the
+# window read as 4 to 36 months, $35 less (-$176 to +$117). Every one of these intervals includes zero, and so
+# does the one for the whole half. Which of the two steps comes first makes almost no difference.
+#
+# Where did the lead over the whole half come from? The last two lines printed above answer it. Of the 5,035
+# places, the hand rule gave 1,151 to donors outside the window and the blend 1,248. Those places contributed $611
+# of the hand rule's $2,727 per 1,000 asks and $735 of the blend's $2,812: $124 more for the blend. The places
+# inside the window contributed $2,116 under the hand rule and $2,077 under the blend: $39 less. So the whole of
+# the $85 came from people the app would never write to, those who had given in the last three months and those
+# silent for more than three years.
+#
+# So, for the second organisation: at the top 20%, on the donors the app would actually ask, **we cannot say that
+# the default order is better than the hand rule, and we cannot say that it is worse.** What the whole file did
+# show still stands: the default order avoided the model's large loss there. The lead on the first organisation
+# is not touched by this cut, because every donor in that file last gave 4 to 27 months before the mailing and
+# so lies inside the window.
+
+# %% [markdown]
 # ### Every list size, not only the four we chose
 #
 # The eight comparisons above use four list sizes that were fixed in the first version of this notebook. A reader
@@ -1626,7 +1702,7 @@ def score_donor(m, gifts, today_month, typical_gift):
 share20 = res[res.share == 0.2].set_index("method")
 export = dict(
     name="second-gift two-part model",
-    version="1.2.0",
+    version="1.2.1",   # the model of 1.2.0, coefficient for coefficient; the file gained one table of results (blend.app_window)
     trained_on="KDD Cup 1998 learning set, 95,412 lapsed donors of a US national veterans' organisation",
     features=FEATURES,
     clip_lo=[float(v) for v in model.lo], clip_hi=[float(v) for v in model.hi],
@@ -1650,7 +1726,9 @@ export = dict(
             source="Karlan and List (2007), doi:10.7910/DVN/27853", donors=int(len(k2)), response_rate=round(float(gave2.mean()), 4),
             model_features=SHARED, level_ratio=round(level_ratio, 3),
             model_minus_rule={"top %d%%" % (100 * s): money(*v) for s, v in transfer.items()}),
-        blend=dict(weight=BLEND_W, bootstrap_draws=N_BLEND, tests=against_rule_json(blend_table), other_looks=against_rule_json(other_looks)),
+        blend=dict(weight=BLEND_W, bootstrap_draws=N_BLEND, tests=against_rule_json(blend_table), other_looks=against_rule_json(other_looks),
+                   app_window=[dict(donors=r.donors, order=r.order, n=int(r.n), asked=int(r.asked), share=0.2, rule=round(float(r.rule)), blend=round(float(r.blend)),
+                                    blend_minus_rule=money(r.diff, r.lo, r.hi)) for r in window_table.itertuples()]),
         karlan_list=karlan_summary,
     ),
 )
@@ -1752,6 +1830,13 @@ log_path = pd.DataFrame(log_path_rows)
 print("\ndollars per 1,000 asks on these donors:")
 print(log_path.round(0).to_string(index=False))
 
+# For a replay through the app's own JavaScript (scripts/replay-gift-logs.mjs). Off unless asked for: the file holds
+# gift histories from the KDD file, which must not be published, so it is never written on Kaggle or into the repository.
+if os.environ.get("SECOND_GIFT_DUMP_LOGS"):
+    with open(os.path.join(OUT, "kdd_gift_logs_private.json"), "w") as f:
+        json.dump(dict(today_month=int(REF), donors=[dict(gifts=[list(g) for g in log], gift=float(v)) for log, v in zip(real_logs, gift_w)]), f)
+    print("wrote %d gift histories for the JavaScript replay (not for publication)" % len(real_logs))
+
 print("\nA gift that grows must never lower the prediction. One past gift, 18 months ago, typical gift 30:")
 for amount in (10, 30, 100, 300, 1000, 10000, 100000):
     out = score_donor(export, [(REF - 18, float(amount))], REF, 30.0)
@@ -1773,16 +1858,137 @@ for amount in (10, 30, 100, 300, 1000, 10000, 100000):
 #   gift size and the expected gift never fall.
 
 # %% [markdown]
-# ### Is the live demo running this model?
+# ### Three things that have been called "the hand rule"
 #
-# The cell fetches the model file the live demo serves and scores the holdout donors with it. If the demo runs
-# the model from this notebook, the two sets of numbers agree. If the demo's address cannot be reached from where
-# the notebook runs, the cell reads the same file from the branch of the public repository that the demo is
-# served from, and says so. (Set `SECOND_GIFT_LIVE_MODEL` to a file path to check a local copy instead.)
+# Many donors share the same largest gift, so "largest ever gift first" leaves large groups of equals, and the
+# end of a list usually falls inside one. Who is taken from such a group changes the money. Every table in this
+# notebook shares the places among equals, which is what picking among them at random gives on average. That is
+# the hand rule a group could follow with no model at all, and it is the baseline of our results.
+#
+# The app's "largest past gift" switch did something else until 24 December 2026: among equals it took the donor
+# with the higher model estimate first. That is a hand rule with the model's help. A re-test of our results
+# pointed this out, and it was right about the code. The switch now takes the more recent giver first among
+# equals, which needs no model, and the app's own comparison panel uses the same plain rule. The three are
+# reported apart here, on three sets of donors, so that nobody has to guess which one a figure refers to.
 
 # %%
+def ties_to(first, then):
+    """`first` decides. Among donors with the same `first`, the larger `then` goes first. What is still equal is shared."""
+    return rankdata(first, method="dense") + (rankdata(then, method="average") - 0.5) / len(then)
+
+
+PLAIN, RECENT, HELPED, BLEND = ("largest gift first, equals share the places (the baseline of this notebook)",
+                                "largest gift first, the more recent giver first among equals (the app's switch now)",
+                                "largest gift first, the higher model estimate first among equals (the app's switch until 24 Dec 2026)",
+                                "model and hand rule together (the app's default)")
+
+
+def rule_readings(name, model_score, rule_score, months_since_gift, gift, seed, share=0.2):
+    scores = {PLAIN: rule_score, RECENT: ties_to(rule_score, -months_since_gift), HELPED: ties_to(rule_score, model_score), BLEND: blend(model_score, rule_score, BLEND_W)}
+    r = np.random.default_rng(seed)
+    boot = {k: np.empty(N_BLEND) for k in scores}
+    for j in range(N_BLEND):
+        i = r.integers(0, len(gift), len(gift))
+        for k, v in scores.items():
+            boot[k][j] = per_1000(v[i], gift[i], share)
+    rows = []
+    for k, v in scores.items():
+        row = dict(donors=name, n=len(gift), ranking=k, dollars=per_1000(v, gift, share))
+        if k != BLEND:
+            row.update(blend_minus=per_1000(scores[BLEND], gift, share) - row["dollars"], lo=np.percentile(boot[BLEND] - boot[k], 2.5), hi=np.percentile(boot[BLEND] - boot[k], 97.5))
+        rows.append(row)
+    return rows
+
+
+readings = pd.DataFrame(
+    rule_readings("KDD holdout", S[OURS], rule_h, Xh.recency_m.values, hd, 90)
+    + rule_readings("KDD holdout, donors with every gift listed (scored by the app's code path)", app_score, rule_w, from_log.recency_m.values, gift_w, 91)
+    + rule_readings("Karlan-List, test half", model_b, rule_b, months_b, gift_b, 92))
+print("Top 20%% asked: dollars per 1,000 asks, and the app's default minus each reading of the hand rule (95%% interval, %d draws)" % N_BLEND)
+for name, t in readings.groupby("donors", sort=False):
+    print("\n%s (%d donors)" % (name, t.n.iloc[0]))
+    for r in t.itertuples():
+        print("  %-104s %5.0f%s" % (r.ranking, r.dollars, "" if r.ranking == BLEND else "   default minus this: %+4.0f (%+.0f to %+.0f)" % (r.blend_minus, r.lo, r.hi)))
+
+# %% [markdown]
+# **Reading this.**
+#
+# * *The whole KDD holdout.* Who is taken among equals matters here. The plain rule raises $1,126 per 1,000 asks,
+#   the rule with the more recent giver first $1,130, and the rule with the model's help $1,152. The app's default
+#   order is ahead of all three, by $74, $71 and $48, and each interval excludes zero. Against the helped rule the
+#   lead is a third smaller, which is why that rule should not be called a hand rule. (The first interval, $36 to
+#   $117, is not the $35 to $118 of section 7 because it comes from other bootstrap draws.)
+# * *The fifth of the holdout whose every gift is listed, through the app's code path.* The three readings are
+#   the same within a dollar, and the default order's lead of about $20 is not clear: every interval includes
+#   zero. This agrees with what the cell above found for the model alone on these donors.
+# * *The second organisation's test half.* The three readings are the same within a dollar again, and the default
+#   order's $85 is not clear against any of them.
+#
+# What we take from this. The baseline of our results is the plain rule, and it is the right one to name: it is
+# what a group can do with a spreadsheet. The app's switch is now that rule with the more recent giver first among
+# equals, which on these three sets of donors is worth between minus one and plus four dollars per 1,000 asks.
+#
+# **The same donors through the pages' own JavaScript.** The middle row above uses a Python copy of the app's
+# scoring. On 24 December 2026 we also ran the app's own `planAsks()` on the same 19,879 gift histories, with
+# `node scripts/replay-gift-logs.mjs`. That run is not part of this notebook: it needs Node, and it reads a file
+# of gift histories that this notebook writes only when `SECOND_GIFT_DUMP_LOGS=1` is set and that must not be
+# published. Anybody with the KDD file can repeat it. What it found, in dollars per 1,000 asks at the top 20%
+# (3,974 asks; 5 donors may not be asked at all):
+#
+# | Order | No rescaling | Amounts rescaled by this file's typical gift, as a page does |
+# |---|---|---|
+# | Plain hand rule, equals share the places | 776 | 776 |
+# | The switch as it is now | 775 | 775 |
+# | The switch as it was (equals by the model's estimate) | 775 | 799 |
+# | Model alone | 828 | 840 |
+# | The app's default order | 795 | 807 |
+# | Default minus plain hand rule (95% interval) | +19 (-51 to +88) | +31 (-37 to +97) |
+#
+# With no rescaling the JavaScript gives the figures of the Python row above, to the dollar, which is a second
+# check that the pages and this notebook score alike. With the rescaling a page applies, the default order's lead
+# is $31, and its interval includes zero as well. The switch gave the same list with the model loaded and with no
+# model at all.
+#
+# One thing this replay taught us. Of these 19,879 donors, 14,059 have exactly the same gift history as at least
+# one other donor, so the app can tell them apart by nothing but their id, and 396 such equals sit where the
+# default list ends. Which of them fall inside the list moves the result by tens of dollars: with the ids of our
+# file the list of whole people raises $817, and a re-test that numbered the same donors differently reported
+# $844. Neither is wrong and neither is the answer. The figures in the table let equals share the places, which
+# is what any numbering gives on average. For a group using the app the id order does no harm, since equals are
+# equally worth asking. For a measurement it is noise, and a single list of whole people should not be quoted.
+
+# %% [markdown]
+# ### Is the live demo running this model?
+#
+# The cell fetches the model file the live demo serves and compares it with the one this run has just written.
+# It answers three questions one by one, because they are different questions:
+#
+# 1. **Is it the same file?** Byte for byte. Only a run with the same library versions writes the same bytes.
+#    The versions the shipped file was built with are printed below and pinned in `notebook/requirements.txt`.
+# 2. **Are the numbers the same?** With other library versions the fit stops a hair's breadth elsewhere. The cell
+#    prints the largest difference in any holdout donor's expected gift.
+# 3. **Are the decisions the same?** Do the two files put the same donors in the top 20%, by the model alone and
+#    by the app's default order, and does the replay bring in the same money? This is what the claim "the demo
+#    runs the model validated here" rests on.
+#
+# The last line is a verdict built from those three, and it says which of them it rests on. If the demo's address
+# cannot be reached from where the notebook runs, the cell reads the same file from the branch of the public
+# repository that the demo is served from, and says so. (Set `SECOND_GIFT_LIVE_MODEL` to a file path to check a
+# local copy instead.)
+
+# %%
+import platform
+import scipy
+import sklearn
+
+BUILT_WITH = {"python": "3.13.18", "numpy": "2.5.3", "pandas": "3.0.5", "scikit-learn": "1.10.0", "scipy": "1.18.1"}   # the run that wrote the shipped file
+RUNNING = {"python": platform.python_version(), "numpy": np.__version__, "pandas": pd.__version__, "scikit-learn": sklearn.__version__, "scipy": scipy.__version__}
+print("this run:                       ", ", ".join(f"{k} {v}" for k, v in RUNNING.items()))
+print("the shipped file was built with:", ", ".join(f"{k} {v}" for k, v in BUILT_WITH.items()), "(the same)" if RUNNING == BUILT_WITH else "(not the same as this run)")
+
 LIVE_MODEL = os.environ.get("SECOND_GIFT_LIVE_MODEL", "https://jiangboyu66.github.io/kaggle-pet/model/model.json")
 PUBLISHED_BRANCH = "https://raw.githubusercontent.com/jiangboyu66/kaggle-pet/gh-pages/model/model.json"
+NUMBERS_CLOSE = 1e-4      # one part in 10,000 of a donor's expected gift: far below anything that moves a list
 for where in dict.fromkeys([LIVE_MODEL, PUBLISHED_BRANCH]):
     try:
         raw = urllib.request.urlopen(where, timeout=30).read() if where.startswith("http") else open(where, "rb").read()
@@ -1790,11 +1996,36 @@ for where in dict.fromkeys([LIVE_MODEL, PUBLISHED_BRANCH]):
         print("could not read", where, "from here:", err)
         continue
     live = json.loads(raw)
-    worst = float(np.max(np.abs(score_json(live, Xh) / score_json(export, Xh) - 1)))
-    print("model file checked:", where)
+    print("\nmodel file checked:", where)
     print("its version: %s, blend weight: %s" % (live.get("version"), live.get("blend_weight")))
-    print("largest difference in expected gift between that file and this notebook, over %d holdout donors: %.2e" % (n, worst))
-    print("same model:", worst < 1e-6 and live.get("blend_weight") == export["blend_weight"])
+    same_settings = live.get("blend_weight") == export["blend_weight"] and live.get("features") == export["features"]
+
+    here = open(os.path.join(OUT, "model.json"), "rb").read()
+    same_file = hashlib.sha256(raw).hexdigest() == hashlib.sha256(here).hexdigest()
+    print("\n1. the same file?       %s (sha256 there %s, here %s)" % ("yes" if same_file else "no", hashlib.sha256(raw).hexdigest()[:16], hashlib.sha256(here).hexdigest()[:16]))
+
+    there_e, here_e = score_json(live, Xh), score_json(export, Xh)
+    worst = float(np.max(np.abs(there_e / here_e - 1)))
+    print("2. the same numbers?    largest difference in any donor's expected gift, over %d holdout donors: %.2e (%s)" % (
+        n, worst, "none" if worst == 0 else "within one part in 10,000" if worst < NUMBERS_CLOSE else "MORE than one part in 10,000"))
+
+    k20 = max(int(n * 0.2), 1)
+    orders = {"model alone": (there_e, here_e), "the app's default order": (blend(there_e, rule_h, live.get("blend_weight", BLEND_W)), blend(here_e, rule_h, export["blend_weight"]))}
+    same_lists = same_money = True
+    for label, (there, mine) in orders.items():
+        moved = int(round(float(np.abs(top_weights(there, k20) - top_weights(mine, k20)).sum()) / 2))
+        there_money, my_money = per_1000(there, hd, 0.2), per_1000(mine, hd, 0.2)
+        same_lists, same_money = same_lists and moved == 0, same_money and round(there_money, 2) == round(my_money, 2)
+        print("3. the same decisions?  %-24s top 20%% (%d donors): %d differ; dollars per 1,000 asks $%.2f there, $%.2f here" % (label + ",", k20, moved, there_money, my_money))
+
+    if same_file:
+        print("\nsame model: yes. The demo serves the very file this run wrote.")
+    elif same_settings and worst == 0 and same_lists and same_money:
+        print("\nsame model: yes. Every prediction is identical (point 2), so the coefficients are the same. The two files differ elsewhere: in the tables of results they carry, or in their version line.")
+    elif same_settings and worst < NUMBERS_CLOSE and same_lists and same_money:
+        print("\nsame model: yes, refitted with other library versions. The file differs by rounding (point 2); it asks the same donors and the replay brings in the same money (point 3).")
+    else:
+        print("\nsame model: NO. See the points above: the demo is not serving the model of this notebook.")
     break
 
 # %% [markdown]
@@ -1819,6 +2050,7 @@ for where in dict.fromkeys([LIVE_MODEL, PUBLISHED_BRANCH]):
 # | The eight comparisons | List sizes and test halves were fixed when the blend was introduced | The 99% intervals, the words "only just" and the 2,000 draws were added after a first reading |
 # | Whole second file; donors 4 to 27 months after their last gift | Everything above | Added because a review asked. Extra looks |
 # | Every list size; the 10%, 20%, 40% table | Everything above | Added late, at the project owner's request. Extra looks |
+# | The donors the app would ask (last gift 3 to 36 months); three readings of "the hand rule" | Everything above, and a re-test of the published results | Added on 24 December 2026 because that re-test asked. Extra looks |
 # | Gifts counted at no more than $100, $50, $25 | Everything above | Added last. A check on the main results, not a new test |
 # | The thresholds of the two checks (100 asks, 10,000 asks) | Chosen from the tables in section 8 | Choices, not test results |
 # | The pilot in section 8 | Nothing has been run | A proposal |
@@ -1832,7 +2064,10 @@ for where in dict.fromkeys([LIVE_MODEL, PUBLISHED_BRANCH]):
 # * **The order:** the mean of a donor's position under the model's expected money and under "largest ever gift
 #   first", weight 0.5, as exported in section 10. If a file has no single gifts, the 7-feature model of section 7,
 #   and that is then a test of the smaller model only.
-# * **Who is on the list:** last gift at least 90 days and at most 36 months before the appeal, as in the app.
+# * **Who is on the list:** last gift at least 90 days and at most 36 months before the appeal, as in the app,
+#   set aside first; positions are then worked out among those who are left.
+# * **The hand rule it is measured against:** largest ever gift first, with equals sharing the places (the plain
+#   rule of section 10). The rule that takes the more recent giver first among equals is shown beside it.
 # * **Amounts:** rescaled by the ratio of typical gifts, as in the app.
 # * **The measure:** money raised per 1,000 asks when the top 20% are asked, as the difference to "largest ever
 #   gift first", with a 95% interval from 2,000 paired bootstrap draws of the same donors.
@@ -1857,7 +2092,9 @@ for where in dict.fromkeys([LIVE_MODEL, PUBLISHED_BRANCH]):
 #   a 7-feature version of the model. The shipped 20-feature model has only been tested on KDD donors.
 # * **The blend was not found blind.** Its form was chosen after seeing both files, and its weight was set by
 #   someone who had seen them too. In one cut of the second file made afterwards it is behind the hand rule at
-#   the top 20%, only just (section 7). A third organisation would be the real test.
+#   the top 20%, only just (section 7). On the donors the app would actually ask there, the difference at the
+#   top 20% turns from plus to minus and nothing is clear either way (section 7). A third organisation would be
+#   the real test.
 # * **Response, not cause.** In both files everyone was asked, so the model predicts who gives when asked. It
 #   cannot say how much of that money the ask itself brought in, and some of these donors would have given
 #   anyway. Only an organisation that leaves a random part of its file un-asked can measure that.

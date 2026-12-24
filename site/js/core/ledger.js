@@ -2,7 +2,7 @@
 // Each entry carries the hash of the one before it, so any later change to history is detectable.
 //
 // A donation moves through: pledged -> paid -> allocated -> disbursed, or pledged -> failed,
-// or paid/allocated -> refunded. Money is in sen.
+// or paid/allocated -> refunded, or allocated -> kept when its bill turns out not to need it. Money is in sen.
 //
 // A bill never receives more than its amount. Gifts are counted towards a bill in the order they were assigned;
 // whatever arrives above the bill's amount is reported as surplus and is not paid out to the clinic.
@@ -16,12 +16,17 @@
 import { sha256Hex, canonical } from './crypto.js';
 import { verifyEvent } from './payments.js';
 
+// A gift assigned to a bill that turns out not to need it (the clinic has been paid the whole bill) is "kept": set
+// aside, whole, for the same rescuer's next checked bill. No payout is written for it, because none of it went to a
+// clinic, and from there its money moves with "carried" like any other money above a bill.
 const NEXT = {
   pledged: ['paid', 'failed'],
   paid: ['allocated', 'refunded'],
-  allocated: ['disbursed', 'refunded'],
-  disbursed: [], refunded: [], failed: [],
+  allocated: ['disbursed', 'refunded', 'kept'],
+  disbursed: [], kept: [], refunded: [], failed: [],
 };
+/** The states in which a gift's money has been received and not given back. */
+export const RECEIVED = ['paid', 'allocated', 'disbursed', 'kept'];
 export const GENESIS = '0'.repeat(64);
 
 /** A typed name without case, spaces, punctuation or letter variants, for telling whether two names are the same. */
@@ -147,10 +152,50 @@ export class Ledger {
     return { status, entry };
   }
 
-  /** Assigns a paid donation to a bill. */
+  /** Assigns a paid donation to a bill. If that bill's clinic has been paid in full already, the gift is set aside at once. */
   async allocate(donationId, billId) {
     this.#openBill(this.entries(), billId);
-    return this.#move(donationId, 'allocated', { billId });
+    const entry = await this.#move(donationId, 'allocated', { billId });
+    await this.#keepSpare();
+    return entry;
+  }
+
+  /**
+   * The gifts their bills can no longer use, in the order they were pledged. A bill on file is done with gifts once
+   * money that is final covers it: what its clinic has been paid from gifts, and what was carried over to it from
+   * another bill (that money keeps its place, paid out or not). A gift still assigned to such a bill can never be
+   * paid out, so its amount would never become final.
+   * @param {Map<string, {totalSen:number}>} bills  the bills on file, by id
+   * @returns {string[]} donation ids
+   */
+  static spareGifts(entries, bills) {
+    const state = new Map(), billOf = new Map(), paidOut = new Map();
+    for (const e of entries) {
+      if (!e.donationId || e.type === 'review') continue;
+      state.set(e.donationId, e.type);
+      if (e.billId) billOf.set(e.donationId, e.billId);
+      if (e.type === 'disbursed') paidOut.set(e.billId, (paidOut.get(e.billId) ?? 0) + (e.paidOutSen ?? Ledger.netOf(entries, e.donationId)));
+    }
+    const carried = Ledger.carries(entries);
+    return [...state].filter(([id, type]) => {
+      const bill = type === 'allocated' ? bills.get(billOf.get(id)) : null;
+      return bill ? (paidOut.get(bill.id) ?? 0) + (carried[bill.id]?.inSen ?? 0) >= bill.totalSen : false;
+    }).map(([id]) => id);
+  }
+
+  /**
+   * Sets aside every gift its bill can no longer use, one "kept" line each: all of the gift is above the bill, none
+   * of it is paid out, and the same rescuer's next checked bill can use it. Resolves to how many lines were written.
+   */
+  async #keepSpare() {
+    for (let kept = 0; ; kept++) {
+      const entry = await this.#write((entries) => {
+        const [id] = Ledger.spareGifts(entries, this.registry(entries));
+        if (!id) return null;
+        return { type: 'kept', donationId: id, amountSen: entries.find((e) => e.donationId === id).amountSen, billId: Ledger.billOf(entries, id), surplusSen: Ledger.netOf(entries, id) };
+      });
+      if (!entry) return kept;
+    }
   }
 
   /**
@@ -186,7 +231,7 @@ export class Ledger {
       }
       const first = entries.find((e) => e.donationId === donationId);
       return { type: 'disbursed', donationId, amountSen: first.amountSen, billId, payee, payoutRef, paidOutSen, surplusSen: net - paidOutSen };
-    });
+    }).then(async (entry) => { await this.#keepSpare(); return entry; });
   }
 
   /** Per bill: money carried in from other bills, carried out to other bills, and how much of what came in has reached the clinic. */
@@ -242,7 +287,19 @@ export class Ledger {
       const paidOutSen = Math.min(c.inSen - c.paidSen, Math.max(0, bill.totalSen - fromGifts - c.paidSen));
       if (paidOutSen <= 0) throw new Error('No carried-over money is waiting to be paid for this bill.');
       return { type: 'carry-disbursed', billId, payee, payoutRef, paidOutSen };
-    });
+    }).then(async (entry) => { await this.#keepSpare(); return entry; });
+  }
+
+  /**
+   * Why a gift cannot be given back from here, or null if it can. Asked before the bank is told to refund anything:
+   * once the clinic has been paid from a gift, or the gift has been set aside for the next bill, the ledger no longer
+   * holds that money as this donor's, and a refund would leave the bank and the ledger saying different things.
+   */
+  static refundRefusal(entries, donationId) {
+    const state = Ledger.stateOf(entries, donationId);
+    return state === 'disbursed' ? 'This gift has already been paid to the clinic, so it cannot be refunded from here. Getting it back is between the organisation and the clinic, and is written down as a new line.'
+      : state === 'kept' ? 'This gift has been set aside for the rescuer’s next bill, so it cannot be refunded from here. Returning it is a decision for a person at the organisation, written down as a new line.'
+      : null;
   }
 
   /** The bill a donation is currently counted towards. */
@@ -270,15 +327,17 @@ export class Ledger {
   static platformTips(entries) {
     let sum = 0, count = 0;
     for (const e of entries) {
-      if (e.type !== 'pledged' || !e.tipSen || !['paid', 'allocated', 'disbursed'].includes(Ledger.stateOf(entries, e.donationId))) continue;
+      if (e.type !== 'pledged' || !e.tipSen || !RECEIVED.includes(Ledger.stateOf(entries, e.donationId))) continue;
       sum += Ledger.split(entries, e.donationId).tip; count += 1;
     }
     return { tipsSen: sum, donations: count };
   }
 
   /**
-   * Closes pledges whose checkout was never completed. A late payment for a closed pledge goes to the review queue.
-   * @returns {Promise<number>} how many pledges were closed
+   * The routine pass a page asks for when it opens. It closes pledges whose checkout was never completed (a late
+   * payment for a closed pledge goes to the review queue), and sets aside gifts that a bill paid in full can no longer
+   * use, which also repairs a ledger written before such gifts were set aside.
+   * @returns {Promise<number>} how many lines were written
    */
   async expirePledges(maxAgeMs) {
     const now = this.now(), entries = this.entries();
@@ -289,7 +348,7 @@ export class Ledger {
         ? { type: 'failed', donationId: e.donationId, amountSen: e.amountSen, reason: 'Checkout was not completed.' } : null));
       if (done) closed += 1;
     }
-    return closed;
+    return closed + await this.#keepSpare();
   }
 
   /**
@@ -363,6 +422,8 @@ export class Ledger {
       else { b.countedSen += net; (people[billId] ??= new Set()).add(mine[0].donorId ?? id); b.givers = people[billId].size; }
       if (state === 'allocated') (waiting[billId] ??= []).push({ id, net, seq: last.seq });
       if (state === 'disbursed') { const sent = last.paidOutSen ?? net; b.disbursedSen += sent; b.surplusSen += net - sent; settled[billId] = (settled[billId] ?? 0) + net - sent; }
+      // Set aside whole: nothing of it went to the clinic, and all of it is final.
+      if (state === 'kept') { b.surplusSen += net; settled[billId] = (settled[billId] ?? 0) + net; }
     }
     for (const [billId, list] of Object.entries(waiting)) {
       const b = out[billId];
@@ -530,7 +591,7 @@ export class Ledger {
   static giftsByDonor(entries) {
     const out = new Map();
     for (const e of entries) {
-      if (e.type !== 'pledged' || !e.donorId || !['paid', 'allocated', 'disbursed'].includes(Ledger.stateOf(entries, e.donationId))) continue;
+      if (e.type !== 'pledged' || !e.donorId || !RECEIVED.includes(Ledger.stateOf(entries, e.donationId))) continue;
       const paid = entries.find((x) => x.donationId === e.donationId && x.type === 'paid');
       if (!out.has(e.donorId)) out.set(e.donorId, []);
       out.get(e.donorId).push({ at: paid.at, amountSen: e.amountSen - (e.tipSen ?? 0), appealId: e.appealId, donationId: e.donationId });

@@ -329,9 +329,22 @@ async function path() {
   await page.locator('#caused-note.bad').getByText(/^At this figure the asks add nothing\. .* Nobody on the list is more likely to answer an ask than to give without one\./).waitFor();
   await question(page, 'reach');
   await answer(page, 'WhatsApp');
-  await page.locator('#caused-note.bad').getByText(/^At this figure the asks cost more than they add\. .* What is left does not cover the fees and the messages: RM\s−8\.75\./).waitFor();
-  await question(page, 'reach');
-  await answer(page, 'Email');
+  // A paid message is judged by what it adds to that figure, not by everything its donor is expected to give. Here
+  // nobody adds RM 0.35, so nobody is asked: before, all 25 were asked and the page showed the loss afterwards.
+  await page.locator('#added-note').getByText(/^No WhatsApp message is expected to add more than it costs\. By your figure, 60 of 100 such donors give in a month with no ask\. For all 1\d\d who could be contacted, what a message at RM\s0\.35 is expected to add on top of that is less than the message costs\. So the list is empty: that is the answer, not an error\./).waitFor();
+  assert.equal(await page.locator('.badge.ask').count(), 0);
+  assert.equal(await page.locator('#caused-note').count() + await page.locator('#nobody-note').count(), 0, 'one note says why, and no sum is shown for asks that are not made');
+  assert.equal(await page.locator('#bulk-make').count(), 0, 'with nobody to ask there is nothing to prepare');
+  await snap(page, 'no-paid-message-adds-enough');
+  // A figure a group might really have: the people a message does pay for stay, and the others are left out for that reason.
+  await question(page, 'typical');
+  await anyway.fill('8');
+  await page.locator('#added-note').getByText(/^[\d,]+ (person is|people are) left out because a WhatsApp message would not add enough\. By your figure, 8 of 100 such donors give in a month with no ask\./).waitFor();
+  const stillAsked = await page.locator('.badge.ask').count();
+  assert.ok(stillAsked > 0 && stillAsked < 25, `fewer people are worth a paid message, and some still are (${stillAsked})`);
+  assert.equal(await page.locator('#caused-note.bad').count(), 0, 'what is asked now adds more than it costs');
+  await page.locator('#email-instead').click();
+  await page.waitForFunction(() => document.querySelectorAll('.badge.ask').length === 25 && !document.querySelector('#added-note'));
   await question(page, 'typical');
   // A figure that cannot be one pauses the appeals, like any other answer that cannot be used.
   await anyway.fill('-3');
@@ -461,7 +474,9 @@ async function path() {
   await page.getByText('1 of 1 person gave through their link, RM 50 in all. Nobody is reminded.').waitFor();
   assert.equal(await page.locator('#row-of-asked .donor-card .tag.gave').innerText(), 'Gave RM 50');
   await lookAt(page, 'Table');
-  await page.getByText('1 appeal made in this browser. 1 has ended in a gift.').waitFor();
+  // The gift is there, and it is not turned into a response rate yet: an appeal is counted when its 30 days are over.
+  await page.locator('#self-check').getByText('1 appeal made in this browser.').waitFor();
+  await page.locator('#still-running').getByText(/^1 is still within its 30 days, with 1 gift so far\. It is not counted yet, in either direction: the first days’ gifts alone would make the response look far higher than it is\./).waitFor();
 
   // 9. Bills and ledger. One cancelled checkout, then one pledge, one payment and one allocation despite the double clicks.
   await page.goto(base + 'ledger.html');
@@ -652,6 +667,8 @@ async function path() {
   await page.getByText(/Read 4 gifts from 3 donors, using “Nama Penderma” as the donor, “Tarikh Derma” as the date and “Jumlah \(RM\)” as the amount/).waitFor();
   await page.getByText('1 row repeats another row exactly').waitFor();
   await page.getByText('Column “Izin” was read as permission to contact. 1 donor says no and 1 donor has no clear yes. They will not be asked.').waitFor();
+  // The only thing that tells people apart in this file is a name. The page says what that means, and what would be better.
+  await page.locator('#who-is-name').getByText('People in this file can only be told apart by “Nama Penderma”, so two people with the same name are counted as one donor.').waitFor();
   await page.locator('table.plan tbody tr', { hasText: 'Siti' }).locator('.badge.no_consent').waitFor();
   await page.locator('table.plan tbody tr', { hasText: 'Mei' }).locator('.badge.no_consent').waitFor();   // an empty cell is not a yes
   await page.locator('table.plan tbody tr', { hasText: 'Ali' }).locator('.badge.ask').waitFor();
@@ -661,6 +678,7 @@ async function path() {
   await page.getByText(/Read 6 gifts from 5 donors, .*Skipped 3 rows: 1 × date is in the future \(first on line 8\); 2 × amount is not a positive number \(first on line 9\)\./).waitFor();
   await page.getByText('1 row repeats another row exactly').waitFor();
   await page.getByText('Column “consent” was read as permission to contact. 1 donor says no and 2 donors have no clear yes. They will not be asked.').waitFor();
+  assert.equal(await page.locator('#who-is-name').count(), 0, 'a file with a donor id beside the name is read by the id');
   for (const name of ['Ben', 'Chong', 'Devi']) await page.locator('table.plan tbody tr', { hasText: name }).locator('.badge.no_consent').waitFor();   // no, empty and "maybe" are all not a yes
   assert.equal(await page.locator('table.plan tbody tr', { hasText: 'Aina' }).locator('.badge.ask').count(), 2, 'two people with one name are two people, each asked once');
   await page.locator('#same-names').getByText('1 name is carried by more than one donor ID. They are kept apart by ID').waitFor();
@@ -692,6 +710,26 @@ async function path() {
   assert.equal(await page.locator('#consent-record').count(), 1, 'a record of consent made for one file does not carry over to the next');
   assert.equal(await page.locator('#consent-back').count(), 0);
   await clean(page, 'after the column picker');
+  // The same, with a column that does say who agreed. Picking the other three by hand must not lose it: before, the
+  // file was then read as if nobody had answered, and a “no” in it was gone.
+  await page.locator('#upload').setInputFiles({ name: 'export-consent.csv', mimeType: 'text/csv', buffer: Buffer.from('c1,c2,c3,consent\nZed,2025-03-05,40,yes\nYan,2025-04-01,15,no\nXin,2025-05-01,20,\n') });
+  await page.getByText('“export-consent.csv” was read, but its column names were not recognised.').waitFor();
+  assert.equal(await page.locator('#col-consent').inputValue(), '3', 'the column that says who agreed is found and offered');
+  await page.getByLabel('Who gave').selectOption('0');
+  await page.getByLabel('Date of the gift').selectOption('1');
+  await page.getByLabel('Amount', { exact: true }).selectOption('2');
+  await page.locator('#col-consent').selectOption('2');               // a column cannot be two things
+  await page.getByRole('button', { name: 'Read the file with these columns' }).click();
+  await page.getByText('The column that says whether a donor may be contacted cannot also be the donor, the date or the amount.').waitFor();
+  await page.locator('#col-consent').selectOption('3');
+  await page.getByRole('button', { name: 'Read the file with these columns' }).click();
+  await page.getByText(/Read 3 gifts from 3 donors, using “c1” as the donor/).waitFor();
+  await page.getByText('Column “consent” was read as permission to contact. 1 donor says no and 1 donor has no clear yes. They will not be asked.').waitFor();
+  await page.locator('table.plan tbody tr', { hasText: 'Yan' }).locator('.badge.no_consent').waitFor();
+  await page.locator('table.plan tbody tr', { hasText: 'Xin' }).locator('.badge.no_consent').waitFor();
+  await page.locator('table.plan tbody tr', { hasText: 'Zed' }).locator('.badge.ask').waitFor();
+  assert.equal(await page.locator('#consent-record').count(), 0, 'the file answers for itself, so nobody is asked to vouch for all of it');
+  await clean(page, 'after the column picker with a consent column');
 
   // 14. A rescuer adds a vet bill, with a photo. It can receive gifts only after someone else has checked it.
   await page.goto(base + 'ledger.html');
@@ -930,12 +968,87 @@ async function path() {
   assert.ok(sendList.length >= 20, `${sendList.length - 1} messages in the file`);
   assert.ok(sendList.slice(1).every((line) => /^D-\d{3},[^,]+,\d+\.00,(Oyen|Bella|Comel|Tompok),http[^,]+give\.html#t=[^,]+,"Hello [^,]+ [A-Z]\., thank you for your gift of RM /.test(line)), 'every row has a donor, an amount, an open bill, a link and a message that greets the donor by their whole name');
   assert.equal(await page.locator('.badge.ask').count(), 0, 'everyone to ask now shows as asked');
+  // Whoever answered "not this time" has a link too, and gets no message: the file is for people still to hear from.
+  assert.ok(!sendList.slice(1).some((line) => line.startsWith(fourthRow.slice(5) + ',')), 'nobody who said “not this time” is in the file');
+  await page.locator('#bulk-aside').getByText('1 person has answered already and is not in the file.').waitFor();
   await clean(page, 'after preparing the month');
   await snap(page, 'month-prepared');
   await lookAt(page, 'Cards');                                          // two of these bills have a drawing instead of a photograph
   assert.ok(await page.locator('.track.people img.art').count() > 0 && await page.locator('.track.people img:not(.art)').count() > 0);
   await even(page, 'cards with drawings among the photographs');
   await lookAt(page, 'Table');
+
+  // 17b. Two donors pay for one bill at the same time, and the second gift turns out not to be needed. These are a
+  //      reviewer's figures: Bella's bill is RM 320, one donor gives RM 322 and another RM 20. Before, the RM 19.70 of
+  //      the second gift could never be paid out or moved: only RM 0.75 of the RM 20.45 above the bill was usable.
+  const bellaLinks = sendList.slice(1).filter((line) => /,Bella,http/.test(line)).map((line) => /(http[^,]+give\.html#t=[^,]+)/.exec(line)[1]);
+  assert.ok(bellaLinks.length >= 2, `two links for Bella's bill are needed for this step, there are ${bellaLinks.length}`);
+  const other = watch(await ctx.newPage());
+  await other.setViewportSize({ width: 390, height: 844 });
+  await fresh(phone, bellaLinks[0]);
+  await phone.getByRole('heading', { name: /Bella needs help/ }).waitFor();
+  await phone.getByLabel('Other amount in RM').fill('322');
+  await phone.getByText(/RM 320 covers the rest of Bella’s bill\. The other RM 0\.75 is held for Rescuer A’s next bill\./).waitFor();
+  await phone.waitForTimeout(1000);
+  await phone.getByRole('button', { name: 'Give RM 322' }).click();
+  await phone.getByText('Sandbox: there is no bank').waitFor();          // the first checkout is open, and nothing is paid
+  await other.goto(bellaLinks[1]);
+  await other.getByRole('heading', { name: /Bella needs help/ }).waitFor();   // so the bill still needs all of it
+  await other.getByLabel('Other amount in RM').fill('20');
+  await other.waitForTimeout(1000);
+  await other.getByRole('button', { name: 'Give RM 20' }).click();
+  await other.getByText('Sandbox: there is no bank').waitFor();
+  await phone.bringToFront();
+  await phone.getByRole('button', { name: 'Simulate: payment succeeded' }).click();
+  await phone.getByText(/You covered the rest of Bella’s bill/).waitFor();
+  await other.bringToFront();
+  await other.getByRole('button', { name: 'Simulate: payment succeeded' }).click();
+  // The second donor is not thanked for bringing the bill "RM 0 closer": the page says what happened and what comes next.
+  await other.getByRole('heading', { name: 'Thank you. Bella’s bill was covered while you were paying.' }).waitFor();
+  await other.locator('#spare-gift').getByText(/^Another gift reached Bella’s bill first\. Yours is on the ledger and is not sent to Klinik Haiwan Contoh Satu: once that clinic has been paid, all of it is kept for the next checked bill in Rescuer A’s care\./).waitFor();
+  await other.getByText('Not needed for Bella’s bill so far').waitFor();
+  assert.match(flat(await other.locator('dl.why').innerText()), /For the bill RM 0 Held for Rescuer A’s next bill RM 19\.70/);
+  await clean(other, 'receipt for a gift the bill did not need');
+  await snap(other, 'receipt-gift-not-needed');
+  // The organisation records the payout. The clinic gets the bill and not a sen more; the second gift is set aside whole.
+  await page.bringToFront();
+  await page.goto(base + 'ledger.html');
+  const bellaCard = page.locator('#card-bill-bella');
+  await bellaCard.getByText(/RM 20\.45 arrived above the bill\. It is not sent to the clinic\. It is held for Rescuer A’s next bill, and can be used there once the payout for this bill is recorded\./).waitFor();
+  await bellaCard.getByRole('button', { name: /Record payout of RM 320 to the clinic/ }).click();
+  await bellaCard.getByText('clinic paid in full').waitFor();
+  await bellaCard.getByText(/RM 20\.45 arrived above the bill\. It is not sent to the clinic\. It is held for Rescuer A’s next bill\.$/).waitFor();
+  await lookAt(page, 'Line by line');
+  assert.match(flat(await page.locator('#entries tbody tr').first().innerText()), /kept for next bill \S+ RM 20 Bella’s clinic was paid in full without this gift\. All RM 19\.70 of it is held for the same rescuer’s next bill; none went to the clinic/);
+  assert.match(flat(await page.locator('#entries tbody tr').nth(1).innerText()), /paid out \S+ RM 322 RM 320 to Klinik Haiwan Contoh Satu, ref SIM-[\d-]+\. RM 0\.75 above the bill is held back/);
+  await lookAt(page, 'By gift');
+  await page.locator('#gift-tabs').getByRole('button', { name: /^Kept for a next bill/ }).click();
+  assert.match(flat(await page.locator('#gifts .gift').innerText()), /^RM 20 .+ for Bella Promised .+ Paid .+ Assigned .+ Kept for the next bill .+$/);
+  await clean(page, 'a gift kept for the next bill');
+  await snap(page, 'ledger-gift-kept');
+  await lookAt(page, 'Line by line');
+  await other.bringToFront();
+  await other.reload();
+  await other.getByText('Kept for Rescuer A’s next bill').waitFor();
+  await other.getByText(/Bella’s clinic was paid in full without it, so all RM 19\.70 is held for the next checked bill in Rescuer A’s care\./).waitFor();
+  await clean(other, 'donor page for a gift kept for the next bill');
+  // The same rescuer's next bill can use all of it, in one recorded step.
+  await page.bringToFront();
+  await addBill({ animal: 'Putih', kind: 'cat', need: 'Treatment for an eye infection', clinic: 'Klinik Haiwan Contoh Satu', invoiceNo: 'KHS-2410', rm: 150, rescuer: 'Rescuer A' });
+  await checkAs(page.locator('.verify', { hasText: 'Putih' }), 'Officer Lim');
+  const putih = page.locator('#bills .bill', { has: page.getByRole('heading', { name: 'Putih' }) });
+  await putih.getByText(/RM 20\.45 that arrived above Bella’s bill is held for Rescuer A\./).waitFor();
+  await putih.getByLabel('Recorded by, for the money from Bella’s bill').fill('Officer Lim');
+  await putih.getByRole('button', { name: 'Use RM 20.45 of it for this bill' }).click();
+  await putih.locator('.facts > div', { hasText: 'carried over from Bella’s bill' }).getByText('RM 20.45', { exact: true }).waitFor();
+  await bellaCard.getByText('RM 20.45 arrived above the bill. It is not sent to the clinic. RM 20.45 of it has been used for Putih’s bill.').waitFor();
+  await page.getByRole('button', { name: 'Verify the chain' }).click();
+  await page.getByText(/All \d+ entries check out\./).waitFor();
+  await other.bringToFront();
+  await other.reload();
+  await other.getByText('Money above Bella’s bill was used for Putih’s bill').waitFor();
+  await other.close();
+  await page.bringToFront();
 
   // 18. About page shows the validation table from the model file.
   await page.goto(base + 'about.html');
@@ -969,6 +1082,8 @@ async function path() {
   assert.equal(await secondTest.locator('tbody tr').count(), 4);
   assert.match(await secondTest.locator('tbody tr').first().innerText(), /top 10%[\s\S]*▼ clearly lower[\s\S]*≈ no clear difference/);
   await secondTest.getByText(/never clearly worse than the rule, on either charity/).waitFor();
+  // The cut a re-test asked for: among the donors this app would actually ask at the second charity, the lead is gone.
+  assert.match(flat(await page.locator('#app-window').innerText()), /Among the 19,753 such donors in the half shown above, with the top 20% asked, the two together raised \$2,648 per 1,000 asks and the hand rule \$2,710: a difference of −\$62 \(95% interval −\$217 to \$93\)\. The difference points the other way than over the whole half, and its interval includes zero\. On the donors this app would ask at that charity, the order in use cannot be called better or worse than the hand rule\.$/);
   await page.getByText(/answered at \d+% of the rate the model expected/).waitFor();
   // The outside check against the 1998 competition, and the cut that is less kind to the app's ranking.
   assert.match(await page.locator('#cup').innerText(), /21 entries[\s\S]*\$14,712[\s\S]*the model in this app keeps \$14,675/);
@@ -1237,9 +1352,109 @@ async function earlyMorning() {
   await kl.close();
 }
 
+async function aMonthLater() {
+  // 21. Time passes, on a clock this test sets. A checkout left open is closed after 30 minutes, and a payment that
+  //     arrives after that is a question for a person, never a receipt. A link lasts 30 days: after that no message goes
+  //     out for it, it takes no gift, its result is counted, and the person can be asked again.
+  const T0 = Date.parse('2027-01-05T03:00:00Z'), MIN = 60_000, DAY = 86_400_000;
+  const later = await browser.newContext({ viewport: { width: 1280, height: 900 }, timezoneId: 'Asia/Kuala_Lumpur', locale: 'en-GB', reducedMotion: 'reduce', acceptDownloads: true });
+  await later.clock.setFixedTime(new Date(T0));
+  const desk = watch(await later.newPage());
+  await desk.goto(base);
+  await lookAt(desk, 'Table');
+  const toAskRows = desk.locator('table.plan tbody tr', { has: desk.getByRole('button', { name: 'Create appeal' }) });
+  const firstRow = '#' + await toAskRows.nth(0).getAttribute('id'), secondRow = '#' + await toAskRows.nth(1).getAttribute('id');
+  const makeLink = async (row) => {
+    await desk.locator(row).getByRole('button', { name: 'Create appeal' }).click();
+    await desk.getByRole('button', { name: 'Create link' }).click();
+    await desk.getByText('Appeal link ready').waitFor();
+    const url = (await desk.locator('.linkbox').innerText()).trim();
+    await desk.locator('#detail-dialog').getByRole('button', { name: 'Close' }).click();
+    return url;
+  };
+  const messages = async () => {
+    const [file] = await Promise.all([desk.waitForEvent('download'), desk.locator('#bulk-download').click()]);
+    return (await readFile(await file.path(), 'utf8')).replace(/^\uFEFF/, '').trim().split('\r\n').slice(1);
+  };
+  const firstLink = await makeLink(firstRow);
+  const hand = watch(await later.newPage());
+  await hand.setViewportSize({ width: 390, height: 844 });
+  await hand.goto(firstLink);
+  await hand.getByRole('heading', { name: /needs help with one vet bill/ }).waitFor();
+  await later.clock.setFixedTime(new Date(T0 + 20_000));                // the donor reads for a while
+  await hand.getByRole('button', { name: /^Give RM \d+$/ }).click();
+  await hand.getByText('Sandbox: there is no bank').waitFor();
+  // The donor leaves the bank's page open for 31 minutes. The organisation's pages close the checkout meanwhile.
+  await later.clock.setFixedTime(new Date(T0 + 31 * MIN + 20_000));
+  await desk.goto(base + 'ledger.html');
+  await lookAt(desk, 'Line by line');
+  await desk.locator('#entries tbody tr').first().getByText('not paid').waitFor();
+  await hand.bringToFront();
+  await hand.getByRole('button', { name: 'Simulate: payment succeeded' }).click();
+  const late = hand.locator('#unconfirmed');
+  await late.getByRole('heading', { name: 'Your payment came in, but it is not counted yet.' }).waitFor();
+  await late.getByText('Please do not pay again.').waitFor();
+  assert.match(flat(await late.locator('dl.why').innerText()), /Status waiting for a person’s check, not counted Receipt none: a receipt is written only for a payment the ledger has confirmed/);
+  assert.equal(await hand.locator('.card-art').count(), 0, 'no thank-you card for a payment the ledger has not confirmed');
+  assert.equal(await hand.getByText(/^Thank you\./).count(), 0, 'and no thanks for a gift that is not counted');
+  await clean(hand, 'a payment that came in after its checkout was closed');
+  await snap(hand, 'late-payment');
+  await hand.reload();
+  const waiting = hand.locator('#payment-waiting');
+  await waiting.getByRole('heading', { name: 'One payment from this link is waiting for a person’s check' }).waitFor();
+  await waiting.getByText('Please do not pay it again.').waitFor();
+  await desk.bringToFront();
+  await desk.reload();
+  await desk.locator('#review .held').getByText('Payment event payment.succeeded arrived while the donation was failed.').waitFor();
+  assert.equal(await desk.locator('#gift-tabs').count() >= 0, true);
+  await desk.goto(base);
+
+  // A second person is asked and says "not this time". The file of messages holds the one person still to hear from.
+  const secondLink = await makeLink(secondRow);
+  await fresh(hand, secondLink);
+  await hand.getByRole('button', { name: 'Not this time' }).click();
+  await hand.getByText(/^You said “not this time”, and that is on record/).waitFor();
+  await desk.bringToFront();
+  await desk.reload();
+  await desk.locator(secondRow).locator('.badge.skipped').waitFor();
+  await desk.locator('#bulk-aside').getByText('1 person has answered already and is not in the file.').waitFor();
+  const before = await messages();
+  assert.equal(before.length, 1);
+  assert.ok(before[0].startsWith(firstRow.slice(5) + ',') && before[0].includes(firstLink), 'the one message is for the person who has not answered, with their link');
+  await desk.locator('#still-running').getByText(/^2 are still within their 30 days, with 0 gifts so far\./).waitFor();
+
+  // Thirty-one days on. Both asks are over: counted, not sent again, and both people can be asked like anybody else.
+  await later.clock.setFixedTime(new Date(T0 + 31 * DAY));
+  await desk.reload();
+  await desk.locator('#self-check').getByText(/2 appeals made in this browser\. 2 have run their 30 days: 0 gifts\./).waitFor();
+  assert.equal(await desk.locator('#still-running').count(), 0);
+  assert.equal(await desk.locator('#bulk-download').count(), 0, 'no file is offered for links that have run out');
+  assert.equal(await desk.locator('.badge.skipped').count(), 0, 'an old “not this time” does not mark the person for ever');
+  await fresh(hand, firstLink);
+  await hand.getByRole('alert').getByText('This link has expired.').waitFor();
+  await desk.bringToFront();
+  await desk.locator(firstRow).getByRole('button', { name: 'Create appeal' }).click();
+  await desk.locator('#asked-before').getByText('Asked before, on 5 Jan 2027: no gift. That link has run out, so a new one can be made.').waitFor();
+  await desk.getByRole('button', { name: 'Create link' }).click();
+  await desk.getByText('Appeal link ready').waitFor();
+  const renewed = (await desk.locator('.linkbox').innerText()).trim();
+  assert.notEqual(renewed, firstLink);
+  await desk.locator('#detail-dialog').getByRole('button', { name: 'Close' }).click();
+  await desk.locator(secondRow).getByRole('button', { name: 'Create appeal' }).click();
+  await desk.locator('#asked-before').getByText('Asked before, on 5 Jan 2027: said not this time. That link has run out, so a new one can be made.').waitFor();
+  await desk.locator('#detail-dialog').getByRole('button', { name: 'Close' }).click();
+  const after = await messages();
+  assert.equal(after.length, 1);
+  assert.ok(after[0].startsWith(firstRow.slice(5) + ',') && after[0].includes(renewed) && !after[0].includes(firstLink), 'the file now carries the new link, and the old one is in no file');
+  await fresh(hand, renewed);
+  await hand.getByRole('heading', { name: /needs help with one vet bill/ }).waitFor();
+  await clean(desk, 'a month later');
+  await later.close();
+}
+
 try {
-  // Four visitors with a browser profile each. None needs anything another one does, so they go at the same time.
-  await Promise.all([path(), lookAround(), withoutModel(), earlyMorning()]);
+  // Five visitors with a browser profile each. None needs anything another one does, so they go at the same time.
+  await Promise.all([path(), lookAround(), withoutModel(), earlyMorning().then(aMonthLater)]);
   assert.deepEqual(errors.filter((e) => !/model\.json|ERR_FAILED/.test(e)), [], 'no script errors');
   console.log('e2e: all steps passed');
 } catch (err) {

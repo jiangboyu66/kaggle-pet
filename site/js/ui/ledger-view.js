@@ -35,7 +35,7 @@ const money = (sum) => (sen) => rm(sen === sum ? sen : Math.round(sen / 100) * 1
 function renderTotals(gifts) {
   const totals = ledger.bills(), bills = allBills().filter((b) => b.status === 'verified'), sum = (key) => bills.reduce((n, b) => n + (totals[b.id]?.[key] ?? 0), 0);
   const counted = bills.reduce((n, b) => n + Math.min(totals[b.id]?.countedSen ?? 0, b.totalSen), 0), needed = bills.reduce((n, b) => n + b.totalSen, 0) - counted, paid = sum('disbursedSen');
-  const open = bills.filter((b) => (totals[b.id]?.disbursedSen ?? 0) < b.totalSen).length, givers = new Set(gifts.filter((g) => ['allocated', 'disbursed'].includes(g.state)).map((g) => g.donorId)).size;
+  const open = bills.filter((b) => (totals[b.id]?.disbursedSen ?? 0) < b.totalSen).length, givers = new Set(gifts.filter((g) => ['allocated', 'disbursed', 'kept'].includes(g.state)).map((g) => g.donorId)).size;
   circles($('#totals'), [
     { id: 'open', icon: 'bill', values: [open], words: String, label: open === 1 ? 'vet bill not paid yet' : 'vet bills not paid yet' },
     { id: 'needed', icon: 'give', values: [needed], words: money(needed), label: 'still needed' },
@@ -193,7 +193,7 @@ function renderReview() {
 }
 
 // ---------- the ledger itself ----------
-const STEP = { pledged: 'pledged', paid: 'paid', allocated: 'assigned', disbursed: 'paid out', failed: 'not paid', refunded: 'refunded', review: 'flagged', optout: 'opt-out', optin: 'opt-in', skipped: 'not this time', carried: 'carried over', 'carry-disbursed': 'paid out' };
+const STEP = { pledged: 'pledged', paid: 'paid', allocated: 'assigned', disbursed: 'paid out', kept: 'kept for next bill', failed: 'not paid', refunded: 'refunded', review: 'flagged', optout: 'opt-out', optin: 'opt-in', skipped: 'not this time', carried: 'carried over', 'carry-disbursed': 'paid out' };
 const BILL_STEP = { submitted: 'bill added', verified: 'bill verified', rejected: 'bill turned down', update: 'update' };
 
 let verifiedLines = null; // how many lines the last "Verify the chain" looked at
@@ -229,6 +229,7 @@ function renderEntries(entries) {
     : e.type === 'paid' ? `fee ${rm(e.feeSen)}${e.feeEstimated ? ' (estimated from the price list)' : ''}, ${e.sandbox ? 'sandbox ' : ''}payment ${short(e.paymentId)}`
     : e.type === 'allocated' ? `to ${animal(e.billId)}’s bill`
     : e.type === 'disbursed' ? `${rm(e.paidOutSen ?? e.amountSen)} to ${e.payee}, ref ${e.payoutRef}` + (e.surplusSen ? `. ${rm(e.surplusSen)} above the bill is held back` : '')
+    : e.type === 'kept' ? `${animal(e.billId)}’s clinic was paid in full without this gift. All ${rm(e.surplusSen)} of it is held for the same rescuer’s next bill; none went to the clinic`
     : e.type === 'carried' ? `from the money above ${animal(e.fromBillId)}’s bill to ${animal(e.billId)}’s bill, recorded by ${e.by}`
     : e.type === 'carry-disbursed' ? `${rm(e.paidOutSen)} of carried-over money to ${e.payee}, ref ${e.payoutRef}`
     : e.type === 'optout' ? `donor ${e.donorId} asked not to be contacted again`
