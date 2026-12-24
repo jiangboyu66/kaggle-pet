@@ -31,7 +31,7 @@ An independent review has **not** been done. The prompt for one, to be run by th
 
 - Wrote the task brief and, later, a 48-hour execution brief that the work was checked against.
 - Chose the direction (asking lapsed donors for a second gift) from the options the assistant put forward.
-- Created the repository, made it public, merged pull request 1 on GitHub on 22 December 2026, and approved each later merge into `main` (nine so far), the third of them together with switching on the hourly watch.
+- Created the repository, made it public, merged pull request 1 on GitHub on 22 December 2026, and approved each later merge into `main` (ten so far), the third of them together with switching on the hourly watch.
 - Deployed the server to their own Cloudflare account on 23 December 2026, set its signing secret, and deployed its update (version 1.0.2) the same day. The assistant holds no account and no key.
 - Asked for a new look four times on 23 and 24 December 2026. First named an interface it should take after, with the condition that its logo is not reused. Then, finding the result plain, asked for a redesign modelled on well-starred open-source projects on GitHub. Then named a page to follow. Then said that the lists were still not good enough to look at, and named two websites whose ways of working should be studied.
 - Decided to add a server and a payment provider's sandbox.
