@@ -11,7 +11,8 @@
     "e2e": "node tests/e2e/flow.mjs",
     "e2e:server": "node tests/e2e/server-flow.mjs",
     "film": "node scripts/make-walkthrough.mjs",
-    "check-server": "node scripts/check-server.mjs"
+    "check-server": "node scripts/check-server.mjs",
+    "replay": "node scripts/replay-gift-logs.mjs"
   },
   "engines": {
     "node": ">=22.13"

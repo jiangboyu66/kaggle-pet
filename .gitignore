@@ -12,6 +12,8 @@ __pycache__/
 .ipynb_checkpoints/
 out/
 notebook/out/
+# Gift histories the notebook can dump for scripts/replay-gift-logs.mjs: they come from the KDD file and must not be published.
+*_private.json
 
 # Wrangler (Cloudflare) local state and local secrets
 .wrangler/

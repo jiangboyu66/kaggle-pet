@@ -11,6 +11,7 @@ import { RateLimiter, LIMITS } from './core/guard.js';
 import { FEE_PRESETS } from './core/rules.js';
 import { monthIndex } from './core/features.js';
 import { randomId } from './core/crypto.js';
+import { makeStore } from './core/store.js';
 import { DEMO_BILLS } from './demo.js';
 
 const hasServer = typeof API_BASE === 'string' && /^https?:\/\/[^/]+/.test(API_BASE);
@@ -39,32 +40,10 @@ export const DEMO_SECRET = 'second-gift-public-demo-key';
 // The two modes keep their data apart, so switching a site from one to the other never mixes them.
 const NS = serverMode ? 'second-gift:s1:' : 'second-gift:v1:';
 
-const memory = new Map();
-let persistent = true;
-try { localStorage.setItem(NS + 'probe', '1'); localStorage.removeItem(NS + 'probe'); } catch { persistent = false; }
+let usable = true;
+try { localStorage.setItem(NS + 'probe', '1'); localStorage.removeItem(NS + 'probe'); } catch { usable = false; }
 
-export const store = {
-  persistent: () => persistent,
-  get(key, fallback) {
-    try {
-      const raw = persistent ? localStorage.getItem(NS + key) : memory.get(key);
-      return raw == null ? fallback : JSON.parse(raw);
-    } catch { return fallback; }
-  },
-  set(key, value) {
-    const raw = JSON.stringify(value);
-    try { if (persistent) localStorage.setItem(NS + key, raw); else memory.set(key, raw); return true; }
-    catch { memory.set(key, raw); persistent = false; return false; } // storage full or blocked: carry on in memory
-  },
-  remove(key) {
-    memory.delete(key);
-    try { localStorage.removeItem(NS + key); } catch { /* nothing to remove */ }
-  },
-  clearAll() {
-    memory.clear();
-    try { Object.keys(localStorage).filter((k) => k.startsWith(NS)).forEach((k) => localStorage.removeItem(k)); } catch { /* nothing to clear */ }
-  },
-};
+export const store = makeStore(usable ? localStorage : null, NS);
 
 /**
  * A date where the person is, as 'YYYY-MM-DD'. Date.toISOString() gives the date in UTC instead, which is still
@@ -107,7 +86,7 @@ export async function adminCall(method, path, body, { create = true } = {}) {
     return answer;
   } catch (err) {
     if (err.code === 'no_space') { // removed after 30 days without use: forget it, and what pointed into it
-      store.remove('space'); store.remove('appeals');
+      store.remove('space'); store.remove('appeals'); store.remove('appeals-unanswered');
       ledger.replace([]); ledgerChanged();
     }
     // No answer, or no room for one more demo space today: either way this visitor has nowhere to record anything.
@@ -154,13 +133,17 @@ export function allBills() {
     return { ...b, art: artOf(b.kind), stock: !!stock, photo: stock ? `img/photos/${stock[0]}.webp` : store.get('photo:' + b.id, null), face: stock ? stock[1] : 50 };
   });
 }
-/** Closes checkouts that were opened and never finished, so they stop counting against a link. Resolves to how many. */
+/**
+ * The routine pass: closes checkouts that were opened and never finished, so they stop counting against a link, and
+ * sets aside gifts that a bill paid in full can no longer use. Resolves to how many lines the ledger gained.
+ */
 export function closeStalePledges() {
   const maxAge = LIMITS.pledgeExpiresAfterMin * 60_000;
   if (!serverMode) return ledger.expirePledges(maxAge).catch(() => 0);
-  // Ask the server only when this page can see a checkout that is due to be closed.
+  // Ask the server only when this page can see something the pass would change.
   const entries = ledger.entries(), cutoff = Date.now() - maxAge;
-  if (!space() || !entries.some((e) => e.type === 'pledged' && e.at < cutoff && Ledger.stateOf(entries, e.donationId) === 'pledged')) return Promise.resolve(0);
+  const due = entries.some((e) => e.type === 'pledged' && e.at < cutoff && Ledger.stateOf(entries, e.donationId) === 'pledged') || Ledger.spareGifts(entries, ledger.registry(entries)).length > 0;
+  if (!space() || !due) return Promise.resolve(0);
   return ledger.expirePledges().catch(() => 0);
 }
 

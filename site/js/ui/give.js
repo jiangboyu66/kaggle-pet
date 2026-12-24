@@ -4,6 +4,7 @@ import { isDown } from '../remote.js';
 import { greetingName } from '../core/appeal.js';
 import { splitCharge, giftToCover, FEE_PRESETS, RAIL_NAMES, MIN_ASK_SEN, TIP_SEN } from '../core/rules.js';
 import { Ledger } from '../core/ledger.js';
+import { LIMITS } from '../core/guard.js';
 import { sha256Hex, randomId } from '../core/crypto.js';
 
 frame('give.html', { donorView: true });
@@ -67,7 +68,7 @@ function tracker(id) {
   const entries = ledger.entries();
   const mine = entries.filter((e) => e.donationId === id && e.type !== 'review');
   const at = (type) => mine.find((e) => e.type === type);
-  const paid = at('paid'), allocated = at('allocated'), disbursed = at('disbursed'), refunded = at('refunded');
+  const paid = at('paid'), allocated = at('allocated'), disbursed = at('disbursed'), refunded = at('refunded'), kept = at('kept');
   if (!paid) return null;
   const b = findBill(Ledger.billOf(entries, id)) ?? bill;
   const part = Ledger.split(entries, id), net = part.gift;
@@ -83,8 +84,13 @@ function tracker(id) {
         + (disbursed.surplusSen ? ` ${rm(disbursed.paidOutSen)} went to the clinic. ${rm(disbursed.surplusSen)} was above the bill and is held for ${b.rescuer}’s next bill.` : '')));
       const movedTo = Object.keys(Ledger.carries(entries)[b.id]?.to ?? {}).map((x) => findBill(x)?.animal ?? x);
       if (disbursed.surplusSen && movedTo.length) steps.push(step(true, `Money above ${b.animal}’s bill was used for ${movedTo.join(' and ')}’s bill`, `Both are in the care of ${b.rescuer}.`));
+    } else if (kept) {
+      // Final: the clinic was paid the whole bill from other gifts, so none of this one went there.
+      steps.push(step(true, `Kept for ${b.rescuer}’s next bill`, `${day(kept)}. ${b.animal}’s clinic was paid in full without it, so all ${rm(net)} is held for the next checked bill in ${b.rescuer}’s care.`));
+      const movedTo = Object.keys(Ledger.carries(entries)[b.id]?.to ?? {}).map((x) => findBill(x)?.animal ?? x);
+      if (movedTo.length) steps.push(step(true, `Money above ${b.animal}’s bill was used for ${movedTo.join(' and ')}’s bill`, `Both are in the care of ${b.rescuer}.`));
     } else if (allocated && share === 0) {
-      steps.push(step(true, `Held for ${b.rescuer}’s next bill`, `${b.animal}’s bill was already covered when this gift arrived.`));
+      steps.push(step(false, `Not needed for ${b.animal}’s bill so far`, `Earlier gifts cover the bill. If that is still so when the clinic is paid, this gift is kept for ${b.rescuer}’s next bill, and this line will say so.`));
     } else {
       steps.push(step(false, `Not yet paid to ${b.clinic}`, allocated && share < net
         ? `${rm(share)} will go to the clinic. ${rm(net - share)} is above the bill and is held for ${b.rescuer}’s next bill.`
@@ -94,13 +100,26 @@ function tracker(id) {
   return h('ol', { class: 'tracker', 'data-donation': id }, steps);
 }
 
-/** Gifts already made through this link, newest first, each with its tracker. */
+/**
+ * Payments made through this link that the ledger did not take as gifts and that a person has not answered yet: the
+ * usual case is a payment that came in after its checkout had been closed. Newest first.
+ */
+function unconfirmedPayments() {
+  const entries = ledger.entries(), mine = new Set(entries.filter((e) => e.type === 'pledged' && e.appealId === appeal.appealId).map((e) => e.donationId));
+  return Ledger.openFlags(entries).filter((e) => e.eventId && mine.has(e.donationId) && !entries.some((x) => x.donationId === e.donationId && x.type === 'paid')).reverse();
+}
+const WHY_UNCONFIRMED = `A checkout left open for more than ${LIMITS.pledgeExpiresAfterMin} minutes is closed, and a payment that comes in after that is not counted by itself.`;
+
+/** Gifts already made through this link, newest first, each with its tracker. Above them, any payment that is waiting for a person. */
 function myGifts() {
   const ids = ledger.entries().filter((e) => e.type === 'pledged' && e.appealId === appeal.appealId).map((e) => e.donationId).reverse();
-  const trackers = ids.map(tracker).filter(Boolean);
-  if (!trackers.length) return null;
-  return h('div', { class: 'card' }, h('h2', {}, trackers.length === 1 ? 'Where your gift is now' : 'Where your gifts are now'), trackers.slice(0, 3),
-    h('p', { class: 'small muted' }, trackers.length > 3 ? `Showing your latest 3 of ${trackers.length} gifts. ` : null, serverMode ? 'Read from the ledger on the server.' : 'Read from the ledger. In this demo the ledger lives in this browser.'));
+  const trackers = ids.map(tracker).filter(Boolean), waiting = unconfirmedPayments();
+  const asked = waiting.length ? h('div', { class: 'card', id: 'payment-waiting', role: 'status' }, h('h2', {}, waiting.length === 1 ? 'One payment from this link is waiting for a person’s check' : `${waiting.length} payments from this link are waiting for a person’s check`),
+    h('p', {}, `${WHY_UNCONFIRMED} Someone at the organisation will either count it for the bill or send it back. `, h('strong', {}, 'Please do not pay it again.')),
+    h('ul', { class: 'small' }, waiting.slice(0, 3).map((e) => h('li', {}, `${rm(e.amountSen)}, reported on ${day(e)}. Reference `, h('span', { class: 'mono' }, e.donationId))))) : null;
+  if (!trackers.length) return asked;
+  return [asked, h('div', { class: 'card' }, h('h2', {}, trackers.length === 1 ? 'Where your gift is now' : 'Where your gifts are now'), trackers.slice(0, 3),
+    h('p', { class: 'small muted' }, trackers.length > 3 ? `Showing your latest 3 of ${trackers.length} gifts. ` : null, serverMode ? 'Read from the ledger on the server.' : 'Read from the ledger. In this demo the ledger lives in this browser.'))];
 }
 
 const blocked = (reasons) => h('div', { class: 'note bad', role: 'alert' }, reasons.join(' '),
@@ -313,20 +332,30 @@ function thankYouCard(b, isCovered) {
 function receipt(payment, result, leftBefore) {
   const entries = ledger.entries(), state = Ledger.stateOf(entries, payment.intentId), held = state === 'paid', returned = state === 'refunded';
   const entry = entries.find((e) => e.donationId === payment.intentId && e.type === 'paid');
+  // Only the ledger can say that a gift was received. Without its "paid" line there is no receipt and no thank-you card,
+  // whatever the bank's page said: the payment is a question for a person, and the donor is told exactly that.
+  if (!entry) return void unconfirmed(payment);
   const part = Ledger.split(entries, payment.intentId), net = part.gift;
-  const closed = !held && !returned && leftBefore > 0 && net >= leftBefore;
+  // Someone else's gift covered the bill between this donor opening the checkout and paying. Nothing of this gift is
+  // needed there, and the donor is told so in plain words, not thanked for bringing the bill "RM 0 closer".
+  // The ledger says so itself: the gift is assigned and the bill has no room for any of it, or it is already set aside.
+  const spare = !held && !returned && (state === 'kept' || leftBefore <= 0 || (state === 'allocated' && ledger.bills()[bill.id]?.shares[payment.intentId] === 0));
+  const closed = !held && !returned && !spare && leftBefore > 0 && net >= leftBefore;
   const again = h('div', {});
   const others = otherBills();
   show(null, h('div', { class: 'card' },
     h('h2', {}, returned ? 'Your gift was given back.' : held ? 'Thank you. Your gift is waiting for a quick check.'
       : closed ? `🎉 You covered the rest of ${bill.animal}’s bill. Thank you.`
+      : spare ? `Thank you. ${bill.animal}’s bill was covered while you were paying.`
       : `Thank you. ${bill.animal} is ${rm(Math.min(net, leftBefore))} closer.`),
     returned ? h('div', { class: 'note info' }, 'Somebody looked at this gift and sent it back. None of it was used.')
       : held ? h('div', { class: 'note warn' }, 'This gift was flagged for a person to look at before it is assigned to the bill.')
+      : spare ? h('p', { id: 'spare-gift' }, `Another gift reached ${bill.animal}’s bill first. Yours is on the ledger and is not sent to ${bill.clinic}: once that clinic has been paid, all of it is kept for the next checked bill in ${bill.rescuer}’s care. Come back to this link to see where it goes.`)
       : h('p', {}, `Your gift is on the ledger, where ${bill.rescuer} and the organisation can see it. Come back to this link to follow it until ${bill.clinic} is paid.`),
     tracker(payment.intentId),
     h('dl', { class: 'why' }, [['You paid', rm(payment.amountSen)], ['Provider fee', rm(entry?.feeSen ?? 0)],
-      ...(!held && net > leftBefore ? [['For the bill', rm(Math.max(0, leftBefore))], [`Held for ${bill.rescuer}’s next bill`, rm(net - Math.max(0, leftBefore))]] : [['For the bill', rm(net)]]),
+      ...(spare ? [['For the bill', rm(0)], [`Held for ${bill.rescuer}’s next bill`, rm(net)]]
+        : !held && net > leftBefore ? [['For the bill', rm(Math.max(0, leftBefore))], [`Held for ${bill.rescuer}’s next bill`, rm(net - Math.max(0, leftBefore))]] : [['For the bill', rm(net)]]),
       ...(part.tip ? [['For the platform', rm(part.tip)]] : []),
       ['Ledger entry', '#' + (entry?.seq ?? '–') + ' ' + (entry?.hash ?? '').slice(0, 10)],
       ['Status', result.status === 'duplicate' ? 'already recorded' : returned ? 'refunded' : held ? 'paid, waiting for review' : 'paid and assigned to the bill'], ['Receipt', 'DEMO, not a tax receipt']].map(([k, v]) => h('div', {}, h('dt', {}, k), h('dd', {}, v)))),
@@ -353,6 +382,19 @@ function receipt(payment, result, leftBefore) {
     held || returned ? null : thankYouCard(bill, closed),
     closed && others.length ? h('div', { class: 'card' }, h('h2', {}, 'Other bills still need help'), billButtons(others)) : null);
   if (held) looking = { id: payment.intentId, again: () => receipt(payment, result, leftBefore) };
+}
+
+/** For a payment the ledger did not take as a gift: what happened, what happens next, and what not to do. */
+function unconfirmed(payment) {
+  const flagged = unconfirmedPayments().some((e) => e.donationId === payment.intentId);
+  show(null, h('div', { class: 'card', id: 'unconfirmed', role: 'alert' },
+    h('h2', {}, flagged ? 'Your payment came in, but it is not counted yet.' : 'This payment is not confirmed.'),
+    h('p', {}, flagged ? `${WHY_UNCONFIRMED} Yours is on the ledger as a question for a person at the organisation, who will either count it for ${bill.animal}’s bill or send it back.`
+      : `The ledger has no payment for this checkout, so nothing is counted for ${bill.animal}’s bill.`),
+    h('p', {}, h('strong', {}, 'Please do not pay again. '), 'If you ask the organisation about it, give this reference:'),
+    h('div', { class: 'linkbox mono' }, payment.intentId),
+    h('dl', { class: 'why' }, [['Amount', rm(payment.amountSen)], ['Status', flagged ? 'waiting for a person’s check, not counted' : 'not confirmed, not counted'], ['Receipt', 'none: a receipt is written only for a payment the ledger has confirmed']].map(([k, v]) => h('div', {}, h('dt', {}, k), h('dd', {}, v)))),
+    h('div', { class: 'row' }, h('button', { onclick: () => location.reload() }, 'Check again'))));
 }
 
 function noToken(message) {

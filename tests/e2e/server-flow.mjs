@@ -173,7 +173,7 @@ try {
   await snap(phone, 'safeguards');
 
   // 5. The fundraiser's open page hears of the gift from the server, with no reload: this donor is now thanked, not asked.
-  await page.getByText('1 appeal made in this browser. 1 has ended in a gift.').waitFor({ timeout: POLL });
+  await page.locator('#still-running').getByText(/^1 is still within its 30 days, with 1 gift so far\./).waitFor({ timeout: POLL });
   await row.locator('.badge.paid').getByText(`Gave ${charged}`).waitFor();
 
   // 6. The ledger page reads the server's ledger, checks every fingerprint in the browser, and records the payout.
@@ -256,6 +256,28 @@ try {
   await phone.getByText('You said “not this time”, and that is on record').waitFor();
   await page.locator('.badge.skipped').waitFor({ timeout: POLL });
 
+  // 9b. The server stores a new link and its answer is lost on the way back. The page does not guess: it says that it
+  //     does not know, keeps the link written down, and finds it on the server the next time it is opened. One link, once.
+  const lose = async (route) => { if (route.request().method() !== 'POST') return route.fallback(); await route.fetch(); await route.abort(); };
+  await desk.route(api + '/api/spaces/*/appeals', lose);
+  const unlucky = page.locator('table.plan tbody tr', { has: page.getByRole('button', { name: 'Create appeal' }) }).first();
+  const unluckyRow = '#' + await unlucky.getAttribute('id');
+  await unlucky.getByRole('button', { name: 'Create appeal' }).click();
+  await page.getByRole('button', { name: 'Create link' }).click();
+  await page.locator('#detail').getByText('The server did not answer, so it is not known yet whether this link was made. Nothing is lost: it is looked for the next time this page is opened or links are made.').waitFor();
+  assert.equal(await page.getByText('Appeal link ready').count(), 0, 'no link is shown that the page has no answer for');
+  await page.locator('#detail-dialog').getByRole('button', { name: 'Close' }).click();
+  await desk.unroute(api + '/api/spaces/*/appeals', lose);
+  await page.reload();
+  await page.locator(unluckyRow).getByRole('button', { name: 'See appeal' }).waitFor({ timeout: POLL });
+  await page.locator(unluckyRow).getByRole('button', { name: 'See appeal' }).click();
+  const found = (await page.locator('.linkbox').innerText()).trim();
+  await page.locator('#detail-dialog').getByRole('button', { name: 'Close' }).click();
+  await phone.goto('about:blank'); await phone.goto(found);
+  await phone.getByRole('button', { name: /^Give RM / }).waitFor();        // the link the server stored is the one this page now has
+  const twice = await call('POST', `/api/spaces/${mine.id}/appeals`, { key: mine.adminKey, body: { appeals: [{ appealId: 'ap_secondtry01', donorId: unluckyRow.slice(5), billId: 'bill-oyen', ladder: [1000] }] } });
+  assert.equal(twice.json?.results?.[0]?.error, 'This donor was already asked in the last 30 days.', 'the server holds one link for this person, and makes no second one: ' + JSON.stringify(twice.json));
+
   // 10. The server stops answering. Pages say so, keep what runs in the browser, and show nothing as recorded.
   await cut(desk); await cut(pocket);
   await phone.goto('about:blank'); await phone.goto(link2);
@@ -269,7 +291,8 @@ try {
   const third = page.locator('table.plan tbody tr', { has: page.getByRole('button', { name: 'Create appeal' }) }).first();
   await third.getByRole('button', { name: 'Create appeal' }).click();
   await page.getByRole('button', { name: 'Create link' }).click();
-  await page.locator('#detail').getByText('The server that keeps the ledger cannot be reached. Nothing was recorded.').waitFor();
+  // No answer is not a "no": the page cannot tell a request that never arrived from one whose answer was lost.
+  await page.locator('#detail').getByText('The server did not answer, so it is not known yet whether this link was made.').waitFor();
   assert.equal(await page.getByText('Appeal link ready').count(), 0);
   await page.locator('#detail-dialog').getByRole('button', { name: 'Close' }).click();
   await snap(page, 'server-down-fundraiser');

@@ -378,3 +378,72 @@ test('what asking adds: the gifts that would have come anyway are taken out, and
   assert.deepEqual(causedByAsks([], { anywayShare: 0.01, costPerAskSen: 35 }), { expectedSen: 0, anywaySen: 0, extraSen: 0, sendSen: 0, netSen: 0, breakEvenShare: 0 });
   assert.equal(causedByAsks(mixed).breakEvenShare, 0);
 });
+
+// ---------- who may be asked is settled first ----------
+
+test('a donor who cannot be asked changes nothing for anybody else', () => {
+  const opts = { todayMonth: today, typicalGift: 30, costPerAskSen: 0, budget: 1 };
+  const two = [donor('A', [6, 20]), donor('B', [9, 25])];
+  const picked = (list, o = opts) => planAsks(model, list, o).filter((r) => r.decision === 'ask').map((r) => r.id);
+  const first = picked(two);
+  assert.equal(first.length, 1);
+  // Somebody who gave last month, somebody silent for four years, somebody who said no and somebody who opted out.
+  const cannot = [donor('C', [1, 20]), donor('D', [49, 500]), { ...donor('E', [8, 300]), consent: false }, { ...donor('F', [8, 300]), optedOut: true }, { ...donor('G', [8, 300]), consent: null }];
+  for (const extra of [[cannot[0]], cannot]) {
+    for (const mode of ['blend', 'model', 'rule']) {
+      const alone = planAsks(model, two, { ...opts, mode }), withThem = planAsks(model, [...extra, ...two], { ...opts, mode });
+      const row = (plan, id) => { const r = plan.find((x) => x.id === id); return [r.decision, r.chance, r.expectedSen, r.netSen, r.rank]; };
+      for (const id of ['A', 'B']) assert.deepEqual(row(withThem, id), row(alone, id), `${id} under ${mode}`);
+    }
+    assert.deepEqual(picked([...extra, ...two]), first);
+  }
+  // The level a group gives is spread over the people who can be asked, not over the whole file.
+  const level = (list) => planAsks(model, list, { ...opts, responseRate: 0.03, budget: 9 });
+  assert.deepEqual(level([...cannot, ...two]).filter((r) => r.decision === 'ask').map((r) => r.chance), level(two).filter((r) => r.decision === 'ask').map((r) => r.chance));
+  const mean = (plan) => { const asked = plan.filter((r) => r.decision === 'ask'); return asked.reduce((t, r) => t + r.chance, 0) / asked.length; };
+  assert.ok(Math.abs(mean(level([...cannot, ...two])) - 0.03) < 1e-12);
+  // The people who cannot be asked are still listed, each with their reason.
+  assert.deepEqual(Object.fromEntries(planAsks(model, [...cannot, ...two], opts).filter((r) => 'CDEFG'.includes(r.id)).map((r) => [r.id, r.decision])), { C: 'too_recent', D: 'long_lapsed', E: 'no_consent', F: 'opted_out', G: 'no_consent' });
+});
+
+test('the hand rule gives the same order with the model loaded and without it', () => {
+  const opts = { todayMonth: today, typicalGift: 30, costPerAskSen: 0, budget: 1, mode: 'rule' };
+  // Two donors with the same largest gift: the more recent giver comes first, model or no model.
+  const tied = [donor('A', [16, 30]), donor('B', [8, 30])];
+  const first = (m, list) => planAsks(m, list, opts).find((r) => r.decision === 'ask').id;
+  assert.deepEqual([first(model, tied), first(null, tied), first(model, [...tied].reverse())], ['B', 'B', 'B']);
+  // Same gift and same month: the id decides, in any file order.
+  const same = [donor('Zed', [8, 30]), donor('Amy', [8, 30])];
+  assert.deepEqual([first(model, same), first(null, [...same].reverse())], ['Amy', 'Amy']);
+  // A longer list, with ties all through it: the two orders are the same from top to bottom.
+  const many = Array.from({ length: 40 }, (_, i) => donor('D' + String(i).padStart(2, '0'), [4 + (i * 7) % 20, [10, 20, 20, 50][i % 4]], [30, 10]));
+  const order = (m) => planAsks(m, many, { ...opts, budget: 40 }).filter((r) => r.decision === 'ask').map((r) => r.id);
+  assert.deepEqual(order(model), order(null));
+  assert.equal(order(model).length, 40);
+});
+
+test('a paid message goes only where it is expected to add more than it costs, once the group says how many give anyway', () => {
+  // The case from the review: 200 donors alike, 1.8 in 100 answer an ask, 0.8 in 100 give with no ask, RM 0.35 a message.
+  const alike = Array.from({ length: 200 }, (_, i) => donor('R' + i, [12, 30]));
+  const opts = { todayMonth: today, typicalGift: 30, budget: 200, responseRate: 0.018 };
+  const asked = (o) => planAsks(model, alike, { ...opts, ...o }).filter((r) => r.decision === 'ask');
+  const paid = asked({ costPerAskSen: 35 });
+  assert.equal(paid.length, 200, 'counting every gift, the messages look worth sending');
+  const all = causedByAsks(paid, { anywayShare: 0.008, costPerAskSen: 35 });
+  assert.ok(paid.reduce((t, r) => t + r.netSen, 0) > 0 && all.netSen < 0, 'but what they add does not cover them');
+  // With the figure given, nobody is sent a paid message, and each row says why.
+  const plan = planAsks(model, alike, { ...opts, costPerAskSen: 35, anywayShare: 0.008 });
+  assert.equal(plan.filter((r) => r.decision === 'ask').length, 0);
+  assert.ok(plan.every((r) => r.decision === 'not_worth_it' && r.addsTooLittle && /give with no ask/.test(r.reason)));
+  assert.ok(Math.abs(plan.reduce((t, r) => t + r.addedNetSen, 0) - all.netSen) < 1e-6, 'the list and the page’s “added by asking” figure are one sum');
+  // By email the same figure changes nothing: an ask that costs nothing cannot lose money.
+  assert.equal(asked({ costPerAskSen: 0, anywayShare: 0.008 }).length, 200);
+  // A higher answer rate makes the paid message worth it again.
+  assert.equal(planAsks(model, alike, { ...opts, responseRate: 0.03, costPerAskSen: 35, anywayShare: 0.008 }).filter((r) => r.decision === 'ask').length, 200);
+  // In a mixed list, whoever is still asked adds more than their message costs, so the list as a whole cannot be a loss.
+  const mixed = Array.from({ length: 60 }, (_, i) => donor('M' + i, [4 + (i % 20), [10, 30, 80, 200][i % 4]], [30, 15]));
+  const kept = planAsks(model, mixed, { todayMonth: today, typicalGift: 30, budget: 60, responseRate: 0.02, costPerAskSen: 35, anywayShare: 0.012 }).filter((r) => r.decision === 'ask');
+  assert.ok(kept.length > 0 && kept.length < 60);
+  assert.ok(kept.every((r) => r.addedNetSen > 0));
+  assert.ok(causedByAsks(kept, { anywayShare: 0.012, costPerAskSen: 35 }).netSen > 0);
+});

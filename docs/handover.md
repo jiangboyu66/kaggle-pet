@@ -69,9 +69,11 @@ The repository carries its own watch. `scripts/monitor.mjs` reads the public sit
 | The server answers | In server mode nothing is recorded while it is down | The hourly watch, which says what it is in its `User-Agent`, as a `workers.dev` address requires | The same |
 | The model online is the notebook's export | A stale or damaged model file would rank the wrong people | The hourly watch compares the public file with the one in the repository, byte for byte | The same |
 | The day's free allowance | Past it the server stops until 08:00 Malaysia time | The hourly watch warns at 80% and fails at 100%; Cloudflare's dashboard has the billed counts | The same |
-| The server runs the code in the repository | A fix that is not deployed protects nobody | The hourly watch warns when the versions differ | The same. Online is 1.0.3, deployed by the owner on 24 December 2026 at 07:45 Malaysia time, the version in the repository (it keeps what was already paid on an invoice). The watch run right after it passed with no warning |
+| The server runs the code in the repository | A fix that is not deployed protects nobody | The hourly watch warns when the versions differ | **Not the same since 24 December 2026, 10:30 Malaysia time.** Online is 1.0.3, deployed by the owner at 07:45 that day. The repository holds 1.0.4 (one link per donor decided by the database, an answer for every link in a batch, no refund by a click after a payout). Until the owner deploys again the watch says so in a warning, and the pages work with 1.0.3 as before. 1.0.4 has run only on Cloudflare's local runtime during development, not on Cloudflare itself |
 | Spending | No paid service is used, so there is nothing to cap today | If a paid plan or a paid message service is added: a hard monthly limit and an alert, set in that service's own billing page, before the first message | Not needed yet |
 | Gifts held for review, bills waiting for a check | They need a person | The "Bills and ledger" page lists both | Manual |
+| Payments that arrived after their checkout had closed | The donor gets no receipt and the money is not counted until a person has looked: the app cannot know whether the provider kept or returned it | The same page, under review, with the provider's event beside it. Settle it in the payment provider's own dashboard | Manual. In the demo nothing can be settled, because no money moves |
+| Gifts kept for a rescuer's next bill | A gift that arrives after its bill was covered is not sent to the clinic and is not refunded by a click. It waits, whole, for that rescuer's next checked bill | The "Kept for a next bill" tab on the same page; when a next bill is checked the page offers to use the money for it | Manual. How long such money may wait, and what happens if no next bill comes, is a question for section E |
 
 Five things the owner should know about the watch:
 
@@ -91,9 +93,9 @@ We are not lawyers or accountants. Please put these to people who are, in Malays
 - **Tax receipts.** Is the organisation approved to issue tax-deductible receipts, and what must a receipt contain? The demo's receipt is not a tax receipt.
 - **Payments.** What identity checks does the payment provider require for a nonprofit? Are there reporting thresholds for large or repeated donations?
 - **Paying clinics.** Can donations be paid directly to a veterinary clinic on a rescuer's behalf, and what records must the organisation keep?
-- **Money left over.** When gifts exceed a bill, may the organisation hold the surplus for the same rescuer's next bill, and what must donors be told beforehand?
+- **Money left over.** When gifts exceed a bill, may the organisation hold the surplus for the same rescuer's next bill, and what must donors be told beforehand? How long may it wait, and what happens to it if no next bill comes?
 - **The optional RM 2 for the platform.** How must it be described to donors, and is it a donation or a fee for tax and receipt purposes?
-- **Refunds and complaints.** What is the organisation's refund policy, and who handles disputes?
+- **Refunds and complaints.** What is the organisation's refund policy, and who handles disputes? The app refuses a refund by a click once a gift has been paid out to a clinic or kept for a next bill, and it gives no receipt for a payment that arrived after its checkout closed: who decides such cases, and how is the money returned?
 - **E-invoices.** Do donations need e-invoices, and from what turnover? Billplz's own guide for collecting donations says a payment receipt is not an e-invoice and tells organisations to check with a tax adviser.
 - **Animal images and stories.** Who owns the photos and text used in appeals, and is the rescuer's consent recorded?
 - **Holding back a random group.** Is it acceptable to the organisation, and to its donors, that some donors are deliberately not asked in a first campaign so that the effect of asking can be measured?

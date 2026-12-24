@@ -102,11 +102,18 @@ export class Data {
   // ---------- appeals ----------
   appeal(space, id) { return this.db.prepare('SELECT * FROM appeals WHERE space = ? AND id = ?').bind(space, id).first(); }
   async appealsSince(space, since) {
-    const { results } = await this.db.prepare('SELECT id, donor_id, created_at FROM appeals WHERE space = ? AND created_at > ? AND withdrawn_at IS NULL').bind(space, since).all();
+    const { results } = await this.db.prepare('SELECT id, donor_id, bill_id, created_at FROM appeals WHERE space = ? AND created_at > ? AND withdrawn_at IS NULL').bind(space, since).all();
     return results;
   }
-  insertAppeal(space, a, now) {
-    return this.db.prepare('INSERT INTO appeals (space, id, donor_id, bill_id, created_at) VALUES (?, ?, ?, ?, ?)').bind(space, a.appealId, a.donorId, a.billId, now);
+  /**
+   * Stores a link, unless its donor already has one in this space that was made after `since` and not taken back, or
+   * its id is taken. The database decides that in the same step as the insert, so two requests arriving at the same
+   * moment cannot both get a link for one donor. Whether the row went in is read back afterwards, not taken from here.
+   */
+  insertAppeal(space, a, now, since) {
+    return this.db.prepare('INSERT OR IGNORE INTO appeals (space, id, donor_id, bill_id, created_at) SELECT ?, ?, ?, ?, ? '
+      + 'WHERE NOT EXISTS (SELECT 1 FROM appeals WHERE space = ? AND donor_id = ? AND created_at > ? AND withdrawn_at IS NULL)')
+      .bind(space, a.appealId, a.donorId, a.billId, now, space, a.donorId, since);
   }
   withdrawAppeal(space, id, now) { return this.db.prepare('UPDATE appeals SET withdrawn_at = ? WHERE space = ? AND id = ? AND withdrawn_at IS NULL').bind(now, space, id); }
 

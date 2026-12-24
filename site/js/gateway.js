@@ -5,6 +5,7 @@
 // The pages call the functions below and do not need to know which mode they are in.
 import { store, ledger, api, serverMode, space, provider, withLimiter, deviceId, settings, closeStalePledges, adminCall, syncLedger, ledgerChanged, serverDown, DEMO_SECRET } from './app.js';
 import { isDown } from './remote.js';
+import { poller } from './core/poll.js';
 import { signAppeal, readAppeal } from './core/appeal.js';
 import { assessAppeal, releaseAppeal, assessPledge, recordFailedPayment, releasePledge } from './core/guard.js';
 import { splitCharge, TIP_SEN } from './core/rules.js';
@@ -15,9 +16,76 @@ export const APPEAL_DAYS = 30;
 const DAY = 86_400_000;
 
 // ---------- appeals (the fundraiser's side) ----------
+// In server mode a link is stored on the server before its answer travels back. If that answer is lost (the network
+// drops, the tab is closed), its donor would be held for 30 days by a link that nobody has. So every link is written
+// down here, under the id it is sent with, before it is sent, and taken off again once the server has answered for it.
+// What stays written down is asked about later, and the server answers with the link itself if it holds it.
+const UNANSWERED = 'appeals-unanswered';
+const NO_ANSWER = 'The server did not answer, so it is not known yet whether this link was made. Nothing is lost: it is looked for the next time this page is opened or links are made.';
+const unanswered = () => store.get(UNANSWERED, []).filter((a) => a.sentAt > Date.now() - APPEAL_DAYS * DAY);
+function forget(drafts) {
+  const gone = new Set(drafts.map((a) => a.appealId)), left = unanswered().filter((a) => !gone.has(a.appealId));
+  if (left.length) store.set(UNANSWERED, left); else store.remove(UNANSWERED);
+}
+const wire = (a) => ({ appealId: a.appealId, donorId: a.donorId, billId: a.billId, ladder: a.ladder, fees: a.fees, greet: { name: a.donorName, lastGiftSen: a.lastGiftSen, lastMonth: a.lastMonth } });
+
+/** Adds links to this browser's list, newest first, and never the same link twice. Returns how many were new. */
+export function keepAppeals(list) {
+  const have = store.get('appeals', []), known = new Set(have.map((a) => a.appealId));
+  const added = list.filter((a) => !known.has(a.appealId));
+  if (added.length) store.set('appeals', [...added, ...have]);
+  return added.length;
+}
+
+/**
+ * Sends drafts to the server, 200 at a time, and gives one answer per draft, in order: `{ appeal }`, `{ error }`, or
+ * `{ error, unknown: true }` when no answer came and the server may or may not hold the link. With `recover` the
+ * server stores nothing and only says which of the links it holds. A draft that was answered for is forgotten.
+ */
+async function askServer(drafts, recover = false) {
+  const out = [];
+  for (let i = 0; i < drafts.length; i += 200) {
+    const part = drafts.slice(i, i + 200);
+    let answer;
+    try { answer = await adminCall('POST', '/appeals', { appeals: part.map(wire), ...(recover ? { recover: true } : {}) }, { create: !recover }); } catch (err) {
+      // A refusal is an answer: nothing of this request was stored. Silence is not: these stay written down.
+      if (!isDown(err)) { forget(drafts.slice(i)); throw err; }
+      forget(drafts.slice(i + 200)); // those were never sent
+      return [...out, ...part.map(() => ({ error: NO_ANSWER, unknown: true })), ...drafts.slice(i + 200).map(() => ({ error: 'The server stopped answering before this link was sent, so it was not made.' }))];
+    }
+    const byId = new Map((answer?.results ?? []).map((r) => [r.appealId, r]));
+    for (const a of part) {
+      const r = byId.get(a.appealId), { sentAt, fees, ...appeal } = a;
+      out.push(r?.token ? { appeal: { ...appeal, createdAt: r.createdAt, token: r.token } } : { error: r?.error ?? 'The server did not sign this link.' });
+    }
+    forget(part);
+  }
+  return out;
+}
+
+/** Asks about every link that was sent and never answered for. Found links join the list. `waiting` is how many are still unknown. */
+async function settleUnanswered() {
+  const drafts = unanswered();
+  if (!drafts.length) return { found: [], waiting: 0 };
+  const answers = await askServer(drafts, true), found = answers.filter((x) => x.appeal).map((x) => x.appeal);
+  keepAppeals(found);
+  return { found, waiting: answers.filter((x) => x.unknown).length };
+}
+
+/**
+ * Looks on the server for links this browser sent and got no answer for. Those the server holds join the list here;
+ * the others are forgotten, and their donors can be asked. Resolves to the links that were found. Never throws.
+ */
+export async function recoverAppeals() {
+  if (!serverMode) return [];
+  try { return (await settleUnanswered()).found; } catch { return []; }
+}
+
 /**
  * Makes signed links. `items` are appeals without a token; the answer has one entry per item, in order:
  * `{ appeal }` with the token and creation time filled in, or `{ error }` with the reason the limits gave.
+ * In server mode `{ appeal, recovered: true }` is a link the server had stored in an earlier try, found again now,
+ * and `{ error, unknown: true }` means no answer came: that link is looked for again later.
  */
 export async function makeAppeals(items) {
   if (!serverMode) {
@@ -30,13 +98,14 @@ export async function makeAppeals(items) {
     }
     return out;
   }
-  const out = [];
-  for (let i = 0; i < items.length; i += 200) {
-    const part = items.slice(i, i + 200);
-    const { results } = await adminCall('POST', '/appeals', { appeals: part.map((a) => ({ appealId: a.appealId, donorId: a.donorId, billId: a.billId, ladder: a.ladder, fees: settings().preset,
-      greet: { name: a.donorName, lastGiftSen: a.lastGiftSen, lastMonth: a.lastMonth } })) });
-    const byId = new Map(results.map((r) => [r.appealId, r]));
-    for (const a of part) { const r = byId.get(a.appealId); out.push(r?.token ? { appeal: { ...a, createdAt: r.createdAt, token: r.token } } : { error: r?.error ?? 'The server did not sign this link.' }); }
+  // First settle what an earlier try left open. While the server still gives no answer, nothing new is sent.
+  const { found, waiting } = await settleUnanswered();
+  if (waiting) return items.map(() => ({ error: NO_ANSWER, unknown: true }));
+  const again = new Map(found.map((a) => [a.donorId, a])), out = new Array(items.length), fresh = [];
+  items.forEach((a, i) => { if (again.has(a.donorId)) out[i] = { appeal: again.get(a.donorId), recovered: true }; else fresh.push([i, { ...a, fees: settings().preset, sentAt: Date.now() }]); });
+  if (fresh.length) {
+    store.set(UNANSWERED, [...unanswered(), ...fresh.map(([, a]) => a)]);
+    (await askServer(fresh.map(([, a]) => a))).forEach((x, k) => { out[fresh[k][0]] = x; });
   }
   return out;
 }
@@ -62,6 +131,10 @@ export async function withdrawAppeals(ids) {
 /** Refunds a paid gift through the simulated bank. */
 export async function refund(paymentId) {
   if (serverMode) return ledger.command('refund', [paymentId]);
+  // The ledger is asked first: a gift the clinic was paid from is not refunded by a click, here or on the server.
+  const gift = ledger.entries().find((e) => e.type === 'paid' && e.paymentId === paymentId);
+  const no = gift && Ledger.refundRefusal(ledger.entries(), gift.donationId);
+  if (no) throw new Error(no);
   const cb = await provider().simulate(paymentId, 'refunded');
   return ledger.applyCallback(cb.rawBody, cb.signature, cb.timestamp);
 }
@@ -195,18 +268,7 @@ export async function answer({ token, appeal, kind }) {
  */
 export function watch(look) {
   if (!serverMode) return;
-  let active = Date.now(), timer = null, busy = false;
-  const due = () => { const idle = Date.now() - active; return idle < 3 * 60_000 ? 5_000 : idle < 15 * 60_000 ? 20_000 : null; };
-  const plan = () => { clearTimeout(timer); const wait = due(); timer = wait && document.visibilityState === 'visible' ? setTimeout(tick, wait) : null; };
-  const tick = async () => {
-    if (busy) return;
-    busy = true;
-    try { if (await look()) ledgerChanged(); } catch (err) { if (isDown(err)) serverDown(err); } finally { busy = false; plan(); }
-  };
-  const wake = () => { active = Date.now(); if (!timer && !busy) tick(); };
-  for (const name of ['pointerdown', 'keydown', 'focus']) window.addEventListener(name, wake, { passive: true });
-  document.addEventListener('visibilitychange', () => (document.visibilityState === 'visible' ? wake() : clearTimeout(timer)));
-  plan();
+  return poller(look, { onNews: ledgerChanged, onError: (err) => { if (isDown(err)) serverDown(err); } });
 }
 /** For the fundraiser's pages: loads the ledger of this browser's space once, then keeps it up to date. */
 export async function startAdminSync() {

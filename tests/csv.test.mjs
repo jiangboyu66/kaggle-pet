@@ -132,3 +132,39 @@ test('a file that is not text is refused with a reason', () => {
   assert.match(parseGiftLog('\u00ff\u00d8\u00ff\u00e0\u0000\u0001\u0002\u0003', T).error, /not look like a text file/);
   assert.match(parseGiftLog('PK\u0003\u0004\u0000\u0000,a,b\n1,2,3\n', T).error, /not look like a text file/);
 });
+
+test('two answers about contact on one day: the no stands, whichever row comes first', () => {
+  const rows = ['A,2026-05-04,20,yes', 'A,2026-05-04,20,no'];
+  for (const order of [rows, [...rows].reverse()]) {
+    const r = parseGiftLog(`donor_id,date,amount,consent\n${order.join('\n')}\n`, T);
+    assert.equal(r.donors[0].consent, false);
+  }
+  // A yes on a later day is a new answer and counts, also when the file lists the newest row first.
+  for (const order of [[...rows, 'A,2026-06-01,20,yes'], ['A,2026-06-01,20,yes', ...rows]]) {
+    assert.equal(parseGiftLog(`donor_id,date,amount,consent\n${order.join('\n')}\n`, T).donors[0].consent, true);
+  }
+  // And a later no ends an earlier yes.
+  assert.equal(parseGiftLog('donor_id,date,amount,consent\nA,2026-06-01,20,no\nA,2026-05-04,20,yes\n', T).donors[0].consent, false);
+});
+
+test('who is who: an email or a number tells people apart before a name does', () => {
+  // Two people called Tan Mei Ling with different addresses are two donors, shown by their name.
+  const r = parseGiftLog('Donor Name,Email,Date,Amount\nTan Mei Ling,mei@example.org,2026-03-01,30\nTan Mei Ling,tan.ml@example.org,2026-04-01,50\n', T);
+  assert.deepEqual([r.columns.who, r.whoIsName], ['Email', undefined]);
+  assert.deepEqual(r.donors.map((d) => [d.id, d.name, d.gifts.length]), [['mei@example.org', 'Tan Mei Ling', 1], ['tan.ml@example.org', 'Tan Mei Ling', 1]]);
+  // With nothing but names, the names are used, and the result says that people could only be told apart by name.
+  const named = parseGiftLog('Donor Name,Date,Amount\nTan Mei Ling,2026-03-01,30\nTan Mei Ling,2026-04-01,50\n', T);
+  assert.deepEqual([named.columns.who, named.whoIsName, named.donors.length], ['Donor Name', true, 1]);
+  // A column called "donor" that is not a name still identifies, and an id column still wins over everything.
+  assert.equal(parseGiftLog('donor,date,amount\nD-1,2026-03-01,30\n', T).whoIsName, undefined);
+  assert.equal(parseGiftLog('name,email,donor_id,date,amount\nAli,a@example.org,7,2026-03-01,30\n', T).columns.who, 'donor_id');
+});
+
+test('a donor id is never longer than the server takes, and two long ids that start alike stay two people', () => {
+  const a = 'x'.repeat(80) + '-first', b = 'x'.repeat(80) + '-second';
+  const r = parseGiftLog(`donor_id,date,amount\n${a},2026-03-01,30\n${b},2026-03-02,40\n${a},2026-04-01,10\nshort,2026-03-01,5\n`, T);
+  assert.deepEqual(r.donors.map((d) => d.gifts.length), [2, 1, 1]);
+  assert.ok(r.donors.every((d) => d.id.length <= 64));
+  assert.equal(new Set(r.donors.map((d) => d.id)).size, 3);
+  assert.equal(r.donors[2].id, 'short');
+});
