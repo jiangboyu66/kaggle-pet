@@ -233,16 +233,16 @@ try {
   await comel.getByText(/Checked by Officer Lim on /).waitFor();
   assert.match(flat(await comel.innerText()), /RM 90 of the invoice was paid before; this bill is what the clinic was still owed\./, 'what was paid before came back from the server');
 
-  // 7b. A practice bill for a real animal from the shelter records. The server knows nothing of the records: the bill's id
+  // 7b. A practice bill for a real animal from the starter data. The server knows nothing of the records: the bill's id
   //     says which one it is, so the donor's phone (step 9) can say that the animal is real and the bill is not.
-  const emma = page.locator('#animal-237653');
-  await emma.getByRole('button', { name: 'Start a practice bill' }).click();
+  const angel = page.locator('#animal-0aa2ce4a9');
+  await angel.getByRole('button', { name: 'Start a practice bill' }).click();
   await page.getByRole('button', { name: 'Put the bill on file' }).click();
-  const emmaWaits = page.locator('.verify', { hasText: 'Emma' });
-  await emmaWaits.getByLabel('Checked by').fill('Officer Lim');
-  for (const box of await emmaWaits.getByRole('checkbox').all()) await box.check();
-  await emmaWaits.getByRole('button', { name: 'Verify: open for gifts' }).click();
-  await page.locator('#bills .bill', { hasText: 'Emma' }).getByText('A real animal, a made-up bill:').waitFor();
+  const angelWaits = page.locator('.verify', { hasText: 'Angel' });
+  await angelWaits.getByLabel('Checked by').fill('Officer Lim');
+  for (const box of await angelWaits.getByRole('checkbox').all()) await box.check();
+  await angelWaits.getByRole('button', { name: 'Verify: open for gifts' }).click();
+  await page.locator('#bills .bill', { hasText: 'Angel' }).getByText('A real animal, a made-up bill:').waitFor();
 
   // 8. The limits are the server's. Three tries on one link in a day; the page offers no way to clear them.
   for (const outcome of ['failed', 'failed']) {
@@ -261,16 +261,16 @@ try {
 
   // 9. "Not this time" on the donor's device closes the ask on the fundraiser's.
   await page.goto(base);
-  await page.locator('#need .pet', { hasText: 'Emma' }).waitFor({ timeout: POLL });   // the page has read the ledger from the server: only then can the dialog offer the new bill
+  await page.locator('#need .pet', { hasText: 'Angel' }).waitFor({ timeout: POLL });   // the page has read the ledger from the server: only then can the dialog offer the new bill
   const second = page.locator('table.plan tbody tr', { has: page.getByRole('button', { name: 'Create appeal' }) }).first();
   await second.getByRole('button', { name: 'Create appeal' }).click();
-  await page.locator('#bill-pick .answer', { hasText: 'Emma' }).click();
+  await page.locator('#bill-pick .answer', { hasText: 'Angel' }).click();
   await page.getByRole('button', { name: 'Create link' }).click();
   await page.getByText('Appeal link ready').waitFor();
   const link2 = (await page.locator('.linkbox').innerText()).trim();
   await page.locator('#detail-dialog').getByRole('button', { name: 'Close' }).click();
   await phone.goto('about:blank'); await phone.goto(link2);
-  await phone.locator('#record-note').getByText(/^A real animal, a made-up bill\. Emma is in a public shelter in Taiwan: record 237653 /).waitFor();
+  await phone.locator('#record-note').getByText(/^A real animal, a made-up bill\. Angel comes from the starter data PetFinder\.my gave this competition: record 0aa2ce4a9,/).waitFor();
   await phone.getByRole('button', { name: 'Not this time' }).click();
   await phone.getByText('You said “not this time”, and that is on record').waitFor();
   await page.locator('.badge.skipped').waitFor({ timeout: POLL });

@@ -1,4 +1,5 @@
-import { frame, h, $, fill, rm, store, ledger, fail, today, allBills, closeStalePledges, KINDS, serverMode, serverInfo, space, onLedgerChange, isStarter, practiceId } from '../app.js';
+import { frame, h, $, fill, rm, store, ledger, fail, today, allBills, closeStalePledges, KINDS, serverMode, serverInfo, space, onLedgerChange } from '../app.js';
+import { isStarter, practiceId } from '../records.js';
 import { refund, startAdminSync } from '../gateway.js';
 import { Ledger, MemoryStore, nameKey } from '../core/ledger.js';
 import { randomId } from '../core/crypto.js';
@@ -6,7 +7,7 @@ import { RAIL_NAMES } from '../core/rules.js';
 import { deskMenu } from './menu.js';
 import { circles, face, facts, plural, switcher } from './parts.js';
 import { GROUPS, giftCard, giftsOf } from './gifts.js';
-import { practiceBill, renderAnimals } from './animals-view.js';
+import { practiceBill, renderAnimals, showAnimal } from './animals-view.js';
 
 frame('ledger.html', { menu: deskMenu('ledger.html') });
 const TAMPER = 'tamper-test', PHOTO_EDGE = 640;
@@ -92,7 +93,7 @@ function renderBills() {
         bill.updates.length ? h('ul', { class: 'small updates' }, bill.updates.map((u) => h('li', {}, h('strong', {}, `${u.by}, ${dayOf(u.at)}: `), u.text))) : null,
         t.givers ? h('details', { class: 'tell' }, h('summary', {}, `Tell ${bill.animal}’s donors how it went`), h('div', { class: 'row' }, note, h('button', { onclick: guard(async () => { await ledger.billUpdate(bill.id, { by: bill.rescuer, text: note.value }); }) }, 'Post update'))) : null,
         h('p', { class: 'paper' }, `${bill.rescuer}. ${bill.clinic}${bill.invoiceNo ? ', invoice ' + bill.invoiceNo : ''}. `, bill.alreadyPaidSen ? `${rm(bill.alreadyPaidSen)} of the invoice was paid before; this bill is what the clinic was still owed. ` : null, bill.builtin ? 'Demo bill, on file as checked.' : `Checked by ${bill.verifiedBy} on ${dayOf(bill.verifiedAt)}.`,
-          bill.record ? [' ', h('strong', {}, 'A real animal, a made-up bill: '), h('a', { href: '#animal-' + bill.record }, `${isStarter(bill.record) ? 'PetFinder.my starter' : 'shelter'} record ${bill.record}`), '.'] : null)));
+          bill.record ? [' ', h('strong', {}, 'A real animal, a made-up bill: '), h('a', { href: '#animal-' + bill.record, onclick: () => showAnimal(bill.record) }, `${isStarter(bill.record) ? 'PetFinder.my starter' : 'shelter'} record ${bill.record}`), '.'] : null)));
   }), tips.donations ? h('div', { class: 'note info' }, `${rm(tips.tipsSen)} has come in for the platform, from ${tips.donations} gift${tips.donations === 1 ? '' : 's'} where the donor chose to add it. It is kept apart from every bill.`) : null);
 }
 

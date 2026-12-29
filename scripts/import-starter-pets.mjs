@@ -34,7 +34,7 @@ export function toPet(row, pick) {
   if (!/^[0-9a-f]{6,12}$/.test(id)) throw new Error(`“${id}” is not a record number of the starter data.`);
   if (!grown) throw new Error(`Animal ${id} is neither a dog nor a cat.`);
   if (!sex) throw new Error(`Animal ${id}: the record is for more than one animal, or its sex is missing.`);
-  if (!Number.isInteger(months) || months < 0) throw new Error(`Animal ${id}: the age “${row.Age}” is not a number of months.`);
+  if (!Number.isInteger(months) || months < 1) throw new Error(`Animal ${id}: the age “${row.Age}” is not a number of months, or under one.`);
   if (!row.StateName) throw new Error(`Animal ${id}: no state.`);
   const name = (pick.name ?? row.Name).replace(/\s+/g, ' ').trim();
   if (!name) throw new Error(`Animal ${id} has no name in its record.`);

@@ -10,7 +10,7 @@ Entry for the Kaggle hackathon [PetFinder.my - AI Fur Good](https://www.kaggle.c
 - **Server (optional):** [`server/`](server/README.md)
 - **Tests on GitHub's machines:** [![Tests](https://github.com/jiangboyu66/kaggle-pet/actions/workflows/tests.yml/badge.svg)](https://github.com/jiangboyu66/kaggle-pet/actions/workflows/tests.yml) on every push; a [scheduled watch](.github/workflows/monitor.yml) on the public demo and its server
 
-**Independent demo · Simulated payments · No money moves.** The donors are synthetic, and the bills, the rescuers and the clinics are fictional; the photographs are public-domain stock pictures. The bills page also lists 28 real animals from Taiwan's public shelter records (open data, see [`docs/third-party.md`](docs/third-party.md)); a bill started for one of them is made up and says so. This project is not affiliated with or operated by PetFinder.my. It is an evaluation prototype: no rescue group has used it and no Malaysian donor has been asked.
+**Independent demo · Simulated payments · No money moves.** The donors are synthetic, and the bills, the rescuers and the clinics are fictional; the photographs are public-domain stock pictures. The bills page also lists 40 real animals: 12 from the starter data PetFinder.my gave this competition, with their photographs (credit: PetFinder.my), and 28 from Taiwan's public shelter records (open data). A bill started for one of them is made up and says so. Sources: [`docs/third-party.md`](docs/third-party.md). This project is not affiliated with or operated by PetFinder.my. It is an evaluation prototype: no rescue group has used it and no Malaysian donor has been asked.
 
 [![The first page: two photographs with the questions the product answers, and the vet bills that need help](docs/media/screenshot-1-first-page.jpg)](https://jiangboyu66.github.io/kaggle-pet/)
 
@@ -89,7 +89,7 @@ Needs Node 22.13 or newer. The site has no build step.
 
 ```sh
 npm install        # only needed for the browser tests and the film
-npm test           # 182 unit tests: notebook-to-JavaScript parity, the list of real animals against its source, the ledger, the rules, the server against an in-memory database, the pages' module lists, the watch, the server's self-check
+npm test           # 184 unit tests: notebook-to-JavaScript parity, the list of real animals against its source, the ledger, the rules, the server against an in-memory database, the pages' module lists, the watch, the server's self-check
 npm run serve      # http://localhost:8080, browser-only mode
 npm run e2e        # a real browser drives the whole flow in browser-only mode
 npm run e2e:server # the same against the server in Cloudflare's local runtime, fundraiser and donor on separate devices (needs `npm install` in server/)
@@ -126,8 +126,8 @@ To rebuild the model, install the library versions that built the shipped file (
 
 ## Data and licences
 
-- Code: MIT. Documentation: CC BY 4.0. Sources, licences, file fingerprints and package versions: [`docs/third-party.md`](docs/third-party.md).
-- No dataset is stored in this repository.
+- Code: MIT. Documentation: CC BY 4.0. Neither covers the 12 photographs in `site/img/animals/` or the details in `site/js/starter-pets.js`: they come from PetFinder.my's starter data and are shown here for this demo only, with the organisers' permission in the competition's FAQ. Sources, licences, file fingerprints and package versions: [`docs/third-party.md`](docs/third-party.md).
+- No dataset is stored in this repository beyond the few animal records the bills page shows.
 - KDD Cup 1998 data: https://kdd.ics.uci.edu/databases/kddcup98/kddcup98.html. Licence: CC BY 4.0, as stated on https://archive.ics.uci.edu/dataset/129/kdd+cup+1998+data. The older page's usage notes ask users to notify the listed contacts about results and not to name the sponsoring charity in teaching material.
 - Karlan and List (2007) replication data: Harvard Dataverse, doi:10.7910/DVN/27853, CC0 1.0.
 - The PetFinder.my competition data is not used by the model and is not redistributed here.

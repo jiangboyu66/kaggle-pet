@@ -31,7 +31,19 @@ No donation data is stored in this repository, in the model file, in the noteboo
 
 The notebook refuses a Karlan–List file whose fingerprints differ. It does not check the KDD files' fingerprints; it prints their sizes and response rates, which should read 95,412 and 96,367 rows and 5.08% and 5.06%.
 
-**Animals from public shelter records.** The row "Real animals, from public shelter records" on the bills page, and the donor page of a practice bill started from it, show 28 real animals.
+**Animals from the competition's starter data.** The row "Real animals" on the bills page, and the donor page of a practice bill started from it, show 12 real animals from Malaysia with a photograph of each.
+
+| | |
+|---|---|
+| Data set | PetFinder.my Adoption Prediction, part of the starter data of the Kaggle competition "PetFinder.my - AI Fur Good". **Credit: PetFinder.my** |
+| Terms | The competition's rules. The organisers' FAQ (Kaggle discussion 772118, read on 30 December 2026) allows the starter data's information and photographs in a demo with credit to PetFinder.my, asks entrants not to offer the raw data for download, and answers "Yes, that is fine" to an entrant whose public repository holds 12 credited photographs. The photographs and details are **not** covered by this repository's MIT and CC BY 4.0 licences. Anyone who wants to use them elsewhere has to ask PetFinder.my |
+| What we took | From 14,993 records: name, kind, sex, age and state of 12 animals whose record gives a minor or serious injury, and one photograph each, cropped and stored without camera data. No faces of people, telephone numbers, rescuers' ids or original descriptions |
+| What we wrote | The need and the short note on each card, from the animal's description |
+| Where it is | `site/img/animals/` (12 pictures, 300 KB), `site/js/starter-pets.js` (what the page loads, written by `scripts/import-starter-pets.mjs`), `scripts/animals/starter-selection.json` (the choice and our texts). The package they were taken from is not in the repository |
+| What is not real | Any bill for one of these animals. The records are from an earlier year, and the pages say so |
+| Not in any picture that leaves the site | The thank-you picture a donor can save uses only the public-domain photographs below |
+
+**Animals from public shelter records.** The same row shows 28 real animals from Taiwan.
 
 | | |
 |---|---|
@@ -42,9 +54,9 @@ The notebook refuses a Karlan–List file whose fingerprints differ. It does not
 | What we changed | We chose 28 dogs and cats whose note mentions an illness, an injury or a treatment, translated the notes and the shelters' names into English, and left out the shelters' telephone numbers and addresses. The shelter's own words stand beside each translation. An animal without a name in its record is called by its number |
 | Where it is | `scripts/animals/records.json` (the 28 records), `scripts/animals/selection.json` (the choice and the translations), `site/js/animals.js` (what the page loads, written by `scripts/import-animals.mjs`) |
 | What is not real | Any bill for one of these animals. The clinic, the invoice, the amount and the rescuer are made up, and the pages that show such a bill say so. No shelter has asked for money, took part in this project or endorses it |
-| Photographs | Not used yet. The records link to photographs on the ministry's site `www.pet.gov.tw`, which did not answer the network this was built on. The site shows drawings and says so. `scripts/fetch-animal-photos.mjs` downloads them from a network that can reach the site. The data set's page has no separate statement about them; the ministry's website declaration covers photographs except those marked otherwise |
+| Photographs | Not used yet. The records link to photographs on the ministry's site `www.pet.gov.tw`, which answered neither the network this was built on nor the owner's in Malaysia. The site shows drawings and says so. `scripts/fetch-animal-photos.mjs` downloads them from a network that can reach the site. The data set's page has no separate statement about them; the ministry's website declaration covers photographs except those marked otherwise |
 
-**The competition's own data.** The PetFinder.my starter data (Adoption Prediction, Pawpularity) is not used by the model, is not in this repository, and no pet from it is shown in the demo or the film. The demo's bills are fictional and are shown with public-domain photographs from another source (Photographs, below).
+**The rest of the competition's own data.** Apart from the 12 animals above, the PetFinder.my starter data (Adoption Prediction, Pawpularity) is not in this repository. The model does not use it, and the film does not show it. The four bills the demo starts with are fictional and are shown with public-domain photographs from another source (Photographs, below).
 
 **Figures quoted from published studies.** M+R Benchmarks 2025 (email click-through 0.48%, donation page completion 12%), used only for the lowest case in `docs/unit-economics.md`. Price lists (Billplz, HitPay, Amazon SES, Cloudflare, GitHub Pages, the WhatsApp rate as reproduced by a reseller) are named with the date read in that document.
 
