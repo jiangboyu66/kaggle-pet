@@ -55,6 +55,7 @@ function header() {
       : h('div', { class: 'hero' }, h('img', { src: bill.art, width: 256, height: 256, alt: `Illustration of ${bill.animal}, a ${bill.kind}` })),
     h('h1', {}, left > 0 ? `${bill.animal} needs help with one vet bill` : `${bill.animal}’s vet bill is covered`),
     bill.story ? h('p', {}, bill.story) : null,
+    bill.record ? h('p', { class: 'small', id: 'record-note' }, h('strong', {}, 'A real animal, a made-up bill. '), `${bill.animal} is in a public shelter in Taiwan: record ${bill.record} of the Ministry of Agriculture’s open data. The bill, the clinic and the rescuer are made up for this demo, and the shelter has not asked for money.`) : null,
     h('p', { class: 'small muted' }, `${bill.need}: ${rm(bill.totalSen)} at ${bill.clinic}${bill.invoiceNo ? `, invoice ${bill.invoiceNo}` : ''}. ${bill.animal} is in the care of ${bill.rescuer}. ${checked} Gifts are paid to the clinic, never to a person.`),
     h('div', { class: 'progress', role: 'progressbar', 'aria-valuemin': 0, 'aria-valuemax': bill.totalSen, 'aria-valuenow': raised, 'aria-label': 'Raised so far' },
       h('span', { style: `width:${((100 * raised) / bill.totalSen).toFixed(1)}%` })),
@@ -321,7 +322,7 @@ function thankYouCard(b, isCovered) {
   g.font = `800 48px ${DISPLAY}`; g.fillStyle = '#101411';
   const name = 'Second Gift', mark = 60, gap = 18, x0 = (size - (mark + gap + g.measureText(name).width)) / 2;
   drawMark(g, x0, 966 - 47, mark); g.textAlign = 'left'; g.fillText(name, x0 + mark + gap, 966); g.textAlign = 'center';
-  g.font = '28px system-ui, sans-serif'; g.fillStyle = '#59605a'; g.fillText('Demo. The animal and the bill are fictional.', size / 2, 1026);
+  g.font = '28px system-ui, sans-serif'; g.fillStyle = '#59605a'; g.fillText(b.record ? 'Demo. The bill is fictional.' : 'Demo. The animal and the bill are fictional.', size / 2, 1026);
   c.className = 'card-art'; c.setAttribute('role', 'img'); c.setAttribute('aria-label', `Thank-you card for ${b.animal}`);
   return h('div', { class: 'card' }, h('h2', {}, 'A card to keep or share'), c,
     h('div', { class: 'row', style: 'margin-top:.8rem' }, save,

@@ -6,10 +6,11 @@ import { RAIL_NAMES } from '../core/rules.js';
 import { deskMenu } from './menu.js';
 import { circles, face, facts, plural, switcher } from './parts.js';
 import { GROUPS, giftCard, giftsOf } from './gifts.js';
+import { practiceBill, renderAnimals } from './animals-view.js';
 
 frame('ledger.html', { menu: deskMenu('ledger.html') });
 const TAMPER = 'tamper-test', PHOTO_EDGE = 640;
-let busy = false;
+let busy = false, startFor = () => {};   // startFor opens the bill form for one animal, once the form is set up
 /** Runs one action at a time. A refusal from the ledger is shown as what it is, not as a crash. */
 const guard = (fn) => async () => {
   if (busy) return;
@@ -90,7 +91,8 @@ function renderBills() {
         }) }, `Record payout of ${rm(t.allocatedSen)} to the clinic (simulated)`) : null,
         bill.updates.length ? h('ul', { class: 'small updates' }, bill.updates.map((u) => h('li', {}, h('strong', {}, `${u.by}, ${dayOf(u.at)}: `), u.text))) : null,
         t.givers ? h('details', { class: 'tell' }, h('summary', {}, `Tell ${bill.animal}’s donors how it went`), h('div', { class: 'row' }, note, h('button', { onclick: guard(async () => { await ledger.billUpdate(bill.id, { by: bill.rescuer, text: note.value }); }) }, 'Post update'))) : null,
-        h('p', { class: 'paper' }, `${bill.rescuer}. ${bill.clinic}${bill.invoiceNo ? ', invoice ' + bill.invoiceNo : ''}. `, bill.alreadyPaidSen ? `${rm(bill.alreadyPaidSen)} of the invoice was paid before; this bill is what the clinic was still owed. ` : null, bill.builtin ? 'Demo bill, on file as checked.' : `Checked by ${bill.verifiedBy} on ${dayOf(bill.verifiedAt)}.`)));
+        h('p', { class: 'paper' }, `${bill.rescuer}. ${bill.clinic}${bill.invoiceNo ? ', invoice ' + bill.invoiceNo : ''}. `, bill.alreadyPaidSen ? `${rm(bill.alreadyPaidSen)} of the invoice was paid before; this bill is what the clinic was still owed. ` : null, bill.builtin ? 'Demo bill, on file as checked.' : `Checked by ${bill.verifiedBy} on ${dayOf(bill.verifiedAt)}.`,
+          bill.record ? [' ', h('strong', {}, 'A real animal, a made-up bill: '), h('a', { href: '#animal-' + bill.record }, `shelter record ${bill.record}`), '.'] : null)));
   }), tips.donations ? h('div', { class: 'note info' }, `${rm(tips.tipsSen)} has come in for the platform, from ${tips.donations} gift${tips.donations === 1 ? '' : 's'} where the donor chose to add it. It is kept apart from every bill.`) : null);
 }
 
@@ -142,6 +144,7 @@ function owedNow() {
   return { owedSen: invoice - paidSen, paidSen };
 }
 
+let forRecord = null;   // the shelter record the form is open for, if any
 function setupBillDialog() {
   const dlg = $('#bill-dialog');
   $('#bd-amount').oninput = $('#bd-paid').oninput = () => {
@@ -149,14 +152,27 @@ function setupBillDialog() {
     fill($('#bd-owed'), $('#bd-amount').value.trim() === '' ? null : owed.problem ?? `Still owed to the clinic: ${rm(owed.owedSen)}. That is what donors are asked for, and it goes to the clinic.`);
   };
   fill($('#bd-kind'), KINDS.map((kind) => h('option', { value: kind }, kind[0].toUpperCase() + kind.slice(1))));
-  $('#add-bill').onclick = () => { $('#bill-form').reset(); fill($('#bd-error')); fill($('#bd-owed')); dlg.showModal(); };
+  const open = (animal) => {
+    $('#bill-form').reset(); fill($('#bd-error')); fill($('#bd-owed'));
+    forRecord = animal?.id ?? null;
+    $('#bd-record').hidden = !animal;
+    if (animal) {
+      const made = practiceBill(animal);
+      fill($('#bd-record'), `${animal.name} is a real animal: record ${animal.id} of ${animal.shelter}. The need and the sentences come from its record. The clinic, the invoice, the amount and the rescuer are made up. Change them as you like.`);
+      for (const [id, value] of [['animal', made.animal], ['kind', made.kind], ['need', made.need], ['story', made.story], ['clinic', made.clinic], ['invoice', made.invoiceNo], ['amount', made.amount], ['rescuer', made.rescuer]]) $('#bd-' + id).value = value;
+      $('#bd-amount').oninput();
+    }
+    dlg.showModal();
+  };
+  $('#add-bill').onclick = () => open(null);
+  startFor = open;
   $('#bd-cancel').onclick = () => dlg.close();
   $('#bill-form').onsubmit = async (e) => {
     e.preventDefault();
     if (busy) return;
     busy = true;
     try {
-      const billId = 'bill-' + randomId('').slice(1, 9);
+      const billId = forRecord ? `bill-tw${forRecord}-${randomId('').slice(1, 5)}` : 'bill-' + randomId('').slice(1, 9);
       const file = $('#bd-photo').files[0];
       const photo = file ? await shrinkPhoto(file) : null; // read first: a bad picture stops the bill before anything is written
       // Gifts pay a clinic what it is still owed. A bill that is paid already cannot be raised again, and nobody is paid back.
@@ -307,7 +323,7 @@ function renderQueues() {
   $('#queues').classList.toggle('busy', busy.some(Boolean));
 }
 function render() {
-  try { const gifts = giftsOf(ledger.entries()); renderProvider(); renderTotals(gifts); renderBills(); renderQueues(); renderLedger(gifts); renderTamper(); } catch (err) { fail(err); }
+  try { const gifts = giftsOf(ledger.entries()); renderProvider(); renderTotals(gifts); renderBills(); renderAnimals(allBills(), (animal) => startFor(animal)); renderQueues(); renderLedger(gifts); renderTamper(); } catch (err) { fail(err); }
 }
 
 async function verify() {
@@ -332,7 +348,7 @@ render();
 /** Links from the menu and the first page lead here: to one bill, to a part of the page, or straight to the form for a new bill. */
 function goTo(hash) {
   if (hash === '#add') { history.replaceState(null, '', location.pathname + location.search); return void $('#add-bill').click(); }
-  const part = /^#(card-|h-)[\w-]+$/.test(hash) && document.getElementById(hash.slice(1));
+  const part = /^#(card-|verify-|animal-|h-)[\w-]+$/.test(hash) && document.getElementById(hash.slice(1));
   if (part) (hash.startsWith('#h-') ? part.closest('section') : part).scrollIntoView({ block: 'start' });
 }
 goTo(location.hash);

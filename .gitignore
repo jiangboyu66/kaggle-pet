@@ -18,3 +18,6 @@ notebook/out/
 # Wrangler (Cloudflare) local state and local secrets
 .wrangler/
 .dev.vars
+
+# Photographs of shelter animals, as downloaded: looked at and cut before any goes into the site.
+animal-photos/

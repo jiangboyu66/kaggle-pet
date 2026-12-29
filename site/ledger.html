@@ -27,8 +27,11 @@
 <link rel="modulepreload" href="js/gateway.js">
 <link rel="modulepreload" href="js/remote.js">
 <link rel="modulepreload" href="js/ui/gifts.js">
+<link rel="modulepreload" href="js/animals.js">
+<link rel="modulepreload" href="js/ui/animals-view.js">
 <link rel="modulepreload" href="js/ui/menu.js">
 <link rel="modulepreload" href="js/ui/parts.js">
+<link rel="modulepreload" href="js/ui/shelf.js">
 </head>
 <body>
 <main>
@@ -51,6 +54,12 @@
     <section class="shelf" aria-labelledby="h-bills">
       <div class="shelf-head"><h2 id="h-bills">Vet bills</h2><button id="add-bill" class="dark">Add a vet bill</button></div>
       <div id="bills"></div>
+    </section>
+    <section class="shelf" aria-labelledby="h-animals">
+      <div class="shelf-head"><h2 id="h-animals">Real animals, from public shelter records</h2><p id="animals-about"></p><div id="animal-tabs" class="tabs" role="group" aria-label="Which animals to show"></div></div>
+      <ul id="animals" class="track" tabindex="0" aria-label="Animals from public shelter records"></ul>
+      <div class="shelf-nav" id="animals-nav" hidden><button class="round back" type="button" aria-label="Earlier animals"></button><button class="round" type="button" aria-label="More animals"></button></div>
+      <p class="small muted" id="animals-source"></p>
     </section>
     <section class="shelf" id="where" aria-labelledby="h-gifts">
       <div class="shelf-head"><h2 id="h-gifts">Where every gift is</h2></div>
@@ -77,6 +86,7 @@
 <dialog id="bill-dialog" aria-labelledby="bd-title">
   <form method="dialog" id="bill-form">
     <h2 id="bd-title">Add a vet bill</h2>
+    <p class="note info" id="bd-record" hidden></p>
     <p class="small muted">What a rescuer fills in. The bill cannot receive gifts until someone else has checked it with the clinic. Gifts pay the clinic what is still owed: a bill that is already paid in full cannot be added, and nobody is paid back.</p>
     <div class="form-grid">
       <div><label for="bd-animal">Animal’s name</label><input id="bd-animal" type="text" maxlength="40" required></div>
