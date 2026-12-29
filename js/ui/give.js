@@ -1,4 +1,5 @@
 import { frame, h, $, fill, rm, pct, store, preset, ledger, clearLimits, fail, ruleTag, allBills, serverMode, withoutServer, useServerAgain, onLedgerChange } from '../app.js';
+import { isStarter } from '../records.js';
 import { openAppeal, refreshDonor, startGift, settle as settlePayment, redeliver, forgeConfirmation, answer, watch, madeHere } from '../gateway.js';
 import { isDown } from '../remote.js';
 import { greetingName } from '../core/appeal.js';
@@ -55,7 +56,8 @@ function header() {
       : h('div', { class: 'hero' }, h('img', { src: bill.art, width: 256, height: 256, alt: `Illustration of ${bill.animal}, a ${bill.kind}` })),
     h('h1', {}, left > 0 ? `${bill.animal} needs help with one vet bill` : `${bill.animal}’s vet bill is covered`),
     bill.story ? h('p', {}, bill.story) : null,
-    bill.record ? h('p', { class: 'small', id: 'record-note' }, h('strong', {}, 'A real animal, a made-up bill. '), `${bill.animal} is in a public shelter in Taiwan: record ${bill.record} of the Ministry of Agriculture’s open data. The bill, the clinic and the rescuer are made up for this demo, and the shelter has not asked for money.`) : null,
+    bill.record ? h('p', { class: 'small', id: 'record-note' }, h('strong', {}, 'A real animal, a made-up bill. '), isStarter(bill.record) ? `${bill.animal} comes from the starter data PetFinder.my gave this competition: record ${bill.record}, from an earlier year. The bill, the clinic and the rescuer are made up for this demo, and nobody has asked for money for ${bill.animal}. Photo and details: PetFinder.my.`
+      : `${bill.animal} is in a public shelter in Taiwan: record ${bill.record} of the Ministry of Agriculture’s open data. The bill, the clinic and the rescuer are made up for this demo, and the shelter has not asked for money.`) : null,
     h('p', { class: 'small muted' }, `${bill.need}: ${rm(bill.totalSen)} at ${bill.clinic}${bill.invoiceNo ? `, invoice ${bill.invoiceNo}` : ''}. ${bill.animal} is in the care of ${bill.rescuer}. ${checked} Gifts are paid to the clinic, never to a person.`),
     h('div', { class: 'progress', role: 'progressbar', 'aria-valuemin': 0, 'aria-valuemax': bill.totalSen, 'aria-valuenow': raised, 'aria-label': 'Raised so far' },
       h('span', { style: `width:${((100 * raised) / bill.totalSen).toFixed(1)}%` })),
