@@ -752,7 +752,7 @@ async function path() {
   await page.locator('#bd-error').getByText('This invoice is already paid in full, so there is nothing to raise. Gifts pay a clinic what it is still owed. They cannot pay back somebody who has already paid.').waitFor();
   await page.getByLabel('Already paid on this invoice (RM)').fill('140');
   await page.locator('#bd-owed').getByText('Still owed to the clinic: RM 260. That is what donors are asked for, and it goes to the clinic.').waitFor();
-  // A drawn picture stands in for a photo: the public demo shows no real animal.
+  // A drawn picture stands in for a photo.
   const drawn = await page.evaluate(async () => {
     const c = document.createElement('canvas'); c.width = 640; c.height = 420;
     const g = c.getContext('2d'), ground = g.createLinearGradient(0, 0, 640, 420);
@@ -1297,6 +1297,67 @@ async function lookAround() {
   await visit.close();
 }
 
+async function realAnimals() {
+  // 21. Real animals from public shelter records: the row on the bills page, a practice bill for one of them, and a
+  //     donor's page that says which part is real.
+  const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 }, locale: 'en-GB', timezoneId: 'Asia/Kuala_Lumpur', reducedMotion: 'reduce' });
+  const p5 = watch(await ctx.newPage());
+  await p5.goto(base + 'ledger.html#h-animals');
+  const row = p5.locator('#animals'), cards = row.locator('.animal');
+  await cards.first().waitFor();
+  assert.equal(await cards.count(), 28);
+  await p5.getByText('no shelter has asked for money here.').waitFor();
+  assert.match(flat(await p5.locator('#animals-source').innerText()), /^Source: Animals for adoption \(動物認領養\), Ministry of Agriculture, Taiwan, 2026, file of 29 December 2026: 8,839 animals in 37 shelters, 363 of them .* under the Open Government Data License, version 1\.0\./);
+  assert.equal(await p5.locator('#animals-source').getByRole('link', { name: 'Open Government Data License, version 1.0' }).getAttribute('href'), 'https://data.gov.tw/license');
+  await cards.first().getByText('The shelter’s own words').click();
+  await cards.first().getByText(/^名字叫艾瑪/).waitFor();                // the note as the shelter wrote it, beside our English
+  for (const [group, n] of [['Dogs', 17], ['Cats', 11], ['All', 28]]) {
+    await p5.locator('#animal-tabs').getByRole('button', { name: group }).click();
+    assert.equal(await cards.count(), n, group);
+  }
+  await p5.locator('#animals-nav').getByRole('button', { name: 'More animals' }).click();
+  await p5.waitForFunction(() => document.querySelector('#animals').scrollLeft > 50);
+  await clean(p5, 'the real animals');
+  for (const width of [1920, 1280, 1024, 768, 390, 360]) { await p5.setViewportSize({ width, height: 900 }); await fits(p5, 'the row of real animals'); }
+  await p5.setViewportSize({ width: 1280, height: 900 });
+  // The form is filled in and says what is real. The made-up parts can be changed; the bill then goes the same way as any other.
+  const emma = row.locator('#animal-237653');
+  await emma.getByRole('button', { name: 'Start a practice bill' }).click();
+  await p5.locator('#bd-record').getByText(/^Emma is a real animal: record 237653 of New Taipei City Animal Shelter, Banqiao\. .* are made up\./).waitFor();
+  assert.equal(await p5.locator('#bd-clinic').inputValue(), 'Klinik Haiwan Contoh (made up)');
+  await p5.locator('#bill-dialog').getByRole('button', { name: 'Cancel' }).click();
+  await p5.getByRole('button', { name: 'Add a vet bill' }).click();    // a bill of one's own starts empty, and is nobody's record
+  assert.ok(await p5.locator('#bd-record').isHidden());
+  assert.equal(await p5.locator('#bd-animal').inputValue(), '');
+  await p5.locator('#bill-dialog').getByRole('button', { name: 'Cancel' }).click();
+  await emma.getByRole('button', { name: 'Start a practice bill' }).click();
+  await p5.getByRole('button', { name: 'Put the bill on file' }).click();
+  await emma.getByRole('link', { name: 'Check the practice bill' }).click();
+  const check = p5.locator('.verify', { hasText: 'Emma' });
+  for (const box of await check.getByRole('checkbox').all()) await box.check();
+  await check.getByLabel('Checked by').fill('Officer Lim');
+  await check.getByRole('button', { name: 'Verify: open for gifts' }).click();
+  const bill = p5.locator('#bills .bill', { hasText: 'Emma' });
+  await bill.getByText('A real animal, a made-up bill:').waitFor();
+  assert.match(await bill.getAttribute('id'), /^card-bill-tw237653-[a-z0-9]{4}$/);
+  await emma.getByRole('link', { name: 'See the practice bill' }).waitFor();
+  // Its link, on the donor's page.
+  await p5.goto(base);
+  await p5.locator('.donor-card').first().getByRole('button', { name: 'Create appeal' }).click();
+  await p5.locator('#bill-pick .answer', { hasText: 'Emma' }).click();
+  await p5.getByRole('button', { name: 'Create link' }).click();
+  const link = (await p5.locator('.linkbox').innerText()).trim();
+  await p5.setViewportSize({ width: 390, height: 844 });
+  await p5.goto('about:blank'); await p5.goto(link);
+  await p5.getByRole('heading', { name: 'Emma needs help with one vet bill' }).waitFor();
+  await p5.locator('#record-note').getByText(/^A real animal, a made-up bill\. Emma is in a public shelter in Taiwan: record 237653 of the Ministry of Agriculture’s open data\. .* the shelter has not asked for money\.$/).waitFor();
+  await clean(p5, 'the donor page of a real animal');
+  await pictures(p5, 'the donor page of a real animal');
+  await fits(p5, 'the donor page of a real animal');
+  await snap(p5, 'donor-real-animal');
+  await ctx.close();
+}
+
 async function withoutModel() {
   // 19. The model file fails to load: the page falls back to the hand rule instead of breaking.
   const offline = await browser.newContext({ reducedMotion: 'reduce' });
@@ -1454,7 +1515,7 @@ async function aMonthLater() {
 
 try {
   // Five visitors with a browser profile each. None needs anything another one does, so they go at the same time.
-  await Promise.all([path(), lookAround(), withoutModel(), earlyMorning().then(aMonthLater)]);
+  await Promise.all([path(), lookAround(), realAnimals(), withoutModel(), earlyMorning().then(aMonthLater)]);
   assert.deepEqual(errors.filter((e) => !/model\.json|ERR_FAILED/.test(e)), [], 'no script errors');
   console.log('e2e: all steps passed');
 } catch (err) {

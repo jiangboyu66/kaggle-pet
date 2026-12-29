@@ -1,19 +1,19 @@
 # Third-party data, software and services
 
-What this project uses that we did not make: where it comes from, its licence, what it costs, whether it may be passed on, and how to check that you have the same thing. Last checked on 23 December 2026.
+What this project uses that we did not make: where it comes from, its licence, what it costs, whether it may be passed on, and how to check that you have the same thing. Last checked on 23 December 2026; the shelter records and the licence of the KDD Cup data on 30 December 2026.
 
 Our own code is MIT (`LICENSE`). Our own documentation is CC BY 4.0 (`docs/LICENSE.md`).
 
 ## Data
 
-No data set is stored in this repository, in the model file, in the notebook's saved output or behind any download in the demo. The notebook downloads the two files below when it runs.
+No donation data is stored in this repository, in the model file, in the notebook's saved output or behind any download in the demo. The notebook downloads the two files below when it runs. The one outside data set the demo shows is a list of 28 animals from public shelter records, described after them.
 
 | | KDD Cup 1998 | Karlan and List (2007) |
 |---|---|---|
 | What it is | 191,779 lapsed donors of a US national veterans' organisation, one renewal mailing in 1997, with whether each gave and how much | 50,083 past donors of a US civil-liberties nonprofit, one fundraising letter in 2005, sent as a randomised experiment on matching grants |
 | Source | https://kdd.ics.uci.edu/databases/kddcup98/kddcup98.html | Harvard Dataverse, https://doi.org/10.7910/DVN/27853, file "AER merged" in its original Stata format |
 | Cost and access | Free. No account | Free. The notebook reads a public copy of the same file from GitHub and checks its fingerprints; Dataverse itself shows a short form before the download |
-| Terms | The page's usage notes: users who produce results must notify the two contacts named there with a summary; authors must send them a copy of their work; teaching material must not name the sponsoring charity (it may say "a national veterans organization") | CC0 1.0, as stated on the Dataverse page |
+| Terms | **CC BY 4.0**, as stated on the UCI Machine Learning Repository's page for the set (https://archive.ics.uci.edu/dataset/129/kdd+cup+1998+data, read on 30 December 2026), so commercial use is allowed with credit: Parsa, I. (1998). KDD Cup 1998 [Dataset]. UCI Machine Learning Repository. https://doi.org/10.24432/C5401H. The older page's usage notes add: users who produce results must notify the two contacts named there with a summary; authors must send them a copy of their work; teaching material must not name the sponsoring charity (it may say "a national veterans organization") | CC0 1.0, as stated on the Dataverse page |
 | What we do about the terms | We describe the charity only as "a US national veterans' organisation". The notice is the project owner's to send; the text is in `docs/zh/todo-for-owner.md` | Nothing is required. We cite the paper |
 | Passed on by us? | No | No |
 | Used for | Fitting the model (learning set) and testing it (the organisers' validation set) | Testing only. No model was fitted on it |
@@ -30,6 +30,19 @@ No data set is stored in this repository, in the model file, in the notebook's s
 | `AER merged.dta` | 5,367,918 | `7d13b9c4394c567a663c9eed27e1212204b65fe284f64edc772d7f61bdb330b5` (MD5 `b593034c5509bf14601ea3d8446a4850`, the value Dataverse lists) |
 
 The notebook refuses a Karlan–List file whose fingerprints differ. It does not check the KDD files' fingerprints; it prints their sizes and response rates, which should read 95,412 and 96,367 rows and 5.08% and 5.06%.
+
+**Animals from public shelter records.** The row "Real animals, from public shelter records" on the bills page, and the donor page of a practice bill started from it, show 28 real animals.
+
+| | |
+|---|---|
+| Data set | "Animals for adoption" (動物認領養), Ministry of Agriculture, Taiwan, 2026, https://data.gov.tw/dataset/85903. Free, no account, updated daily |
+| The file we used | https://data.moa.gov.tw/Service/OpenData/TransService.aspx?UnitId=QcbUEzN6E6DL&IsTransData=1, downloaded on 29 December 2026 at 17:10 UTC: 8,839 animals in 37 shelters, 9,363,557 bytes, SHA-256 `eae01e2dc1043d67a52dab419826a83ed957df70f9a11e6389a9cd32fd8da866`. Tomorrow's file will differ: animals come and go |
+| Licence | Open Government Data License, version 1.0 (政府資料開放授權條款-第1版), https://data.gov.tw/license. It allows any use, commercial use included, changes and passing on, and it states that it is compatible with CC BY 4.0. It asks for the notice below |
+| Notice | Ministry of Agriculture, Taiwan, 2026, Animals for adoption (動物認領養). The Open Data is made available to the public under the Open Government Data License. User can make use of it when complying to the condition and obligation of its terms. Open Government Data License: https://data.gov.tw/license |
+| What we changed | We chose 28 dogs and cats whose note mentions an illness, an injury or a treatment, translated the notes and the shelters' names into English, and left out the shelters' telephone numbers and addresses. The shelter's own words stand beside each translation. An animal without a name in its record is called by its number |
+| Where it is | `scripts/animals/records.json` (the 28 records), `scripts/animals/selection.json` (the choice and the translations), `site/js/animals.js` (what the page loads, written by `scripts/import-animals.mjs`) |
+| What is not real | Any bill for one of these animals. The clinic, the invoice, the amount and the rescuer are made up, and the pages that show such a bill say so. No shelter has asked for money, took part in this project or endorses it |
+| Photographs | Not used yet. The records link to photographs on the ministry's site `www.pet.gov.tw`, which did not answer the network this was built on. The site shows drawings and says so. `scripts/fetch-animal-photos.mjs` downloads them from a network that can reach the site. The data set's page has no separate statement about them; the ministry's website declaration covers photographs except those marked otherwise |
 
 **The competition's own data.** The PetFinder.my starter data (Adoption Prediction, Pawpularity) is not used by the model, is not in this repository, and no pet from it is shown in the demo or the film. The demo's bills are fictional and are shown with public-domain photographs from another source (Photographs, below).
 

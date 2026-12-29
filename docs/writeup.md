@@ -21,11 +21,11 @@ The hosts say most rescuers pay vet bills from their own pocket, some owe their 
 
 **Path.** Donor → payment provider → the collecting organisation's own merchant account (PetFinder.my or a registered shelter) → the clinic named on the bill. Rescuers receive no cash; only unpaid balances are raised. Money above a bill waits on the ledger for that rescuer's next checked bill. The software holds no money; it keeps the record.
 
-**PetFinder.my** is the natural first user: it holds the gift records. Rescuers without records take part by adding bills. An optional RM 2 platform tip is ledgered apart; we count no income from it.
+**PetFinder.my** is the natural first user: it keeps donor records and already contacts past donors (hosts' answer, competition forum). Rescuers without records take part by adding bills. An optional RM 2 platform tip is ledgered apart; we count no income from it.
 
 ## What is simulated
 
-Payments (a simulated bank), sending (messages are written, not sent), donors (synthetic), animals, rescuers and clinics (fictional), and the bill checker's identity (a typed name). No sponsors.
+Payments (a simulated bank), sending (messages are written, not sent), donors (synthetic), bills, rescuers and clinics (fictional), and the bill checker's identity (a typed name). No sponsors. Visitors can start a practice bill for 28 real animals from Taiwan's open shelter records.
 
 **The server** (Cloudflare, free plan) signs links, keeps the ledger, and records a gift only from a payment event whose signature, time, amount, currency and payee it has verified, once however often it arrives. The public demo runs on it, tested on two devices. Its Billplz sandbox adapter has not met the real sandbox. If it is away, visitors can use a browser-only copy that protects nothing.
 
@@ -58,7 +58,7 @@ Test 1: KDD Cup 1998, lapsed donors of a US veterans' organisation; fitted on 95
 
 ## Safeguards
 
-A bill needs a second person's check; one invoice, once. Payouts go only to the bill's clinic, never above the bill, never while the ledger's hash chain fails. A file without a consent column is preview-only until a named person records the basis. Limits apply per device, link and donor; large, instant or late payments wait for a person. The server enforces them, refuses a made-up payment confirmation, and its database refuses a second line for one payment or a second link for one donor (177 automated tests).
+A bill needs a second person's check; one invoice, once. Payouts go only to the bill's clinic, never above the bill, never while the ledger's hash chain fails. A file without a consent column is preview-only until a named person records the basis. Limits apply per device, link and donor; large, instant or late payments wait for a person. The server enforces them, refuses a made-up payment confirmation, and its database refuses a second line for one payment or a second link for one donor (182 automated tests).
 
 Scripted attacks: link replay blocked 297 of 300, card testing 146 of 150, slow large-amount bots held 100 of 100, honest pledges stopped 0 of 2,276. A patient bot paying ordinary amounts gets through; no human has tried.
 

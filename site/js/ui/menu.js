@@ -11,7 +11,7 @@ const UNDER = {
     { title: 'Try it yourself', links: [['index.html#add-donor', 'Add a donor by hand'], ['index.html#own-log', 'Use your own gift log'], ['about.html#h-path', 'Follow one gift']], pill: ['index.html#example', 'What a donor sees'] },
   ],
   'ledger.html': () => [
-    { title: 'Vet bills', links: bills(), pill: ['ledger.html#add', 'Add a vet bill'] },
+    { title: 'Vet bills', links: [...bills(), ['ledger.html#h-animals', 'Real animals in shelters']], pill: ['ledger.html#add', 'Add a vet bill'] },
     { title: 'Where the money went', links: [['ledger.html#h-gifts', 'Every gift, step by step'], ['ledger.html#h-verify', 'Bills to check'], ['ledger.html#h-review', 'Gifts to check']], pill: ['ledger.html#h-gifts', 'Open the ledger'] },
   ],
   'about.html': () => [
