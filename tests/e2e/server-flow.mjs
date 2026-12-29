@@ -261,6 +261,7 @@ try {
 
   // 9. "Not this time" on the donor's device closes the ask on the fundraiser's.
   await page.goto(base);
+  await page.locator('#need .pet', { hasText: 'Emma' }).waitFor({ timeout: POLL });   // the page has read the ledger from the server: only then can the dialog offer the new bill
   const second = page.locator('table.plan tbody tr', { has: page.getByRole('button', { name: 'Create appeal' }) }).first();
   await second.getByRole('button', { name: 'Create appeal' }).click();
   await page.locator('#bill-pick .answer', { hasText: 'Emma' }).click();
