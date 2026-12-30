@@ -10,6 +10,7 @@
 
 const SCHEMA = [
   `CREATE TABLE IF NOT EXISTS spaces (id TEXT PRIMARY KEY, admin_hash TEXT NOT NULL, created_at INTEGER NOT NULL, used_at INTEGER NOT NULL, origin_tag TEXT NOT NULL, provider TEXT NOT NULL DEFAULT 'simulated') WITHOUT ROWID`,
+  `CREATE INDEX IF NOT EXISTS spaces_by_origin ON spaces (origin_tag, created_at)`,
   `CREATE TABLE IF NOT EXISTS entries (space TEXT NOT NULL, seq INTEGER NOT NULL, type TEXT NOT NULL, donation_id TEXT, event_id TEXT, appeal_id TEXT, body TEXT NOT NULL, PRIMARY KEY (space, seq)) WITHOUT ROWID`,
   `CREATE UNIQUE INDEX IF NOT EXISTS entries_one_event ON entries (space, event_id) WHERE event_id IS NOT NULL`,
   `CREATE UNIQUE INDEX IF NOT EXISTS entries_one_paid ON entries (space, donation_id) WHERE type = 'paid'`,
@@ -30,6 +31,12 @@ export function ensureSchema(db) {
   return ready.get(db);
 }
 
+/**
+ * True when the database refuses to work because the account's free allowance for the day is used up. Cloudflare's words:
+ * "Your account has exceeded D1's free tier daily row read limit." (and "write limit"); it starts again at midnight UTC.
+ */
+export const isSpent = (err) => /exceeded[^.]*\b(free tier|daily)\b[^.]*limit/i.test(String(err?.message ?? err) + ' ' + String(err?.cause?.message ?? ''));
+
 /** True when a write was refused because another write got there first, or the line already exists. */
 export const isConflict = (err) => /UNIQUE constraint failed|SQLITE_CONSTRAINT/i.test(String(err?.message ?? err) + String(err?.cause?.message ?? ''));
 
@@ -44,7 +51,7 @@ export class Data {
   createSpace({ id, adminHash, now, originTag }) {
     return this.db.batch([
       this.db.prepare(`INSERT INTO spaces (id, admin_hash, created_at, used_at, origin_tag, provider) VALUES (?, ?, ?, ?, ?, 'simulated')`).bind(id, adminHash, now, now, originTag),
-      this.usage(now, 2, 1),
+      this.usage(now, 3, 1),
     ]);
   }
   touchSpace(id, now) { return this.db.prepare('UPDATE spaces SET used_at = ? WHERE id = ?').bind(now, id); }
@@ -53,13 +60,16 @@ export class Data {
     const row = await this.db.prepare('SELECT COUNT(*) AS n FROM spaces WHERE origin_tag = ? AND created_at > ?').bind(originTag, since).first();
     return row?.n ?? 0;
   }
-  /** Removes a space and everything in it. */
-  deleteSpace(id) {
-    return this.db.batch(['entries', 'payments', 'appeals'].map((t) => this.db.prepare(`DELETE FROM ${t} WHERE space = ?`).bind(id))
-      .concat(this.db.prepare('DELETE FROM spaces WHERE id = ?').bind(id)));
+  /** Removes spaces and everything in them, four statements however many there are, and counts the rows as written. */
+  async deleteSpaces(ids, now) {
+    if (!ids.length) return;
+    const these = `(${ids.map(() => '?').join(',')})`;
+    const done = await this.db.batch(['entries', 'payments', 'appeals'].map((t) => this.db.prepare(`DELETE FROM ${t} WHERE space IN ${these}`).bind(...ids))
+      .concat(this.db.prepare(`DELETE FROM spaces WHERE id IN ${these}`).bind(...ids)));
+    await this.usage(now, 3 * done.reduce((n, r) => n + (r?.meta?.changes ?? 0), 0)).run();   // a row and, for most, two places in an index
   }
-  /** Spaces nobody has used since `before`, oldest first. */
-  async staleSpaces(before, limit = 5) {
+  /** Spaces nobody has used since `before`, oldest first. It reads the whole table, so it is asked for rarely; an index on `used_at` would cost a row with every line of a ledger. */
+  async staleSpaces(before, limit) {
     const { results } = await this.db.prepare('SELECT id FROM spaces WHERE used_at < ? ORDER BY used_at LIMIT ?').bind(before, limit).all();
     return results.map((r) => r.id);
   }
@@ -72,9 +82,6 @@ export class Data {
   insertEntry(space, e) {
     return this.db.prepare('INSERT INTO entries (space, seq, type, donation_id, event_id, appeal_id, body) VALUES (?, ?, ?, ?, ?, ?, ?)')
       .bind(space, e.seq, e.type, e.donationId ?? null, e.eventId ?? null, e.appealId ?? null, JSON.stringify(e));
-  }
-  async appealUsed(space, appealId) {
-    return !!(await this.db.prepare('SELECT seq FROM entries WHERE space = ? AND appeal_id = ? LIMIT 1').bind(space, appealId).first());
   }
 
   // ---------- payments at the provider ----------
@@ -128,6 +135,7 @@ export class Data {
   }
   addHit(key, at) { return this.db.prepare('INSERT INTO hits (key, at) VALUES (?, ?)').bind(key, at); }
   dropLatestHit(key) { return this.db.prepare('DELETE FROM hits WHERE rowid = (SELECT rowid FROM hits WHERE key = ? ORDER BY at DESC LIMIT 1)').bind(key).run(); }
+  /** Reads the whole table, like staleSpaces. */
   dropOldHits(before) { return this.db.prepare('DELETE FROM hits WHERE at < ?').bind(before).run(); }
 
   // ---------- how much of the day's free allowance is used ----------

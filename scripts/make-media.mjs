@@ -28,22 +28,22 @@ if (behind > 0) throw new Error(`The cover says the app's ranking was never behi
 const donors = model.validation.holdout_donors + model.validation.second_organisation.donors;
 // The cover is set like the pages: their two fonts, the mark the stylesheet draws, and one of the site's own photographs.
 const inline = async (path, type) => `data:${type};base64,${(await readFile(here(path))).toString('base64')}`;
-const display = await inline('../site/fonts/bitter-800-latin.woff2', 'font/woff2'), text = await inline('../site/fonts/inter-latin.woff2', 'font/woff2');
-const photo = await inline('../site/img/photos/hero-cat.webp', 'image/webp');
+const display = await inline('../site/fonts/literata-600-latin.woff2', 'font/woff2'), text = await inline('../site/fonts/inter-latin.woff2', 'font/woff2');
+const photo = await inline('../site/img/photos/hero-dog.webp', 'image/webp');
 const mark = (await readFile(here('../site/css/style.css'), 'utf8')).match(/--mark:url\("(data:image\/svg\+xml,[^"]+)"\)/)?.[1];
 if (!mark) throw new Error('The stylesheet no longer carries the mark the cover shows.');
 
 /** The cover. `phone` is a data URL of the donor page as the browser test saw it, or null. */
 const PHONE_SKIP = 150; // CSS pixels of the donor page (at the phone's 282px inner width) hidden above the frame: the demo notice and the page's top bar
 const cover = (phone) => `<!doctype html><meta charset="utf-8"><style>
-  @font-face { font-family:"Bitter"; font-weight:800; src:url(${display}) format("woff2"); }
+  @font-face { font-family:"Literata"; font-weight:600; src:url(${display}) format("woff2"); }
   @font-face { font-family:"Inter"; font-weight:400 700; src:url(${text}) format("woff2"); }
   html, body { margin:0; }
   body { width:1280px; height:720px; background:#0b5d3b; color:#fff; font-family:"Inter",system-ui,"Segoe UI",Roboto,Helvetica,Arial,sans-serif; overflow:hidden; position:relative; }
   .text { position:absolute; left:60px; top:0; bottom:0; width:640px; display:flex; flex-direction:column; justify-content:center; }
-  h1 { font:800 88px/1 "Bitter",Georgia,serif; margin:0 0 24px; letter-spacing:-.035em; display:flex; align-items:center; gap:22px; white-space:nowrap; }
+  h1 { font:600 88px/1 "Literata",Georgia,serif; margin:0 0 24px; letter-spacing:-.035em; display:flex; align-items:center; gap:22px; white-space:nowrap; }
   h1 img { width:86px; height:86px; flex:none; }
-  p.tag { font:800 32px/1.22 "Bitter",Georgia,serif; letter-spacing:-.02em; margin:0 0 30px; color:#ffd23f; }
+  p.tag { font:600 32px/1.22 "Literata",Georgia,serif; letter-spacing:-.02em; margin:0 0 30px; color:#ffd23f; }
   .fact { border-top:1.5px solid rgba(255,255,255,.28); padding:15px 0 17px; }
   .fact b { font-size:23px; line-height:1.25; font-weight:650; display:block; }
   .fact span { font-size:18.5px; line-height:1.36; display:block; margin-top:3px; color:#d9ebdf; }

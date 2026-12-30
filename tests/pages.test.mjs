@@ -56,9 +56,9 @@ test('the import chains are short enough to be worth flattening, and are flatten
 test('every page fetches the fonts the stylesheet names, and the fonts are in the site with their licences', async () => {
   const css = await read('css/style.css');
   const fonts = [...css.matchAll(/url\("\.\.\/(fonts\/[^"]+\.woff2)"\)/g)].map((m) => m[1]);
-  assert.deepEqual(fonts, ['fonts/bitter-800-latin.woff2', 'fonts/inter-latin.woff2'], 'the heading font, then the text font');
+  assert.deepEqual(fonts, ['fonts/literata-600-latin.woff2', 'fonts/inter-latin.woff2'], 'the heading font, then the text font');
   const [heading, text] = fonts, ask = (font) => `<link rel="preload" href="${font}" as="font" type="font/woff2" crossorigin>`;
-  for (const [font, most, licence, owner] of [[heading, 16_000, 'Bitter', /The Bitter Project Authors/], [text, 26_000, 'Inter', /The Inter Project Authors/]]) {
+  for (const [font, most, licence, owner] of [[heading, 18_000, 'Literata', /The Literata Project Authors/], [text, 26_000, 'Inter', /The Inter Project Authors/]]) {
     const bytes = await readFile(join(ROOT, font)), words = await read(`fonts/${licence}-OFL.txt`);
     assert.equal(bytes.subarray(0, 4).toString('latin1'), 'wOF2', `${font} is a WOFF2 font`);
     assert.ok(bytes.length < most, `${font} is a small subset (${bytes.length} bytes)`);

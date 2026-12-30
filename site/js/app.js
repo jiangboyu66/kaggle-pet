@@ -214,19 +214,19 @@ export const REPO = 'https://github.com/jiangboyu66/kaggle-pet';
 let donorPage = false; // true on the page a donor sees from a personal link
 
 /**
- * Adds the demo banner, navigation and footer around <main>.
+ * Adds the demo notice, the way around the pages and the footer around <main>.
  * With `donorView` the page is what a donor sees from a personal link: no fundraiser menu, only a way back for
  * people trying the demo. The other pages pass `menu`, from ui/menu.js, which the donor's page has no use for.
  */
 export function frame(active, { donorView = false, menu = null } = {}) {
   donorPage = donorView;
   const head = h('div', { class: 'masthead' },
-    h('div', { class: 'demo-banner', role: 'note' }, h('strong', {}, 'Independent demo · Simulated payments · No money moves. '), 'Every donor, bill and clinic is fictional. Not affiliated with or operated by PetFinder.my.'),
+    h('div', { class: 'demo-banner', role: 'region', 'aria-label': 'About this demo' }, h('strong', {}, 'Independent demo · Simulated payments · No money moves. '), 'Every donor, bill and clinic is fictional. Not affiliated with or operated by PetFinder.my.'),
     h('header', { class: 'top' },
       donorView ? h('span', { class: 'brand' }, 'Second Gift') : h('a', { class: 'brand', href: 'index.html' }, 'Second Gift'),
       donorView ? h('span', { class: 'small muted' }, 'You are seeing what a donor sees. ', h('a', { href: 'index.html' }, 'Back to the fundraiser’s pages'))
         : menu.bar), menu?.panels);
-  document.body.prepend(head);
+  document.body.prepend(...[head, menu?.side].filter(Boolean));
   menu?.ready(head);
   const line = (href, label) => h('li', {}, h('a', { href, rel: href.startsWith('http') ? 'noopener' : null }, label));
   document.body.append(h('footer', {}, h('div', { class: 'wrap' },
@@ -263,6 +263,8 @@ function modeLine() {
   const sp = space();
   return 'Server mode: links are signed and payments are recorded by a server. ' + (sp ? `Your demo space is ${sp.id}. It is removed after 30 days without use.` : 'Your demo space is started with your first action.');
 }
+/** The same in a few words at the foot of the side column. */
+function sideMode(state, words) { const el = $('#side-mode'); if (el) { el.className = 'side-foot ' + state; el.firstChild.textContent = words; } }
 async function resetDemo() {
   if (!confirm(serverMode ? 'Clear all demo data in this browser, and delete your demo space on the server?' : 'Clear all demo data in this browser?')) return;
   if (space()) await adminCall('POST', '/delete', undefined, { create: false }).catch(() => {}); // if the server is away, it removes the space itself after 30 days
@@ -273,6 +275,7 @@ async function resetDemo() {
 /** Says at the top of the page that the server gave no answer, and what that means. Nothing is shown as recorded meanwhile. */
 export function serverDown(err) {
   serverInfo.down = true;
+  sideMode('down', 'The server does not answer');
   const words = err?.code === 'capacity' ? err.message
     : err?.code === 'rate' ? err.message + ' The server will not start another one for you now.'
     : err?.code === 'not_configured' ? 'The server behind this demo is not set up yet, so nothing can be recorded.'
@@ -287,6 +290,7 @@ export function serverDown(err) {
 function serverUp() {
   serverInfo.down = false;
   $('#server-down')?.remove();
+  sideMode('live', 'Ledger kept on a server');
   if ($('#mode-line')) $('#mode-line').textContent = modeLine();
 }
 
