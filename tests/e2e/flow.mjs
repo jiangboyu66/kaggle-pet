@@ -33,6 +33,15 @@ const snap = async (page, name) => {
 };
 /** What is on screen now, without the rest of the page: the right picture when a dialog is open. */
 const view = async (page, name) => { if (shots) { await page.evaluate(() => document.fonts.ready); await page.screenshot({ path: `${shots}/view-${name}.png`, animations: 'disabled' }); } };
+/** The window as it looks with one part of the page at its top: what a person sees there, for the pictures in docs/media. */
+const look = async (page, name, part) => {
+  if (!shots) return;
+  await page.evaluate((sel) => { const el = sel && document.querySelector(sel); scrollTo(0, el ? el.getBoundingClientRect().top + scrollY - 66 : 0); }, part);
+  await page.waitForTimeout(250);                                  // the pictures further down arrive, and the part is marked in the side column
+  await page.waitForFunction(() => [...document.images].every((i) => { const r = i.getBoundingClientRect(); return i.complete || r.top > innerHeight || r.bottom < 0; }));
+  await page.screenshot({ path: `${shots}/view-${name}.png`, animations: 'disabled' });
+  await page.evaluate(() => new Promise((r) => { scrollTo(0, 0); requestAnimationFrame(() => requestAnimationFrame(r)); }));
+};
 // A one-pixel PNG, for trying the photo field.
 const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64');
 const errors = [];
@@ -139,6 +148,7 @@ async function path() {
   assert.equal(await page.locator('.donor-card .tag.place').count(), 15, 'three large cards and a row of twelve; the others are one click away');
   assert.equal(await page.locator('#what-changed').count(), 0, 'nothing has been changed yet, so no change is reported');
   await snap(page, 'first-visit');
+  await look(page, 'first-page');
   // An emptied list says what to do, and stays empty on the next visit: the demo donors come back only when asked for.
   await page.getByRole('button', { name: 'Clear' }).click();
   await page.getByRole('heading', { name: 'No donors yet' }).waitFor();
@@ -204,6 +214,7 @@ async function path() {
   await lookAt(page, 'Cards');
   await page.locator('.donor-card.marked', { hasText: 'Judge Test Donor' }).waitFor();
   await snap(page, 'donor-added-as-card');
+  await look(page, 'who-to-ask', '#finder');
   await lookAt(page, 'Table');
   await page.getByRole('button', { name: 'Show all 121 donors' }).click();   // the other form starts from the top again
 
@@ -326,6 +337,7 @@ async function path() {
   await page.locator('#chip-anyway').getByText('0.8 of 100 give with no ask').waitFor();
   assert.equal(await page.locator('.badge.ask').count(), 25, 'the figure changes what is counted as added, not who is asked');
   await snap(page, 'added-by-asking');
+  await look(page, 'added', '#h-list');
   // A figure above everybody's chance: by email the asks add nothing, by paid message they are a loss. Both are said in red.
   await anyway.fill('60');
   await page.locator('#caused-note.bad').getByText(/^At this figure the asks add nothing\. .* Nobody on the list is more likely to answer an ask than to give without one\./).waitFor();
@@ -775,6 +787,7 @@ async function path() {
   assert.equal(await page.locator('#bills .bill', { hasText: 'Comel' }).count(), 0, 'an unchecked bill is not listed with the open bills');
   await clean(page, 'bill waiting to be checked');
   await snap(page, 'bill-waiting');
+  await look(page, 'bill-check', '#h-verify');
   const tick = async (n) => { const boxes = await waiting.getByRole('checkbox').all(); for (const box of boxes.slice(0, n)) await box.check(); };
   await waiting.getByLabel('Checked by').fill('rescuer d');          // the rescuer cannot check their own bill
   await tick(3);
@@ -975,6 +988,13 @@ async function path() {
   await page.locator('#bulk-aside').getByText('1 person has answered already and is not in the file.').waitFor();
   await clean(page, 'after preparing the month');
   await snap(page, 'month-prepared');
+  await look(page, 'month', '#finder');
+  // The words in the list are longer once people have been asked ("Said not this time"): it still fits beside the side column.
+  for (const width of [1440, 1280, 1246, 1001]) {
+    await page.setViewportSize({ width, height: 900 });
+    assert.deepEqual(await page.evaluate(() => [...document.querySelectorAll('.table-wrap')].filter((w) => w.scrollWidth > w.clientWidth).map((w) => `${w.querySelector('table').className} by ${w.scrollWidth - w.clientWidth}px`)), [], `the tables of a prepared month fit at ${width}px`);
+  }
+  await page.setViewportSize({ width: 1280, height: 900 });
   await lookAt(page, 'Cards');                                          // two of these bills have a drawing instead of a photograph
   assert.ok(await page.locator('.track.people img.art').count() > 0 && await page.locator('.track.people img:not(.art)').count() > 0);
   await even(page, 'cards with drawings among the photographs');
@@ -1104,6 +1124,7 @@ async function path() {
   await page.setViewportSize({ width: 1280, height: 900 });
   await clean(page, 'about');
   await snap(page, 'about');
+  await look(page, 'tests', '#h-tests');
 }
 
 /** Another first visit, to look around: photographs, rows, cards, questions and the menu. */
@@ -1323,7 +1344,7 @@ async function lookAround() {
 async function realAnimals() {
   // 21. Real animals from public shelter records: the row on the bills page, a practice bill for one of them, and a
   //     donor's page that says which part is real.
-  const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 }, locale: 'en-GB', timezoneId: 'Asia/Kuala_Lumpur', reducedMotion: 'reduce' });
+  const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 }, deviceScaleFactor: Number(process.env.SHOT_SCALE ?? 1), locale: 'en-GB', timezoneId: 'Asia/Kuala_Lumpur', reducedMotion: 'reduce' });
   const p5 = watch(await ctx.newPage());
   await p5.goto(base + 'ledger.html#h-animals');
   const row = p5.locator('#animals'), cards = row.locator('.animal');
@@ -1344,6 +1365,8 @@ async function realAnimals() {
   await p5.locator('#animals-nav').getByRole('button', { name: 'More animals' }).click();
   await p5.waitForFunction(() => document.querySelector('#animals').scrollLeft > 50);
   await clean(p5, 'the real animals');
+  await p5.evaluate(() => { document.querySelector('#animals').scrollLeft = 0; });
+  await look(p5, 'animals', '#h-animals');
   for (const width of [1920, 1280, 1024, 768, 390, 360]) { await p5.setViewportSize({ width, height: 900 }); await fits(p5, 'the row of real animals'); }
   await p5.setViewportSize({ width: 1280, height: 900 });
   // The form is filled in and says what is real. The made-up parts can be changed; the bill then goes the same way as any other.

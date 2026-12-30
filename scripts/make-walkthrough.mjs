@@ -61,6 +61,8 @@ const browser = await chromium.launch({ executablePath, args: ['--no-sandbox', '
   ...(PUBLIC && process.env.HTTPS_PROXY ? { proxy: { server: process.env.HTTPS_PROXY, bypass: '127.0.0.1,localhost' } } : {}) });
 // Reduced motion: the pages' short entrance movement is switched off, so that no picture is taken halfway through it.
 const ctx = await browser.newContext({ viewport: { width: W, height: H }, deviceScaleFactor: 1920 / W, timezoneId: 'Asia/Kuala_Lumpur', locale: 'en-GB', reducedMotion: 'reduce' });
+// The side column is folded to its icons, with the page's own button for it kept in mind: the film's window is small, and the words need the room.
+await ctx.addInitScript(() => { try { localStorage.setItem('second-gift:side', 'small'); } catch { /* the stage itself keeps nothing */ } });
 if (PUBLIC) {
   // The film must show the code in this repository: every file of site/ has to be the same at the public address.
   const walk = async (dir) => (await Promise.all((await readdir(dir, { withFileTypes: true })).map((e) => (e.isDirectory() ? walk(join(dir, e.name)) : [join(dir, e.name)])))).flat();
@@ -282,9 +284,8 @@ try {
   scene(1, 'The result first');
   await say('The hosts say most rescuers pay vet bills from their own pocket. Second Gift asks the right past donors to pay one.');
   await point(desk, desk.loc.locator('.demo-banner'), { rest: 1.2, dx: 0.3, margin: 0 });
-  await point(desk, desk.loc.getByRole('heading', { name: 'Each gift pays one checked vet bill' }), { rest: 0.6, dx: 0.3, margin: 20 });
-  await reveal(desk, desk.loc.locator('#need .pet').first(), { to: 0.5, margin: 20 });
-  await point(desk, desk.loc.locator('#need .pet').nth(1), { rest: 0.8, dy: 0.7, margin: 10 });
+  await point(desk, desk.loc.getByRole('heading', { name: 'Who should you ask again this month?' }), { rest: 0.7, dx: 0.3, margin: 10 });
+  await point(desk, desk.loc.locator('#h-pays'), { rest: 1.0, dx: 0.4, margin: 10 });
 
   scene(2, 'A new input changes the list');
   await say('A small model in the browser orders past donors by what one ask should bring in.');

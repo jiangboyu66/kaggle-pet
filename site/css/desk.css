@@ -413,7 +413,7 @@ button.act:hover:not(:disabled) { background:var(--primary); border-color:var(--
   table.plan .when { display:block; color:var(--muted); font-size:.85em; font-weight:400; }
   table.plan td.c-act, table.plan th:last-child { position:sticky; right:0; background:var(--card); text-align:right; }
 }
-@container page (max-width:1180px) { .card:has(> .table-wrap > table.plan) { padding-inline:1rem; } table.plan :is(th, td) { padding-inline:.42rem; } }
+@container page (max-width:1180px) { .card:has(> .table-wrap > table.plan) { padding-inline:1rem; } table.plan :is(th, td) { padding-inline:.42rem; } table.plan .c-decision .badge { white-space:normal; } table.plan td button:not(.link) { padding-inline:.8rem; } }
 /* A row answers the pointer, on screens wide enough to show the list as a table. */
 @container page (min-width:981px) { table.plan tbody td { transition:background-color .12s; } table.plan tbody tr:hover td { background:var(--primary-tint); } }
 /* Phone and tablet: each donor becomes a small card, so nothing has to be scrolled sideways. */

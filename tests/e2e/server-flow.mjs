@@ -71,6 +71,15 @@ const browser = await chromium.launch({ executablePath, args: ['--no-sandbox', '
   ...(DEPLOYED && process.env.HTTPS_PROXY ? { proxy: { server: process.env.HTTPS_PROXY, bypass: '127.0.0.1,localhost' } } : {}) });
 const shots = process.env.SHOTS;
 let step = 0;
+/** The window as it looks with one part of the page at its top: what a person sees there, for the pictures in docs/media. */
+const look = async (page, name, part) => {
+  if (!shots) return;
+  await page.evaluate((sel) => { const el = sel && document.querySelector(sel); scrollTo(0, el ? el.getBoundingClientRect().top + scrollY - 66 : 0); }, part);
+  await page.waitForTimeout(250);                                  // the pictures further down arrive, and the part is marked in the side column
+  await page.waitForFunction(() => [...document.images].every((i) => { const r = i.getBoundingClientRect(); return i.complete || r.top > innerHeight || r.bottom < 0; }));
+  await page.screenshot({ path: `${shots}/view-${name}.png`, animations: 'disabled' });
+  await page.evaluate(() => new Promise((r) => { scrollTo(0, 0); requestAnimationFrame(() => requestAnimationFrame(r)); }));
+};
 const snap = async (page, name) => {
   if (!shots) return;
   await page.evaluate(() => { scrollTo(0, 0); return document.fonts.ready; });   // from the top, where the header belongs, and with the heading font, which the donor's page asks for late
@@ -207,6 +216,7 @@ try {
   await lookAt(page, 'By gift');
   assert.match(flat(await gift.innerText()), / With the clinic \d.+$/, 'the last step now has its date');
   await snap(page, 'ledger-paid-out');
+  await look(page, 'gifts', '#h-gifts');
   await lookAt(page, 'Line by line');
   // The donor's page, still open on the other device, follows the payout without a reload.
   await phone.getByText(/^Paid to Klinik Haiwan Contoh/).waitFor({ timeout: POLL });
