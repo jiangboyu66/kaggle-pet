@@ -25,7 +25,7 @@ The hosts say most rescuers pay vet bills from their own pocket, some owe their 
 
 ## What is simulated
 
-Payments (a simulated bank), sending (messages are written, not sent), donors (synthetic), bills, rescuers and clinics (fictional), and the bill checker's identity (a typed name). No sponsors. Visitors can start a practice bill for 28 real animals from Taiwan's open shelter records.
+Payments (a simulated bank), sending (messages are written, not sent), donors (synthetic), bills, rescuers and clinics (fictional), and the bill checker's identity (a typed name). No sponsors. Visitors can start a practice bill for 40 real animals: 12 from the starter data (photos: PetFinder.my) and 28 from Taiwan's open shelter records.
 
 **The server** (Cloudflare, free plan) signs links, keeps the ledger, and records a gift only from a payment event whose signature, time, amount, currency and payee it has verified, once however often it arrives. The public demo runs on it, tested on two devices. Its Billplz sandbox adapter has not met the real sandbox. If it is away, visitors can use a browser-only copy that protects nothing.
 

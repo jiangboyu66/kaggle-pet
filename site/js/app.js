@@ -13,6 +13,7 @@ import { monthIndex } from './core/features.js';
 import { randomId } from './core/crypto.js';
 import { makeStore } from './core/store.js';
 import { DEMO_BILLS } from './demo.js';
+import { recordOf } from './records.js';
 
 const hasServer = typeof API_BASE === 'string' && /^https?:\/\/[^/]+/.test(API_BASE);
 // The visitor's own choice to do without the server for now, made with a button on the "Not connected" note.
@@ -123,13 +124,8 @@ const DEMO_PHOTOS = { 'bill-milo': ['milo', 48], 'bill-oyen': ['oyen', 46], 'bil
 /** The kinds of animal a bill can be for. Each has a drawn portrait in img/ (Fluent Emoji by Microsoft, MIT licence), which stands in when a bill has no photo. */
 export const KINDS = ['dog', 'puppy', 'cat', 'kitten', 'rabbit', 'bird', 'other'];
 export const artOf = (kind) => `img/${KINDS.includes(kind) ? kind : 'other'}.webp`;
-/**
- * A practice bill for a real animal from public shelter records (site/js/animals.js) carries the record's number in its
- * id, so the donor's phone can say that the animal is real and the bill is not, without loading the list.
- */
-export const recordOf = (billId) => Number(/^bill-tw(\d{4,7})-/.exec(billId)?.[1]) || null;
 /** The records whose photograph is in img/animals/. The others are shown with a drawing. */
-const RECORD_PHOTOS = new Set([]);
+const RECORD_PHOTOS = new Set(['0aa2ce4a9', '164462023', '1c7619fdc', '27ec72a29', '5071e525c', '5c5f306fa', '5d808057a', '619dcb4e6', '6704c5fd7', '96792a909', 'ad90d4962', 'c8d27db32']);
 export const recordPhoto = (id) => (RECORD_PHOTOS.has(id) ? `img/animals/${id}.webp` : null);
 /**
  * Every bill on file, newest first after the demo bills. A photo someone added is kept in this browser only. `stock` is
@@ -241,7 +237,7 @@ export function frame(active, { donorView = false, menu = null } = {}) {
       h('div', {}, h('h2', {}, 'The project'), h('ul', {}, line(REPO, 'Code on GitHub'), line(REPO + '/blob/main/docs/third-party.md', 'Photo and font credits'), donorView ? null : line('about.html#h-tests', 'How it was tested'))),
       h('button', { class: 'round up', type: 'button', 'aria-label': 'Back to the top', onclick: () => scrollTo({ top: 0, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }) })),
     h('div', { class: 'fine' },
-      h('p', {}, 'Code: MIT. Text: CC BY 4.0. The photographs are public-domain stock pictures (CC0) with made-up stories. Animals from public shelter records are real and say so; their bills are made up. ',
+      h('p', {}, 'Code: MIT. Text: CC BY 4.0. The photographs are public-domain stock pictures (CC0) with made-up stories, except those in the row of real animals: they come from PetFinder.my’s starter data for this competition, and no licence is given on them here. The bills of the real animals are made up. ',
         !store.persistent() ? 'Your browser is blocking storage, so this demo will forget everything when you leave the page.'
           : serverMode ? 'The ledger of this demo is kept on a server. Donor lists and settings stay in your browser.' : 'This demo keeps its data in your browser only.'),
       h('p', { id: 'mode-line', class: serverMode && !withoutServer ? 'live' : null }, modeLine(), withoutServer ? [' ', h('button', { class: 'link', onclick: useServerAgain }, 'Try the server again')] : null),

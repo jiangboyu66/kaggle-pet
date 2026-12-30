@@ -1305,13 +1305,16 @@ async function realAnimals() {
   await p5.goto(base + 'ledger.html#h-animals');
   const row = p5.locator('#animals'), cards = row.locator('.animal');
   await cards.first().waitFor();
-  assert.equal(await cards.count(), 28);
-  await p5.getByText('no shelter has asked for money here.').waitFor();
-  assert.match(flat(await p5.locator('#animals-source').innerText()), /^Source: Animals for adoption \(動物認領養\), Ministry of Agriculture, Taiwan, 2026, file of 29 December 2026: 8,839 animals in 37 shelters, 363 of them .* under the Open Government Data License, version 1\.0\./);
+  assert.equal(await cards.count(), 12, 'the ones with a photo come first');
+  assert.equal(await row.locator('img.art').count(), 0);
+  await p5.getByText('nobody has asked for money for these animals.').waitFor();
+  assert.match(flat(await p5.locator('#animals-source').innerText()), /^Malaysia: PetFinder\.my, starter data of the Kaggle competition .*\s?Taiwan: Animals for adoption \(動物認領養\), Ministry of Agriculture, Taiwan, 2026, file of 29 December 2026: 8,839 animals in 37 shelters, 363 of them .* under the Open Government Data License, version 1\.0\./);
   assert.equal(await p5.locator('#animals-source').getByRole('link', { name: 'Open Government Data License, version 1.0' }).getAttribute('href'), 'https://data.gov.tw/license');
-  await cards.first().getByText('The shelter’s own words').click();
-  await cards.first().getByText(/^名字叫艾瑪/).waitFor();                // the note as the shelter wrote it, beside our English
-  for (const [group, n] of [['Dogs', 17], ['Cats', 11], ['All', 28]]) {
+  const emma = row.locator('#animal-237653'), angel = row.locator('#animal-0aa2ce4a9');
+  await p5.locator('#animal-tabs').getByRole('button', { name: 'From Taiwan' }).click();
+  await emma.getByText('The shelter’s own words').click();
+  await emma.getByText(/^名字叫艾瑪/).waitFor();                // the note as the shelter wrote it, beside our English
+  for (const [group, n] of [['Dogs', 24], ['Cats', 16], ['From Malaysia', 12], ['From Taiwan', 28], ['All', 40]]) {
     await p5.locator('#animal-tabs').getByRole('button', { name: group }).click();
     assert.equal(await cards.count(), n, group);
   }
@@ -1321,7 +1324,6 @@ async function realAnimals() {
   for (const width of [1920, 1280, 1024, 768, 390, 360]) { await p5.setViewportSize({ width, height: 900 }); await fits(p5, 'the row of real animals'); }
   await p5.setViewportSize({ width: 1280, height: 900 });
   // The form is filled in and says what is real. The made-up parts can be changed; the bill then goes the same way as any other.
-  const emma = row.locator('#animal-237653');
   await emma.getByRole('button', { name: 'Start a practice bill' }).click();
   await p5.locator('#bd-record').getByText(/^Emma is a real animal: record 237653 of New Taipei City Animal Shelter, Banqiao\. .* are made up\./).waitFor();
   assert.equal(await p5.locator('#bd-clinic').inputValue(), 'Klinik Haiwan Contoh (made up)');
@@ -1355,6 +1357,37 @@ async function realAnimals() {
   await pictures(p5, 'the donor page of a real animal');
   await fits(p5, 'the donor page of a real animal');
   await snap(p5, 'donor-real-animal');
+  // An animal from the starter data: shown with the photo from its record and with credit, here and on the donor's page.
+  await p5.setViewportSize({ width: 1280, height: 900 });
+  await p5.goto(base + 'ledger.html#h-animals');
+  await angel.getByText('Kuala Lumpur, Malaysia. Photo and details: PetFinder.my. Record 0aa2ce4a9.').waitFor();
+  assert.equal(await angel.locator('img').getAttribute('src'), 'img/animals/0aa2ce4a9.webp');
+  await angel.getByRole('button', { name: 'Start a practice bill' }).click();
+  await p5.locator('#bd-record').getByText(/^Angel is a real animal: record 0aa2ce4a9 of PetFinder\.my’s starter data\. .* are made up\./).waitFor();
+  await p5.getByRole('button', { name: 'Put the bill on file' }).click();
+  await angel.getByRole('link', { name: 'Check the practice bill' }).click();
+  const second = p5.locator('.verify', { hasText: 'Angel' });
+  for (const box of await second.getByRole('checkbox').all()) await box.check();
+  await second.getByLabel('Checked by').fill('Officer Lim');
+  await second.getByRole('button', { name: 'Verify: open for gifts' }).click();
+  // The link from the bill to the animal works from any group: the row goes back to all animals when the card is not in it.
+  await p5.locator('#animal-tabs').getByRole('button', { name: 'Cats' }).click();
+  assert.equal(await angel.count(), 0);
+  await p5.locator('#bills .bill', { hasText: 'Angel' }).getByRole('link', { name: 'PetFinder.my starter record 0aa2ce4a9' }).click();
+  await p5.waitForFunction(() => { const r = document.querySelector('#animal-0aa2ce4a9')?.getBoundingClientRect(); return r && r.top < innerHeight && r.bottom > 0; });
+  await p5.goto(base);
+  await p5.locator('.donor-card').nth(1).getByRole('button', { name: 'Create appeal' }).click();
+  await p5.locator('#bill-pick .answer', { hasText: 'Angel' }).click();
+  await p5.getByRole('button', { name: 'Create link' }).click();
+  const other = (await p5.locator('.linkbox').innerText()).trim();
+  await p5.setViewportSize({ width: 390, height: 844 });
+  await p5.goto('about:blank'); await p5.goto(other);
+  await p5.getByRole('heading', { name: 'Angel needs help with one vet bill' }).waitFor();
+  await p5.locator('#record-note').getByText(/^A real animal, a made-up bill\. Angel comes from the starter data PetFinder\.my gave this competition: record 0aa2ce4a9, from an earlier year\. .* Photo and details: PetFinder\.my\.$/).waitFor();
+  await pictures(p5, 'the donor page of a starter animal');
+  await fits(p5, 'the donor page of a starter animal');
+  await clean(p5, 'the donor page of a starter animal');
+  await snap(p5, 'donor-starter-animal');
   await ctx.close();
 }
 
