@@ -65,7 +65,7 @@ test('amounts: plain numbers, currency marks and separators are read; exponents,
   for (const text of ['1e9', '-5', '(5)', 'abc', '', '12.5.3', 'Infinity', '0x10', '.5', null, undefined]) assert.ok(Number.isNaN(parseAmount(text)), String(text));
   const r = parseGiftLog('donor,date,amount\nA,2026-01-01,1e9\nB,2026-01-01,20\n', T);
   assert.equal(r.rows, 1);
-  assert.equal(r.donors[0].id, 'B');
+  assert.equal(r.donors[0].name, 'B');
 });
 
 // ---------- column names as people really write them ----------
@@ -167,4 +167,36 @@ test('a donor id is never longer than the server takes, and two long ids that st
   assert.ok(r.donors.every((d) => d.id.length <= 64));
   assert.equal(new Set(r.donors.map((d) => d.id)).size, 3);
   assert.equal(r.donors[2].id, 'short');
+});
+
+test('one person written in different ways is one donor, and a no in one place holds for all', () => {
+  const ids = (text) => { const r = parseGiftLog(text, T); return [r.respelled, ...r.donors.map((d) => `${d.id}:${d.gifts.length}`)]; };
+  assert.deepEqual(ids('email,date,amount\nMei@Example.org,2026-01-02,20\nmei@example.org,2026-03-02,20\nMEI@EXAMPLE.ORG ,2026-05-02,20\n'), [1, 'mei@example.org:3']);
+  assert.deepEqual(ids('phone,date,amount\n012-345 6789,2026-01-02,20\n0123456789,2026-03-02,20\n+60 12-345 6789,2026-04-02,30\n0060123456789,2026-05-02,30\n012-345 6780,2026-05-02,30\n'), [1, '0123456789:4', '0123456780:1']);
+  assert.deepEqual(ids('name,date,amount\nTan Mei Ling,2026-01-02,20\nTAN MEI LING,2026-03-02,20\n"Tan  Mei Ling",2026-05-02,20\n'), [1, 'tan mei ling:3']);
+  assert.equal(parseGiftLog('name,date,amount\nTan Mei Ling,2026-01-02,20\nTAN MEI LING,2026-03-02,20\n', T).donors[0].name, 'Tan Mei Ling', 'the page shows the name as it was first written');
+  // The id does not depend on which spelling comes first, so next month's file finds the same person.
+  const twice = ['Mei@Example.org,2026-01-02,20', 'mei@example.org,2026-03-02,20'].map((l) => `email,date,amount\n${l}\n`).map((t) => parseGiftLog(t, T).donors[0].id);
+  assert.equal(twice[0], twice[1]);
+  // A no under one spelling ends the yes under another.
+  assert.equal(parseGiftLog('email,date,amount,consent\nmei@example.org,2026-01-02,20,yes\nMei@example.org,2026-03-02,20,no\n', T).donors[0].consent, false);
+  // Numbers and codes are left alone: a1 and A1 may be two people, and so may two short phone extensions.
+  assert.deepEqual(ids('donor_id,date,amount\na1,2026-01-02,20\nA1,2026-03-02,20\n'), [0, 'a1:1', 'A1:1']);
+  assert.deepEqual(ids('donor,date,amount\nD-1a,2026-01-02,20\nD-1A,2026-03-02,20\n'), [0, 'D-1a:1', 'D-1A:1']);
+  assert.deepEqual(ids('phone,date,amount\next 12,2026-01-02,20\next 13,2026-03-02,20\n'), [0, 'ext 12:1', 'ext 13:1']);
+});
+
+test('a line break inside a quoted cell neither loses a gift nor makes one up, and a stray quotation mark spoils only its own line', () => {
+  const read = (text) => { const r = parseGiftLog(text, T); return [r.donors.map((d) => `${d.id}:${d.gifts.map((g) => g.amount)}`), r.skipped.map((s) => s.line)]; };
+  for (const nl of ['\n', '\r\n', '\r']) {
+    const file = (...lines) => lines.join(nl) + nl;
+    assert.deepEqual(read(file('donor_id,note,date,amount', 'D1,"first line', 'second, ""line""",2026-01-02,20', 'D2,ok,2026-01-02,30')), [['D1:20', 'D2:30'], []]);
+    // The second line of a note that looks like a gift is not one.
+    assert.deepEqual(read(file('donor_id,date,amount,note', 'D1,2026-01-02,20,"moved here:', 'D9,2026-02-02,999"', 'D2,2026-01-02,30,ok')), [['D1:20', 'D2:30'], []]);
+    // Lines are counted the way a spreadsheet or an editor counts them, blank ones and the ones inside a cell included.
+    assert.deepEqual(read(file('donor_id,date,amount,note', '', 'D1,2026-01-02,20,"a', '', 'b"', 'D2,never,30,ok')), [['D1:20'], [6]]);
+    // A mark that is never closed, or two stray ones on different lines, leave the other rows as they are.
+    assert.deepEqual(read(file('donor_id,date,amount,note', 'D1,2026-01-02,20,"open', 'D2,2026-01-02,30,ok', 'D3,2026-01-02,40,"also')), [['D1:20', 'D2:30', 'D3:40'], []]);
+  }
+  assert.deepEqual(read('donor_id,date,amount,note\nD1,2026-01-02,20,2" collar\nD2,2026-01-02,30,ok\n')[0], ['D1:20', 'D2:30']);
 });

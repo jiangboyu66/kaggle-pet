@@ -28,22 +28,22 @@ if (behind > 0) throw new Error(`The cover says the app's ranking was never behi
 const donors = model.validation.holdout_donors + model.validation.second_organisation.donors;
 // The cover is set like the pages: their two fonts, the mark the stylesheet draws, and one of the site's own photographs.
 const inline = async (path, type) => `data:${type};base64,${(await readFile(here(path))).toString('base64')}`;
-const display = await inline('../site/fonts/bitter-800-latin.woff2', 'font/woff2'), text = await inline('../site/fonts/inter-latin.woff2', 'font/woff2');
-const photo = await inline('../site/img/photos/hero-cat.webp', 'image/webp');
+const display = await inline('../site/fonts/literata-600-latin.woff2', 'font/woff2'), text = await inline('../site/fonts/inter-latin.woff2', 'font/woff2');
+const photo = await inline('../site/img/photos/hero-dog.webp', 'image/webp');
 const mark = (await readFile(here('../site/css/style.css'), 'utf8')).match(/--mark:url\("(data:image\/svg\+xml,[^"]+)"\)/)?.[1];
 if (!mark) throw new Error('The stylesheet no longer carries the mark the cover shows.');
 
 /** The cover. `phone` is a data URL of the donor page as the browser test saw it, or null. */
 const PHONE_SKIP = 150; // CSS pixels of the donor page (at the phone's 282px inner width) hidden above the frame: the demo notice and the page's top bar
 const cover = (phone) => `<!doctype html><meta charset="utf-8"><style>
-  @font-face { font-family:"Bitter"; font-weight:800; src:url(${display}) format("woff2"); }
+  @font-face { font-family:"Literata"; font-weight:600; src:url(${display}) format("woff2"); }
   @font-face { font-family:"Inter"; font-weight:400 700; src:url(${text}) format("woff2"); }
   html, body { margin:0; }
   body { width:1280px; height:720px; background:#0b5d3b; color:#fff; font-family:"Inter",system-ui,"Segoe UI",Roboto,Helvetica,Arial,sans-serif; overflow:hidden; position:relative; }
   .text { position:absolute; left:60px; top:0; bottom:0; width:640px; display:flex; flex-direction:column; justify-content:center; }
-  h1 { font:800 88px/1 "Bitter",Georgia,serif; margin:0 0 24px; letter-spacing:-.035em; display:flex; align-items:center; gap:22px; white-space:nowrap; }
+  h1 { font:600 88px/1 "Literata",Georgia,serif; margin:0 0 24px; letter-spacing:-.035em; display:flex; align-items:center; gap:22px; white-space:nowrap; }
   h1 img { width:86px; height:86px; flex:none; }
-  p.tag { font:800 32px/1.22 "Bitter",Georgia,serif; letter-spacing:-.02em; margin:0 0 30px; color:#ffd23f; }
+  p.tag { font:600 32px/1.22 "Literata",Georgia,serif; letter-spacing:-.02em; margin:0 0 30px; color:#ffd23f; }
   .fact { border-top:1.5px solid rgba(255,255,255,.28); padding:15px 0 17px; }
   .fact b { font-size:23px; line-height:1.25; font-weight:650; display:block; }
   .fact span { font-size:18.5px; line-height:1.36; display:block; margin-top:3px; color:#d9ebdf; }
@@ -90,17 +90,18 @@ try {
   if (shots) {
     // [picture from the test run, file to write, width of that page in CSS pixels, height to keep in CSS pixels (all of it when absent), CSS pixels to skip at the top]
     const wanted = [
-      ['-first-visit.png', 'screenshot-1-first-page.jpg', 1280, 1348],
-      ['-donor-added-as-card.png', 'screenshot-2-who-to-ask.jpg', 1280, 2456, 2236],
+      ['view-first-page.png', 'screenshot-1-first-page.jpg', 1280],
+      ['view-who-to-ask.png', 'screenshot-2-who-to-ask.jpg', 1280],
       ['view-why.png', 'screenshot-3-why-this-donor.jpg', 1280],
-      ['-bill-waiting.png', 'screenshot-4-bill-being-checked.jpg', 1280, 1490],
+      ['view-bill-check.png', 'screenshot-4-bill-being-checked.jpg', 1280],
       ['-donor-page.png', 'screenshot-5-donor-page.jpg', 390, 1545],
       ['-receipt.png', 'screenshot-6-receipt.jpg', 390, 2310],
-      ['-ledger-paid-out.png', 'screenshot-7-ledger.jpg', 1280, 2680],
-      ['-month-prepared.png', 'screenshot-8-month-of-appeals.jpg', 1280, 1560, 2150],
-      ['-about.png', 'screenshot-9-validation.jpg', 1280, 1800, 1650],
+      ['view-gifts.png', 'screenshot-7-ledger.jpg', 1280],
+      ['view-month.png', 'screenshot-8-month-of-appeals.jpg', 1280],
+      ['view-tests.png', 'screenshot-9-validation.jpg', 1280],
       ['view-question.png', 'screenshot-10-four-short-steps.jpg', 1280],
-      ['-added-by-asking.png', 'screenshot-11-what-asking-adds.jpg', 1280, 1640, 1370],
+      ['view-added.png', 'screenshot-11-what-asking-adds.jpg', 1280],
+      ['view-animals.png', 'screenshot-12-real-animals.jpg', 1280],
     ];
     for (const [from, to, cssWidth, keep, skip = 0] of wanted) {
       const data = (await readFile(find(from))).toString('base64');

@@ -66,7 +66,7 @@ Nothing here is under a licence that forbids commercial use. There are no pretra
 
 | Used in | Package | Version in the committed run | Licence |
 |---|---|---|---|
-| The product in the browser | none | | The site is hand-written HTML, CSS and JavaScript with no library and no build step. It carries fifteen photographs, two font files, twenty-one icons and seven drawings that others made (see The look, below) and asks no other site for anything |
+| The product in the browser | none | | The site is hand-written HTML, CSS and JavaScript with no library and no build step. It carries fourteen photographs, two font files, twenty-three icons and seven drawings that others made (see The look, below) and asks no other site for anything |
 | The server | none at run time | | It uses what the Workers runtime provides (`fetch`, Web Crypto, `node:crypto`) |
 | Deploying the server | wrangler | 4.176.2 (`^4.45.0` asked for) | MIT OR Apache-2.0 |
 | Browser tests and the film | playwright-core | 1.63.0 | Apache-2.0 |
@@ -86,27 +86,26 @@ Nothing here is under a licence that forbids commercial use. There are no pretra
 
 ## The look: photographs, fonts, icons, drawings
 
-The owner asked for a new look four times on 23 and 24 December 2026. The layout, the photographs and the colours of the current one began with the third request, which named a pet food maker's "Find a pet" page: two large photographs under a solid header, very large bold headings, and rows of photo cards. The fourth request was about how the pages work and how their lists look, and named two websites. From the pet food maker's breed finder come the way of asking one question at a time along a line of steps, results as large cards with a picture and a few facts with the figure first, and a menu that opens as a wide panel. From an animal rescue's home page come the round signs with figures that count up. The breed finder was opened and walked through. The rescue's site asks visitors to prove that they are human, so it was seen only through a picture the owner sent and the text of its page. Nothing in either was copied: their names, logos, photographs, icons, typefaces, wording, figures and brand colours are not in this project. The stylesheets, the code and the drawings of the mark are ours.
+The owner asked for a new look four times on 23 and 24 December 2026 and a fifth time on 30 December. The fifth request pointed again at an interface of the owner's own, a private project. From it come the frame (a side column that folds, the page as a rounded sheet beside it), hairline cards without shadows, a book typeface for headings, and lines that draw themselves under the pointer. It was read for how it works; no code, image, logo, font file or name from it is in this project. The photographs, the green and the yellow and the ways of working came with the two requests before. The third request named a pet food maker's "Find a pet" page, with large photographs and rows of photo cards. The fourth request was about how the pages work and how their lists look, and named two websites. From the pet food maker's breed finder come the way of asking one question at a time along a line of steps, results as large cards with a picture and a few facts with the figure first. From an animal rescue's home page come the round signs with figures that count up. The breed finder was opened and walked through. The rescue's site asks visitors to prove that they are human, so it was seen only through a picture the owner sent and the text of its page. Nothing in either was copied: their names, logos, photographs, icons, typefaces, wording, figures and brand colours are not in this project. The stylesheets, the code and the drawings of the mark are ours.
 
 Four things in the site were made by others. Each is under a licence that allows commercial use, and each is free and open to any entrant. Nothing is fetched from another site when a page loads.
 
 ### Photographs
 
-The fifteen photographs come from the **WordPress Photo Directory** (https://wordpress.org/photos/), where every photograph is published under **CC0 1.0** (https://creativecommons.org/publicdomain/zero/1.0/): its author has given up copyright, so it may be used, changed and passed on, also commercially, without asking and without a credit. We name the authors anyway. Each photograph's own page was opened on 23 or 24 December 2026 and shows the CC0 link.
+The fourteen photographs come from the **WordPress Photo Directory** (https://wordpress.org/photos/), where every photograph is published under **CC0 1.0** (https://creativecommons.org/publicdomain/zero/1.0/): its author has given up copyright, so it may be used, changed and passed on, also commercially, without asking and without a credit. We name the authors anyway. Each photograph's own page was opened on 23 or 24 December 2026 and shows the CC0 link.
 
 The animals in the photographs are strangers' pets and street animals. They are not PetFinder.my listings and not the competition's data. The names, illnesses and bills beside them are made up, and the foot of every page says so.
 
 | File in `site/img/photos/` | Where it is shown | Page it came from | Photographer | Bytes | SHA-256 |
 |---|---|---|---|---|---|
-| `hero-cat.webp` | First page, left; the cover; the film's closing card | https://wordpress.org/photos/photo/9736b17473/ | Monica Vargas | 50,744 | `a66d96e6eba4164a9fd618a79503a707466559566ae54dc73ae650ed4485193c` |
-| `hero-dog.webp` | First page, right | https://wordpress.org/photos/photo/2156b11128/ | spinkay17 | 86,170 | `4c14a7fab459c17fc43356c1ace6b246b2393349da6d2039b717813328706a4f` |
+| `hero-dog.webp` | First page, at the top; the cover; the film's closing card | https://wordpress.org/photos/photo/2156b11128/ | spinkay17 | 86,170 | `4c14a7fab459c17fc43356c1ace6b246b2393349da6d2039b717813328706a4f` |
 | `milo.webp` | The bill for Milo | https://wordpress.org/photos/photo/9316aebb3c/ | Ricardo Ulate Alpizar | 50,272 | `a62d1db01e556229c7fb0720b1be544dfc79e57f8945924e4ef890e18fe589e3` |
 | `oyen.webp` | The bill for Oyen; the donor page without a link | https://wordpress.org/photos/photo/4646afe11d/ | Emmanuel Salazar Arias | 40,492 | `ab4927b1971aa5123ec4e8c7b3bd54b12dcdc7e72dfd6a4edbfcf63f8842c0b9` |
 | `bella.webp` | The bill for Bella | https://wordpress.org/photos/photo/5716aea66e/ | kemblystefy | 15,782 | `f3b7b1cfa46a2be777b62daed438006d98fa30c023ff4f225e377e20ea62c2dd` |
 | `kopi.webp` | The bill for Kopi | https://wordpress.org/photos/photo/2826aea7b4/ | Justin Alvarado | 29,538 | `415708a1549bd91889da0026f33d9c6a2ed4b1a0cd42a6bc64b723f17018b9d6` |
-| `band-calico.webp` | First page, the dark band | https://wordpress.org/photos/photo/1046af53d9/ | kemblystefy | 22,562 | `19808cc11dab4c48648fef61bbab779dfffe4ba0b42419a2c627c0f6359dd501` |
-| `band-dog.webp` | First page, the dark band | https://wordpress.org/photos/photo/3046afa0b5/ | Justin Alvarado | 23,516 | `41c0da9282e50182be427cbe179f6017ba2958412e8151d28b275615169a2145` |
-| `band-tuxedo.webp` | First page, the dark band | https://wordpress.org/photos/photo/7546affa7c/ | Monica Vargas | 37,768 | `af5eecab649de63b31a22973bf346a38fe0f45320f8f596754808f555595239c` |
+| `band-calico.webp` | First page, the green panel | https://wordpress.org/photos/photo/1046af53d9/ | kemblystefy | 22,562 | `19808cc11dab4c48648fef61bbab779dfffe4ba0b42419a2c627c0f6359dd501` |
+| `band-dog.webp` | First page, the green panel | https://wordpress.org/photos/photo/3046afa0b5/ | Justin Alvarado | 23,516 | `41c0da9282e50182be427cbe179f6017ba2958412e8151d28b275615169a2145` |
+| `band-tuxedo.webp` | First page, the green panel | https://wordpress.org/photos/photo/7546affa7c/ | Monica Vargas | 37,768 | `af5eecab649de63b31a22973bf346a38fe0f45320f8f596754808f555595239c` |
 | `head-ledger.webp` | Bills and ledger, the header | https://wordpress.org/photos/photo/916a7a831f/ | nicolaskankrini | 60,924 | `fe29c21755ad09aa135201cfa3a91d7e71d670a84cc06dce6c04e1d1792e683b` |
 | `head-about.webp` | How it works, the header | https://wordpress.org/photos/photo/6896b0c9dc/ | Monica Vargas | 59,986 | `f3b0c1522db69f363ac3efa20527eb51a24378ce067ec9cda49a31d3513af705` |
 | `step-log.webp` | First page, step 1 of the questions | https://wordpress.org/photos/photo/6406ae14ba/ | Ricardo Ulate Alpizar | 16,808 | `9eca301aaabce9a257854ce2a00546486c292635bae0701f796831708c1be846` |
@@ -118,7 +117,6 @@ How each file was cut. The crop is given as fractions of the original's width an
 
 | File | Original, in the size we downloaded | Bytes | SHA-256 of the original | Crop | Size | Quality |
 |---|---|---|---|---|---|---|
-| `hero-cat.webp` | https://pd.w.org/2026/12/9736b1747385c5793.35856376-2048x1365.jpg | 204,570 | `971ddad272e8dead43ca05b259c8e623f8a2bf1a48bf6ff44d1d7dc70caf79fe` | 0.3, 0.17, 0.964, 1 | 1440 by 1200 | 70 |
 | `hero-dog.webp` | https://pd.w.org/2026/12/2156b1112835081e9.03039812-1152x2048.jpg | 390,871 | `edc8b1bf83eae9e3ed93b66d2b26077b9009a0545bcf6736ed5422b7007b6e23` | 0, 0.27, 1, 0.739 | 1200 by 1000 | 56 |
 | `milo.webp` | https://pd.w.org/2026/11/9316aebb3c0332505.42084732-1153x2048.jpg | 435,235 | `bcff7541ca8cdaa475d95043977f0d9f117a3cc6a680fc4a13d470d574732d3e` | 0, 0.1, 1, 0.522 | 800 by 600 | 62 |
 | `oyen.webp` | https://pd.w.org/2026/11/4646afe11d638dc68.76426217-1152x1536.jpg | 255,622 | `a8d3681dcd5163ad655083c893988ab74f53d984cfa714985714ceac0dcfe269` | 0, 0.09, 1, 0.652 | 800 by 600 | 72 |
@@ -143,13 +141,13 @@ How each file was cut. The crop is given as fractions of the original's width an
 
 Two typefaces, both under the SIL Open Font License 1.1. The licence allows use, change and redistribution, including in commercial products, as long as the copyright notice and the licence travel with the font and it is not sold on its own. Neither names a reserved font name.
 
-| | Bitter ExtraBold | Inter |
+| | Literata SemiBold | Inter |
 |---|---|---|
 | Used for | Every heading, the amounts, the thank-you card, the cover | The text of the three pages for the organisation. The donor's page uses the font of the donor's own device, so it has less to download |
-| Copyright | 2011 The Bitter Project Authors (https://github.com/solmatas/BitterPro) | 2016 The Inter Project Authors (https://github.com/rsms/inter) |
-| Source | npm package `@fontsource/bitter` 5.3.1, file `files/bitter-latin-800-normal.woff2` (font version 3.021) | npm package `@fontsource-variable/inter` 5.3.2, file `files/inter-latin-wght-normal.woff2` (font version 4.001) |
-| What we ship | `site/fonts/bitter-800-latin.woff2`: one weight, Basic Latin, Latin-1 letters and common punctuation | `site/fonts/inter-latin.woff2`: weights 400 to 700, the same characters and a few arrows and signs |
-| The licence, beside it | `site/fonts/Bitter-OFL.txt` | `site/fonts/Inter-OFL.txt` |
+| Copyright | 2017 The Literata Project Authors (https://github.com/googlefonts/literata) | 2016 The Inter Project Authors (https://github.com/rsms/inter) |
+| Source | The Google Fonts repository (https://github.com/google/fonts), folder `ofl/literata`, file `Literata[opsz,wght].ttf` (font version 3.103) | npm package `@fontsource-variable/inter` 5.3.2, file `files/inter-latin-wght-normal.woff2` (font version 4.001) |
+| What we ship | `site/fonts/literata-600-latin.woff2`: one weight (600) at one optical size (36), Basic Latin, Latin-1 letters and common punctuation | `site/fonts/inter-latin.woff2`: weights 400 to 700, the same characters and a few arrows and signs |
+| The licence, beside it | `site/fonts/Literata-OFL.txt` | `site/fonts/Inter-OFL.txt` |
 | Cost and access | Free. No account | Free. No account |
 | Passed on by us? | Yes, as the licence allows. The page fetches it from the demo's own address, never from a font service | Yes, in the same way |
 
@@ -157,9 +155,9 @@ The fonts stay under the OFL. Our MIT licence covers our code, not these files.
 
 | File | Bytes | SHA-256 |
 |---|---|---|
-| `bitter-latin-800-normal.woff2` (the source, not in this repository) | 19,372 | `83027311e17cd6234e1d8f94e9d2fa8bff37ba1ab3b838e06498b915a19ad8fd` |
-| `site/fonts/bitter-800-latin.woff2` | 12,372 | `d807e64294a2c3fe4a410e8444748ed6ba27f843f23ed1ae79adedc4e678548e` |
-| `site/fonts/Bitter-OFL.txt` | 4,491 | `b91c95cc26646b272255eb5a195f71fa369d96232754afdfe4e8e4f74eef427b` |
+| `Literata[opsz,wght].ttf` (the source, not in this repository) | 955,132 | `b41138c9373112f32abb589cc22e8674b06ed4048b0c513be922bdd26f274440` |
+| `site/fonts/literata-600-latin.woff2` | 17,076 | `2b20d7fa63c8ea000fc1119fedb9e12ebf48419b1d3407a5875e698de12e5530` |
+| `site/fonts/Literata-OFL.txt` | 4,389 | `8742963604cd89dc81437811a850018fc03b2bfad686d7422c8235967c87614e` |
 | `inter-latin-wght-normal.woff2` (the source, not in this repository) | 48,368 | `7607354f1c7c3affaa83d5efbc70b35528d5f4a9d2976f5537c21a5ffc9caa90` |
 | `site/fonts/inter-latin.woff2` | 21,948 | `89add1b02d96869e69a3df514dc662b3861aca95eb590ef8f9b91ade53fb8545` |
 | `site/fonts/Inter-OFL.txt` | 4,477 | `3b0a5fca3d17942cde889069889dedbbbd075e9b599968c82a95f4d944e9b345` |
@@ -168,7 +166,8 @@ To make the two files again from the sources:
 
 ```
 LATIN="U+0020-007E,U+00A0,U+00A3,U+00A9,U+00AB,U+00B7,U+00BB,U+00C0-00FF,U+2013,U+2014,U+2018,U+2019,U+201C,U+201D,U+2026,U+2022"
-pyftsubset bitter-latin-800-normal.woff2 --output-file=bitter-800-latin.woff2 --flavor=woff2 --unicodes="$LATIN" \
+fonttools varLib.instancer "Literata[opsz,wght].ttf" wght=600 opsz=36 --update-name-table -o literata-600.ttf
+pyftsubset literata-600.ttf --output-file=literata-600-latin.woff2 --flavor=woff2 --unicodes="$LATIN" \
   --layout-features="kern,liga,ccmp,locl,mark,mkmk,lnum,tnum" --no-hinting --desubroutinize
 pyftsubset inter-latin-wght-normal.woff2 --output-file=inter-tmp.woff2 --flavor=woff2 --no-hinting \
   --unicodes="$LATIN,U+2212,U+2192,U+25B2,U+25B3,U+25BC,U+25BD,U+2248,U+00D7,U+2713" \
@@ -178,14 +177,14 @@ fonttools varLib.instancer inter-tmp.woff2 wght=400:700 -o inter-latin.woff2
 
 ### Icons
 
-The twenty-one line icons (arrows, the heart on the Give button, the signs in the yellow circles, the marks in the menu, the steps and the search box) are from **Lucide** (https://lucide.dev), under the ISC licence, copyright 2026 Lucide Icons and Contributors. Some Lucide icons are derived from Feather and carry an MIT notice, copyright 2013 to the present Cole Bemis; both notices are in the copy of the licence we ship.
+The twenty-three line icons (arrows, the heart on the Give button, the signs in the yellow circles, the signs in the side column, the steps and the search box) are from **Lucide** (https://lucide.dev), under the ISC licence, copyright 2026 Lucide Icons and Contributors. Some Lucide icons are derived from Feather and carry an MIT notice, copyright 2013 to the present Cole Bemis; both notices are in the copy of the licence we ship.
 
 | | |
 |---|---|
 | Source | The npm package `lucide-static`, version 1.96.0, https://registry.npmjs.org/lucide-static/-/lucide-static-1.96.0.tgz, folder `icons/` |
-| Which ones | `arrow-right`, `check`, `chart-column-increasing`, `chevron-down`, `clipboard-list`, `file-heart`, `hand-coins`, `hand-heart`, `heart`, `hospital`, `layout-grid`, `menu`, `message-circle-heart`, `pencil`, `receipt-text`, `rows-3`, `scale`, `search`, `shield-check`, `users-round`, `x` |
+| Which ones | `arrow-right`, `book-open`, `check`, `chart-column-increasing`, `chevron-down`, `clipboard-list`, `file-heart`, `hand-coins`, `hand-heart`, `heart`, `hospital`, `layout-grid`, `menu`, `message-circle-heart`, `panel-left`, `pencil`, `receipt-text`, `rows-3`, `scale`, `search`, `shield-check`, `users-round`, `x` |
 | Cost and access | Free. No account |
-| What we ship | Each icon's paths, unchanged, written into `site/css/style.css` and `site/css/desk.css` as SVG data URLs (the variables `--i-…`), so no icon file is fetched. The lines of the large signs are drawn thinner and those of the check marks thicker than in the original. The licence is beside the stylesheets, `site/css/LICENSE-lucide.txt` |
+| What we ship | Each icon's paths, unchanged, written into `site/css/style.css` and `site/css/desk.css` as SVG data URLs (the variables `--i-…`), so no icon file is fetched. The five of the side column are in `site/js/ui/menu.js` as shapes, so that their lines can draw themselves under the pointer. The lines of the large signs are drawn thinner and those of the check marks thicker than in the original. The licence is beside the stylesheets, `site/css/LICENSE-lucide.txt` |
 | Passed on by us? | Yes, as the licence allows, with its notice |
 
 | File | Bytes | SHA-256 |

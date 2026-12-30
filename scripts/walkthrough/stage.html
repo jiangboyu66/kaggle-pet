@@ -10,7 +10,7 @@
      cost table and the closing card with one of the site's photographs. -->
 <style>
   /* The product's heading face, from the site's own file (the film script answers /_font/ from site/fonts/, /_photo/ from site/img/photos/). */
-  @font-face { font-family:"Bitter"; font-style:normal; font-weight:800; font-display:block; src:url("/_font/bitter-800-latin.woff2") format("woff2"); }
+  @font-face { font-family:"Literata"; font-style:normal; font-weight:600; font-display:block; src:url("/_font/literata-600-latin.woff2") format("woff2"); }
   @font-face { font-family:"Inter"; font-style:normal; font-weight:400 700; font-display:block; src:url("/_font/inter-latin.woff2") format("woff2"); }
   /* overflow:clip, not hidden: a page inside an iframe that scrolls something into view must not move the stage. */
   html, body { margin:0; width:1152px; height:648px; overflow:clip; background:#0c110e; color:#262b27;
@@ -25,7 +25,7 @@
 
   #phone-scene { background:#0b5d3b; }
   #phone-scene .side { position:absolute; left:70px; top:64px; width:440px; }
-  .kicker { margin:0 0 .7rem; font:800 1.55rem/1.15 "Bitter",Georgia,serif; letter-spacing:-.02em; color:#fff; }
+  .kicker { margin:0 0 .7rem; font:600 1.55rem/1.15 "Literata",Georgia,serif; letter-spacing:-.02em; color:#fff; }
   #bubble { background:#fff; border-radius:20px 20px 20px 5px; padding:15px 18px; box-shadow:0 10px 30px rgba(6,30,19,.28);
     font-size:15px; line-height:1.5; overflow-wrap:anywhere; white-space:pre-wrap; }
   .note { margin:.9rem 0 0; font-size:.95rem; color:#d9ebdf; }
@@ -37,7 +37,7 @@
   #chart-scene, #card-scene { background:#fff; }
   #chart-src, #card-src { position:absolute; left:40px; right:40px; top:16px; margin:0; font-size:.95rem; color:#59605a; text-align:center; }
   #chart { position:absolute; left:50%; top:52px; transform:translateX(-50%); max-width:1090px; max-height:496px; }
-  #card-scene h2 { position:absolute; left:0; right:0; top:42px; margin:0; text-align:center; font:800 1.9rem/1.2 "Bitter",Georgia,serif; letter-spacing:-.025em; color:#101411; }
+  #card-scene h2 { position:absolute; left:0; right:0; top:42px; margin:0; text-align:center; font:600 1.9rem/1.2 "Literata",Georgia,serif; letter-spacing:-.025em; color:#101411; }
   #card-scene table { position:absolute; left:50%; top:106px; transform:translateX(-50%); border-collapse:collapse; font-size:1.06rem; white-space:nowrap; }
   #card-scene th, #card-scene td { padding:.6rem 1.25rem; border-bottom:1px solid #e1e2dc; text-align:right; }
   #card-scene th:first-child, #card-scene td:first-child { text-align:left; }
@@ -49,7 +49,7 @@
   #end-scene { background:#18221c; color:#fff; }
   #end-photo { position:absolute; left:0; top:0; width:452px; height:560px; object-fit:cover; object-position:46% 50%; }
   #end-words { position:absolute; left:508px; right:44px; top:92px; }
-  #end-scene h2 { margin:0 0 1.5rem; font:800 3.3rem/1.05 "Bitter",Georgia,serif; letter-spacing:-.03em; display:flex; align-items:center; gap:.32em; }
+  #end-scene h2 { margin:0 0 1.5rem; font:600 3.3rem/1.05 "Literata",Georgia,serif; letter-spacing:-.03em; display:flex; align-items:center; gap:.32em; }
   #end-mark { width:.95em; height:.95em; }
   #end-scene p { margin:.55rem 0; font-size:1.22rem; }
   #end-scene p.small { margin-top:2rem; font-size:.98rem; line-height:1.5; color:#c4ccc5; }
@@ -81,7 +81,7 @@
   <div id="chart-scene"><p id="chart-src"></p><img id="chart" alt=""></div>
   <div id="card-scene"><p id="card-src"></p><h2 id="card-title"></h2><table id="card-table"></table><p id="card-foot"></p></div>
   <div id="end-scene">
-    <img id="end-photo" alt="" src="/_photo/hero-cat.webp">
+    <img id="end-photo" alt="" src="/_photo/hero-dog.webp">
     <div id="end-words">
       <h2><img id="end-mark" alt="">Second Gift</h2>
       <p>Try it: <b>jiangboyu66.github.io/kaggle-pet</b></p>

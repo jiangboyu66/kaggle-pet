@@ -33,6 +33,15 @@ const snap = async (page, name) => {
 };
 /** What is on screen now, without the rest of the page: the right picture when a dialog is open. */
 const view = async (page, name) => { if (shots) { await page.evaluate(() => document.fonts.ready); await page.screenshot({ path: `${shots}/view-${name}.png`, animations: 'disabled' }); } };
+/** The window as it looks with one part of the page at its top: what a person sees there, for the pictures in docs/media. */
+const look = async (page, name, part) => {
+  if (!shots) return;
+  await page.evaluate((sel) => { const el = sel && document.querySelector(sel); scrollTo(0, el ? el.getBoundingClientRect().top + scrollY - 66 : 0); }, part);
+  await page.waitForTimeout(250);                                  // the pictures further down arrive, and the part is marked in the side column
+  await page.waitForFunction(() => [...document.images].every((i) => { const r = i.getBoundingClientRect(); return i.complete || r.top > innerHeight || r.bottom < 0; }));
+  await page.screenshot({ path: `${shots}/view-${name}.png`, animations: 'disabled' });
+  await page.evaluate(() => new Promise((r) => { scrollTo(0, 0); requestAnimationFrame(() => requestAnimationFrame(r)); }));
+};
 // A one-pixel PNG, for trying the photo field.
 const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64');
 const errors = [];
@@ -55,12 +64,14 @@ async function pictures(page, where) {
   await page.waitForFunction(() => [...document.images].every((img) => img.complete), null, { timeout: 10_000 });
   assert.deepEqual(await page.evaluate(() => [...document.images].filter((img) => !img.naturalWidth).map((img) => img.src)), [], `${where}: every picture shows`);
 }
-/** The words on the two large photographs: the lowest contrast of each line with the picture behind it, pixel by pixel, the words themselves hidden. */
-async function wordsOnPhotos(page) {
+/** The words at the top of the first page, which stand on a colour that runs out: the lowest contrast of each line with what is behind it, pixel by pixel, the words themselves hidden. */
+async function wordsOnColour(page) {
   await page.evaluate(() => document.fonts.ready);
+  await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));   // the frame slides when the window crosses a width
+  await page.waitForFunction(() => !document.getAnimations().some((a) => a.playState === 'running' && a.effect.getComputedTiming().endTime !== Infinity));
   const lines = await page.evaluate(() => {
-    document.querySelectorAll('.half-text > *').forEach((el) => { el.style.visibility = 'hidden'; });
-    return [...document.querySelectorAll('.half-text > :is(h1, h2, p)')].flatMap((el) => {
+    document.querySelectorAll('.hero-home :is(h1, h2, p, .pill)').forEach((el) => { el.style.visibility = 'hidden'; });
+    return [...document.querySelectorAll('.hero-home :is(h1, h2, p, .pill)')].flatMap((el) => {
       const range = document.createRange(), look = getComputedStyle(el); range.selectNodeContents(el);
       return [...range.getClientRects()].map((r) => ({ what: el.tagName, large: parseFloat(look.fontSize) >= 24, color: look.color, x: r.x, y: r.y + scrollY, w: r.width, h: r.height }));
     });
@@ -78,7 +89,7 @@ async function wordsOnPhotos(page) {
       return { what: l.what, needs: l.large ? 3 : 4.5, lowest: Math.round(lowest * 10) / 10 };
     });
   }, { png, lines });
-  await page.evaluate(() => document.querySelectorAll('.half-text > *').forEach((el) => { el.style.visibility = ''; }));
+  await page.evaluate(() => document.querySelectorAll('.hero-home :is(h1, h2, p, .pill)').forEach((el) => { el.style.visibility = ''; }));
   return read;
 }
 /** Nothing on the page is wider than the window. */
@@ -137,6 +148,7 @@ async function path() {
   assert.equal(await page.locator('.donor-card .tag.place').count(), 15, 'three large cards and a row of twelve; the others are one click away');
   assert.equal(await page.locator('#what-changed').count(), 0, 'nothing has been changed yet, so no change is reported');
   await snap(page, 'first-visit');
+  await look(page, 'first-page');
   // An emptied list says what to do, and stays empty on the next visit: the demo donors come back only when asked for.
   await page.getByRole('button', { name: 'Clear' }).click();
   await page.getByRole('heading', { name: 'No donors yet' }).waitFor();
@@ -154,7 +166,7 @@ async function path() {
   // Next to the list: what the one-line hand rule would have done with the same donors and the same number of asks.
   assert.match(await page.locator('#rule-compare').innerText(), /The rule “largest past gift first” would ask \d+ of the same 25 people\./);
   await page.locator('#rule-compare summary').click();
-  assert.equal(await page.locator('#rule-compare table.side tbody tr').count(), 25, 'the two lists side by side, place by place');
+  assert.equal(await page.locator('#rule-compare table.beside tbody tr').count(), 25, 'the two lists side by side, place by place');
   assert.ok(await page.locator('#rule-compare td.differs').count() >= 2, 'people only one of the two lists asks are marked');
   await page.locator('#rule-compare summary').click();
   assert.equal(await page.locator('#mode input:checked').inputValue(), 'blend', 'the list starts on the ranking the notebook recommends');
@@ -202,6 +214,7 @@ async function path() {
   await lookAt(page, 'Cards');
   await page.locator('.donor-card.marked', { hasText: 'Judge Test Donor' }).waitFor();
   await snap(page, 'donor-added-as-card');
+  await look(page, 'who-to-ask', '#finder');
   await lookAt(page, 'Table');
   await page.getByRole('button', { name: 'Show all 121 donors' }).click();   // the other form starts from the top again
 
@@ -324,6 +337,7 @@ async function path() {
   await page.locator('#chip-anyway').getByText('0.8 of 100 give with no ask').waitFor();
   assert.equal(await page.locator('.badge.ask').count(), 25, 'the figure changes what is counted as added, not who is asked');
   await snap(page, 'added-by-asking');
+  await look(page, 'added', '#h-list');
   // A figure above everybody's chance: by email the asks add nothing, by paid message they are a loss. Both are said in red.
   await anyway.fill('60');
   await page.locator('#caused-note.bad').getByText(/^At this figure the asks add nothing\. .* Nobody on the list is more likely to answer an ask than to give without one\./).waitFor();
@@ -773,6 +787,7 @@ async function path() {
   assert.equal(await page.locator('#bills .bill', { hasText: 'Comel' }).count(), 0, 'an unchecked bill is not listed with the open bills');
   await clean(page, 'bill waiting to be checked');
   await snap(page, 'bill-waiting');
+  await look(page, 'bill-check', '#h-verify');
   const tick = async (n) => { const boxes = await waiting.getByRole('checkbox').all(); for (const box of boxes.slice(0, n)) await box.check(); };
   await waiting.getByLabel('Checked by').fill('rescuer d');          // the rescuer cannot check their own bill
   await tick(3);
@@ -973,6 +988,13 @@ async function path() {
   await page.locator('#bulk-aside').getByText('1 person has answered already and is not in the file.').waitFor();
   await clean(page, 'after preparing the month');
   await snap(page, 'month-prepared');
+  await look(page, 'month', '#finder');
+  // The words in the list are longer once people have been asked ("Said not this time"): it still fits beside the side column.
+  for (const width of [1440, 1280, 1246, 1001]) {
+    await page.setViewportSize({ width, height: 900 });
+    assert.deepEqual(await page.evaluate(() => [...document.querySelectorAll('.table-wrap')].filter((w) => w.scrollWidth > w.clientWidth).map((w) => `${w.querySelector('table').className} by ${w.scrollWidth - w.clientWidth}px`)), [], `the tables of a prepared month fit at ${width}px`);
+  }
+  await page.setViewportSize({ width: 1280, height: 900 });
   await lookAt(page, 'Cards');                                          // two of these bills have a drawing instead of a photograph
   assert.ok(await page.locator('.track.people img.art').count() > 0 && await page.locator('.track.people img:not(.art)').count() > 0);
   await even(page, 'cards with drawings among the photographs');
@@ -1102,6 +1124,7 @@ async function path() {
   await page.setViewportSize({ width: 1280, height: 900 });
   await clean(page, 'about');
   await snap(page, 'about');
+  await look(page, 'tests', '#h-tests');
 }
 
 /** Another first visit, to look around: photographs, rows, cards, questions and the menu. */
@@ -1113,9 +1136,9 @@ async function lookAround() {
   await visitor.locator('.donor-card').first().waitFor();
   for (const [width, height] of [[1280, 720], [1366, 640], [1920, 1080], [768, 1024], [390, 844]]) {
     await visitor.setViewportSize({ width, height });
-    const lines = await wordsOnPhotos(visitor);
+    const lines = await wordsOnColour(visitor);
     assert.ok(lines.length >= 7, `the words were found at ${width}px`);
-    assert.deepEqual(lines.filter((l) => l.lowest < l.needs), [], `the words on the photographs can be read at ${width}px, at their weakest pixel`);
+    assert.deepEqual(lines.filter((l) => l.lowest < l.needs), [], `the words at the top can be read at ${width}px, at their weakest pixel`);
   }
   await visitor.setViewportSize({ width: 1280, height: 900 });
   // The row of bills moves with its buttons, and each button is off at its own end.
@@ -1123,11 +1146,11 @@ async function lookAround() {
   assert.equal(await visitor.locator('#need .pet:not(.add)').count(), 4);
   assert.ok(await backward.isDisabled() && await forward.isEnabled());
   await forward.click();
-  await visitor.waitForFunction(() => document.querySelector('.shelf-nav .round:not(.back)').disabled);
+  await visitor.waitForFunction(() => document.querySelector('#need-nav .round:not(.back)').disabled);
   assert.ok(await row1.evaluate((el) => el.scrollLeft > 50) && await backward.isEnabled());
   await inView(visitor, visitor.locator('#need .pet.add'), 'the last card, once the row has moved,');
   await backward.click();
-  await visitor.waitForFunction(() => document.querySelector('.shelf-nav .round.back').disabled);
+  await visitor.waitForFunction(() => document.querySelector('#need-nav .round.back').disabled);
   // A card leads to its bill.
   await visitor.locator('#need .pet', { hasText: 'Kopi' }).click();
   await visitor.locator('#card-bill-kopi').waitFor();
@@ -1217,6 +1240,14 @@ async function lookAround() {
   assert.equal(await visitor.locator('table.plan tbody tr').count(), 30);
   await visitor.reload();
   await visitor.locator('table.plan tbody tr').first().waitFor();
+  // On a narrow window each row is a small block, and a name in it opens the dialog. (It used to shrink under the pointer, and the click fell beside it.)
+  await visitor.setViewportSize({ width: 390, height: 844 });
+  for (const place of [0, 4]) {
+    await visitor.locator('table.plan .c-donor button').nth(place).click();
+    await visitor.locator('#detail').getByText('Chance of a gift if asked now').waitFor();
+    await visitor.keyboard.press('Escape');
+  }
+  await visitor.setViewportSize({ width: 1280, height: 900 });
   await lookAt(visitor, 'Cards');
 
   // C. One question at a time. A click on an answer goes on to the next question by itself, and the list below follows.
@@ -1263,24 +1294,37 @@ async function lookAround() {
   }
   await visitor.setViewportSize({ width: 1280, height: 900 });
 
-  // D. The menu. With a mouse a page's name opens what is under it; leaving closes it. The bills in it are the ones on file.
-  const pages = visitor.getByRole('navigation', { name: 'Pages' }), underBills = visitor.locator('#under-ledger');
-  await pages.getByRole('link', { name: 'Bills and ledger' }).hover();
-  await underBills.waitFor();
-  assert.deepEqual(await underBills.locator('a:has(img)').allInnerTexts(), ['Milo', 'Oyen', 'Bella', 'Kopi']);
-  await pictures(visitor, 'the open menu');
-  await clean(visitor, 'the open menu');
-  await visitor.mouse.move(640, 890);
-  await underBills.waitFor({ state: 'hidden' });
-  // With the keyboard a button beside the name opens it, and Escape closes it and stays there.
-  const opener = visitor.getByRole('button', { name: 'Show what is under “How it works”' });
-  await opener.focus();
+  // D. The side column of a wide window: the pages, the parts of this one, and the bills that can take gifts.
+  const side = visitor.locator('.side'), pages = side.getByRole('navigation', { name: 'Pages' }), here = side.getByRole('list', { name: 'On this page' });
+  assert.deepEqual((await pages.locator('a.page').allInnerTexts()).map(flat), ['Who to ask', 'Donor page', 'Bills and ledger', 'How it works']);
+  assert.equal(flat(await pages.locator('[aria-current=page]').innerText()), 'Who to ask');
+  assert.ok(await visitor.locator('header.top').isHidden(), 'a wide window has no second menu');
+  assert.deepEqual((await side.locator('.short').allInnerTexts()).map((t) => flat(t).replace(/^\d+% covered ?/, '')), ['Milo', 'Oyen', 'Bella', 'Kopi']);
+  await clean(visitor, 'the side column');
+  // A part of the page is one click away, and the one being read is marked.
+  await here.getByRole('link', { name: 'Bills that need help' }).click();
+  await visitor.waitForFunction(() => { const r = document.querySelector('#h-need').getBoundingClientRect(); return r.top >= document.querySelector('.masthead').getBoundingClientRect().bottom && r.top < innerHeight / 3; });
+  await visitor.waitForFunction(() => document.querySelector('.side .here [aria-current]')?.innerText === 'Bills that need help');
+  assert.equal(await here.locator('[aria-current]').count(), 1);
+  // Folded, it is a row of signs that still say their names, and it stays folded on the next page and after a reload.
+  const columnWide = () => side.evaluate((el) => Math.round(el.getBoundingClientRect().width)), before = await columnWide();
+  await side.getByRole('button', { name: 'Fold the side column' }).focus();
   await visitor.keyboard.press('Enter');
-  await visitor.locator('#under-about').waitFor();
-  assert.equal(await opener.getAttribute('aria-expanded'), 'true');
-  await visitor.keyboard.press('Escape');
-  await visitor.locator('#under-about').waitFor({ state: 'hidden' });
-  assert.ok(await opener.evaluate((b) => b === document.activeElement), 'the keyboard is where it was');
+  await visitor.waitForFunction((was) => document.querySelector('.side').getBoundingClientRect().width < was / 2, before);
+  await visitor.reload();
+  await visitor.locator('.donor-card').first().waitFor();
+  assert.ok(await columnWide() < before / 2, 'the column stays folded');
+  await fits(visitor, 'the first page with the column folded');
+  await side.getByRole('link', { name: 'Bills and ledger' }).click();
+  await visitor.getByRole('heading', { name: 'Vet bills' }).first().waitFor();
+  assert.ok(await columnWide() < before / 2, 'on the next page too');
+  await side.getByRole('button', { name: 'Unfold the side column' }).click();
+  await visitor.waitForFunction((was) => Math.round(document.querySelector('.side').getBoundingClientRect().width) === was, before);
+  // A bill in the column leads to its card.
+  await side.locator('.short', { hasText: 'Kopi' }).click();
+  await visitor.waitForFunction(() => { const r = document.querySelector('#card-bill-kopi').getBoundingClientRect(); return r.top >= document.querySelector('.masthead').getBoundingClientRect().bottom && r.top < innerHeight; });
+  await visitor.goto(base);
+  await visitor.locator('.donor-card').first().waitFor();
   // On a phone one button opens all of it. A link to a part of this page closes it and goes there; one to another page opens that page.
   await visitor.setViewportSize({ width: 390, height: 844 });
   const menu = visitor.locator('#under-all');
@@ -1300,7 +1344,7 @@ async function lookAround() {
 async function realAnimals() {
   // 21. Real animals from public shelter records: the row on the bills page, a practice bill for one of them, and a
   //     donor's page that says which part is real.
-  const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 }, locale: 'en-GB', timezoneId: 'Asia/Kuala_Lumpur', reducedMotion: 'reduce' });
+  const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 }, deviceScaleFactor: Number(process.env.SHOT_SCALE ?? 1), locale: 'en-GB', timezoneId: 'Asia/Kuala_Lumpur', reducedMotion: 'reduce' });
   const p5 = watch(await ctx.newPage());
   await p5.goto(base + 'ledger.html#h-animals');
   const row = p5.locator('#animals'), cards = row.locator('.animal');
@@ -1321,6 +1365,8 @@ async function realAnimals() {
   await p5.locator('#animals-nav').getByRole('button', { name: 'More animals' }).click();
   await p5.waitForFunction(() => document.querySelector('#animals').scrollLeft > 50);
   await clean(p5, 'the real animals');
+  await p5.evaluate(() => { document.querySelector('#animals').scrollLeft = 0; });
+  await look(p5, 'animals', '#h-animals');
   for (const width of [1920, 1280, 1024, 768, 390, 360]) { await p5.setViewportSize({ width, height: 900 }); await fits(p5, 'the row of real animals'); }
   await p5.setViewportSize({ width: 1280, height: 900 });
   // The form is filled in and says what is real. The made-up parts can be changed; the bill then goes the same way as any other.

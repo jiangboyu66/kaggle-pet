@@ -16,10 +16,10 @@ import { RateLimiter, assessPledge, LIMITS } from '../../site/js/core/guard.js';
 import { splitCharge, feeFor, FEE_PRESETS, MIN_ASK_SEN, TIP_SEN } from '../../site/js/core/rules.js';
 import { hmacHex, safeEqual, canonical, randomId } from '../../site/js/core/crypto.js';
 import { DEMO_BILLS } from '../../site/js/demo.js';
-import { Data, ensureSchema, isConflict } from './db.js';
+import { Data, ensureSchema, isConflict, isSpent } from './db.js';
 import { createBill, getBill, readBill, verifyXSignature, billplzReady } from './billplz.js';
 
-export const VERSION = '1.0.4';
+export const VERSION = '1.0.5';
 const MIN = 60_000, HOUR = 60 * MIN, DAY = 24 * HOUR;
 const MAX_GIFT_SEN = 5_000_000;
 export const SERVER_LIMITS = {
@@ -31,6 +31,9 @@ export const SERVER_LIMITS = {
   appealsPerRequest: 250,
   bodyBytes: 256 * 1024,
   spaceIdleDays: 30,            // a space nobody has used for this long is deleted
+  tidyEvery: 20,                // the clean-up reads whole tables, so it rides on every 20th space of a day, the first included
+  tidySpaces: 40,               // and removes up to this many old spaces: twice as many as were started since the last time
+  openingMs: 60_000,            // a checkout that takes longer than this to open never will: the server stopped half way
   appealDays: 30,               // how long a link works
 };
 
@@ -236,13 +239,25 @@ export function createApp({ sha256, now = Date.now, fetch: outbound = (...args) 
         const bank = new SandboxProvider({ secret: c.keys.event, preset: presetOf(appeal.fees), now: c.now });
         payment = { ...(await bank.createPayment({ intentId: donationId, amountSen, rail, reference: billId })) };
       }
+      Object.assign(payment, { presetId: own(FEE_PRESETS, appeal.fees) ? appeal.fees : 'billplz_basic', appealId: appeal.appealId });
+      await c.data.db.batch([c.data.db.prepare('DELETE FROM payments WHERE id = ?').bind(placeholder.paymentId), c.data.savePayment(space.id, space.provider, payment), c.data.usage(c.now(), 6)]);
     } catch (err) {
       await c.data.db.prepare('DELETE FROM payments WHERE id = ?').bind(placeholder.paymentId).run();
       throw err;
     }
-    Object.assign(payment, { presetId: own(FEE_PRESETS, appeal.fees) ? appeal.fees : 'billplz_basic', appealId: appeal.appealId });
-    await c.data.db.batch([c.data.db.prepare('DELETE FROM payments WHERE id = ?').bind(placeholder.paymentId), c.data.savePayment(space.id, space.provider, payment), c.data.usage(c.now(), 6)]);
     return { ...payment, space: space.id, provider: space.provider };
+  }
+
+  /**
+   * The server stopped between "opening a checkout" and the checkout. No donor ever saw that checkout, so nothing can have
+   * been paid: the promise is closed on the ledger, the try goes back on the link, and the donor is asked to start again.
+   */
+  async function giveUpOpening(c, space, appeal, stuck) {
+    const mine = (await c.data.entries(space.id)).some((e) => e.type === 'pledged' && e.donationId === stuck.intentId && e.appealId === appeal.appealId);
+    if (!mine) refuse(409, 'This payment is being opened. Try again in a moment.', 'busy');
+    const { fresh } = await withLedger(c, space.id, (ledger) => ledger.closePledge(stuck.intentId, 'The checkout was never opened.'), () => [c.data.db.prepare("DELETE FROM payments WHERE id = ? AND status = 'opening'").bind(stuck.paymentId)]);
+    if (fresh.length) await c.data.dropLatestHit(`pledge:appeal:${appeal.appealId}`);
+    refuse(409, 'The checkout for this payment did not open. Choose the amount again.', 'closed');
   }
 
   /** The payment behind one of this link's own pledges, or a refusal. */
@@ -258,7 +273,7 @@ export function createApp({ sha256, now = Date.now, fetch: outbound = (...args) 
       const out = { ok: true, service: 'second-gift', version: VERSION, configured: configured(env) && !!env?.DB, providers: ['simulated', ...(billplzReady(env) ? ['billplz-sandbox'] : [])],
         time: now(), limits: { entriesPerSpace: SERVER_LIMITS.entriesPerSpace, spaceIdleDays: SERVER_LIMITS.spaceIdleDays, appealDays: SERVER_LIMITS.appealDays } };
       if (out.configured) {
-        try { const c = await context(request, env); out.usedToday = await c.data.usedToday(now()); out.database = 'ok'; } catch { out.database = 'error'; out.ok = false; }
+        try { const c = await context(request, env); out.usedToday = await c.data.usedToday(now()); out.database = 'ok'; } catch (err) { out.database = isSpent(err) ? 'allowance used up' : 'error'; out.ok = false; }
       }
       return [out.ok ? 200 : 503, out];
     },
@@ -269,10 +284,15 @@ export function createApp({ sha256, now = Date.now, fetch: outbound = (...args) 
       if (await c.data.spacesToday(c.originTag, t - DAY) >= SERVER_LIMITS.spacesPerOriginPerDay) refuse(429, 'Too many demo spaces were started from this network today.', 'rate');
       const id = randomId('sp'), adminKey = randomId('key') + randomId('').slice(1) + randomId('').slice(1);
       await c.data.createSpace({ id, adminHash: c.sha256(adminKey), now: t, originTag: c.originTag });
-      // Housekeeping rides along with the rare request that starts a space: no timer to set up or look after.
-      for (const stale of await c.data.staleSpaces(t - SERVER_LIMITS.spaceIdleDays * DAY)) await c.data.deleteSpace(stale);
-      await c.data.dropOldHits(t - 31 * DAY);
-      await c.data.dropOldUsage(new Date(t - 31 * DAY).toISOString().slice(0, 10));
+      // Housekeeping rides along with a request that starts a space: no timer to set up or look after. The space is
+      // there already, so a clean-up that fails is left for the next one and does not take it away from the visitor.
+      if (used.spaces % SERVER_LIMITS.tidyEvery === 0) {
+        try {
+          await c.data.deleteSpaces(await c.data.staleSpaces(t - SERVER_LIMITS.spaceIdleDays * DAY, SERVER_LIMITS.tidySpaces), t);
+          await c.data.dropOldHits(t - 2 * DAY);   // no limit looks back further than a day
+          await c.data.dropOldUsage(new Date(t - 31 * DAY).toISOString().slice(0, 10));
+        } catch (err) { console.error('second-gift: clean-up failed:', err?.message ?? err); }
+      }
       return [201, { space: id, adminKey, provider: 'simulated', providers: ['simulated', ...(billplzReady(c.env) ? ['billplz-sandbox'] : [])], idleDays: SERVER_LIMITS.spaceIdleDays }];
     },
 
@@ -284,7 +304,7 @@ export function createApp({ sha256, now = Date.now, fetch: outbound = (...args) 
 
     async deleteSpace(c, request, env, [spaceId]) {
       const space = await adminSpace(c, request, spaceId);
-      await c.data.deleteSpace(space.id);
+      await c.data.deleteSpaces([space.id], c.now());
       return [200, { deleted: true }];
     },
 
@@ -451,6 +471,7 @@ export function createApp({ sha256, now = Date.now, fetch: outbound = (...args) 
       await roomToWrite(c);
       // The same pledge sent again (a double click, a retry after a lost answer) gets the first answer and uses up no limit.
       const before = await c.data.paymentFor(space.id, donationId);
+      if (before?.status === 'opening' && t - before.createdAt > SERVER_LIMITS.openingMs) await giveUpOpening(c, space, appeal, before);
       if (before) {
         if (before.appealId !== appeal.appealId || before.status === 'opening') refuse(409, 'This payment is being opened. Try again in a moment.', 'busy');
         const entries = await c.data.entries(space.id);
@@ -544,7 +565,9 @@ export function createApp({ sha256, now = Date.now, fetch: outbound = (...args) 
     /** Where Billplz's sandbox reports a payment. What is recorded comes from asking Billplz itself, not from this request. */
     async billplzWebhook(c, request) {
       if (!billplzReady(c.env)) refuse(404, 'Billplz’s sandbox is not set up on this server.');
-      const form = Object.fromEntries(new URLSearchParams(await request.text()));
+      const text = await request.text();
+      if (text.length > 8192) refuse(413, 'The request is too large.');
+      const form = Object.fromEntries(new URLSearchParams(text));
       if (c.env.BILLPLZ_X_SIGNATURE_KEY && !(await verifyXSignature(form, c.env.BILLPLZ_X_SIGNATURE_KEY))) refuse(401, 'Billplz callback signature is not valid.', 'rejected');
       const payment = await c.data.payment(readBill(form).id);
       if (!payment || payment.provider !== 'billplz') return [200, { status: 'unknown-payment' }];
@@ -592,6 +615,7 @@ export function createApp({ sha256, now = Date.now, fetch: outbound = (...args) 
       return send(status, body, extra);
     } catch (err) {
       if (err instanceof Refusal) return send(err.status, { error: err.message, code: err.code });
+      if (isSpent(err)) return send(503, { error: 'This demo has used up its free database allowance for today. It starts again at 08:00 Malaysia time. Nothing was recorded.', code: 'capacity' });
       console.error('second-gift: request failed:', err?.message ?? err); // the message only: never a body, a link or a key
       return send(500, { error: 'Something went wrong on the server. Nothing was recorded.', code: 'fault' });
     }

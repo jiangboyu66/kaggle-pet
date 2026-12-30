@@ -614,6 +614,79 @@ test('spaces nobody uses are removed after 30 days, and a space can be deleted b
   assert.equal(s.db.raw.prepare('SELECT COUNT(*) AS n FROM appeals WHERE space = ?').get(kept.space).n, 0);
 });
 
+test('starting a demo stays cheap however many there are: the clean-up reads whole tables, so it runs once in twenty', async () => {
+  const s = setup(), { tidyEvery } = SERVER_LIMITS;
+  const statements = [], prepare = s.db.prepare;
+  s.db.prepare = (sql) => { statements.push(sql); return prepare(sql); };
+  const cleanups = () => statements.splice(0).filter((q) => /used_at < \?|DELETE FROM hits WHERE at/.test(q)).length;
+  const start = async (n) => { const r = await s.call('POST', '/api/spaces', { ip: `198.51.100.${n}` }); assert.equal(r.status, 201, JSON.stringify(r.json)); return r.json; };
+  const old = await start(1);
+  assert.equal(cleanups(), 2, 'the first demo of a day cleans up');
+  for (let n = 2; n <= tidyEvery; n++) await start(n);
+  assert.equal(cleanups(), 0, 'the next nineteen do not');
+  await start(tidyEvery + 1);
+  assert.equal(cleanups(), 2);
+  // Counting an address's demos goes through an index, so it does not read everybody else's.
+  const plan = s.db.raw.prepare('EXPLAIN QUERY PLAN SELECT COUNT(*) AS n FROM spaces WHERE origin_tag = ? AND created_at > ?').all('x', 1).map((r) => r.detail).join(' ');
+  assert.match(plan, /SEARCH spaces USING .*INDEX spaces_by_origin/);
+  // More old demos than one clean-up removes: the oldest go first, in four statements, and none is left after the next.
+  s.clock.skip(31 * DAY);
+  const add = s.db.raw.prepare("INSERT INTO spaces (id, admin_hash, created_at, used_at, origin_tag) VALUES (?, 'x', ?, ?, 'x')");
+  for (let n = 0; n < 40; n++) add.run('sp_left' + String(n).padStart(4, '0'), 1, 1 + n);
+  const left = () => s.db.raw.prepare('SELECT COUNT(*) AS n FROM spaces WHERE used_at < ?').get(s.clock.now() - 30 * DAY).n;
+  assert.equal(left(), 61);
+  await start(50);
+  assert.equal(statements.filter((q) => /^DELETE FROM (entries|payments|appeals|spaces)/.test(q)).length, 4);
+  assert.equal(left(), 21);
+  assert.equal((await s.call('GET', `/api/spaces/${old.space}/entries`, { key: old.adminKey })).status, 200, 'the newest of the old ones is still there');
+  for (let n = 51; n <= 50 + tidyEvery; n++) await start(n);
+  assert.equal(left(), 0);
+  // A clean-up that fails is left for the next one. The visitor still gets the demo that was started.
+  s.clock.skip(DAY);
+  s.db.prepare = (sql) => { if (/used_at < \?/.test(sql)) throw new Error('D1_ERROR: storage is unavailable'); return prepare(sql); };
+  const said = console.error; console.error = () => {};
+  try { await start(90); } finally { console.error = said; }
+});
+
+test('a checkout the server never finished opening does not block the donor for good', async () => {
+  const s = setup();
+  const sp = await spaceWithAppeal(s);
+  // The server stops after it has noted that a checkout is being opened: the promise is on the ledger, the checkout is not there.
+  const donationId = id('don'), { batch, prepare } = s.db, stopped = () => { throw new Error('D1_ERROR: stopped half way'); };
+  s.db.batch = async (list) => { if (list.some((q) => /DELETE FROM payments WHERE id/.test(q.sql))) s.db.batch = s.db.prepare = stopped; return s.db.batch === stopped ? stopped() : batch(list); };
+  const said = console.error; console.error = () => {};
+  const cut = await pledge(s, sp.token, { donationId }).finally(() => { console.error = said; });
+  assert.equal(cut.status, 500);
+  Object.assign(s.db, { batch, prepare });
+  const again = () => s.call('POST', '/api/donor/pledge', { body: { token: sp.token, donationId, giftSen: 2000, secondsOnPage: 5 } });
+  const early = await again();
+  assert.deepEqual([early.status, early.json.code], [409, 'busy'], 'for a minute it may still be on its way');
+  s.clock.skip(MIN);
+  const late = await again();
+  assert.deepEqual([late.status, late.json.code], [409, 'closed']);
+  assert.match(late.json.error, /did not open\. Choose the amount again\.$/);
+  const entries = await ledgerOf(s, sp);
+  assert.deepEqual(types(entries), ['pledged', 'failed']);
+  assert.equal(entries[1].reason, 'The checkout was never opened.');
+  assert.equal(s.db.raw.prepare('SELECT COUNT(*) AS n FROM payments').get().n, 0);
+  assert.equal((await again()).json.code, 'closed', 'and it stays closed');
+  // The donor starts again and pays.
+  const p = await pledge(s, sp.token);
+  assert.equal(p.status, 200, JSON.stringify(p.json));
+  assert.equal((await settle(s, sp.token, p.json.payment.paymentId)).json.status, 'applied');
+});
+
+test('when Cloudflare’s free allowance for the day is used up, the answer says so and when it ends', async () => {
+  const s = setup();
+  const sp = await spaceWithAppeal(s);
+  for (const kind of ['read', 'write']) {
+    s.db.failNext = new Error(`D1_ERROR: Your account has exceeded D1's free tier daily row ${kind} limit. Upgrade to a paid plan or wait until tomorrow (midnight UTC) to continue.`);
+    const r = await command(s, sp, 'expirePledges', []);
+    if (r.status === 200) { const w = await s.call('POST', '/api/spaces', { ip: '198.51.100.9' }); assert.deepEqual([w.status, w.json.code], [503, 'capacity']); assert.match(w.json.error, /free database allowance for today\. It starts again at 08:00 Malaysia time\. Nothing was recorded\.$/); }
+    else assert.deepEqual([r.status, r.json.code], [503, 'capacity']);
+  }
+});
+
 test('when the database fails, the answer says nothing was recorded, and nothing was', async () => {
   const s = setup();
   const sp = await spaceWithAppeal(s);
@@ -744,5 +817,6 @@ test('with Billplz’s sandbox down or not set up, the donor is told and the ple
   const sp2 = await spaceWithAppeal(plain);
   assert.equal((await command(plain, sp2, 'setProvider', ['billplz'])).status, 400);
   assert.equal((await callback(plain, 'id=x')).status, 404);
+  assert.equal((await callback(s, 'id=' + 'x'.repeat(9000))).status, 413, 'nobody can make it read a long one');
   assert.ok(bz.calls.every((c) => c.url.startsWith('https://www.billplz-sandbox.com/')), 'every call went to the sandbox host');
 });

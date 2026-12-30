@@ -284,7 +284,7 @@ async function checkout(payment, resumed) {
     h('p', { style: 'margin:.8rem 0 0' }, h('button', { class: 'link', onclick: () => settle('failed', true) }, 'Go back and change the amount'))));
 }
 
-const DISPLAY = 'Bitter, Rockwell, "Roboto Slab", Georgia, serif'; // the headings' face; the page has loaded it by the time a card is drawn
+const DISPLAY = 'Literata, Georgia, "Times New Roman", serif'; // the headings' face; the page has loaded it by the time a card is drawn
 /** Draws the brand's bow, the same shape the stylesheet carries, with its top left corner at (x, y). */
 function drawMark(g, x, y, side) {
   g.save(); g.translate(x, y); g.scale(side / 32, side / 32);

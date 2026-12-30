@@ -4,7 +4,7 @@ import { refund, startAdminSync } from '../gateway.js';
 import { Ledger, MemoryStore, nameKey } from '../core/ledger.js';
 import { randomId } from '../core/crypto.js';
 import { RAIL_NAMES } from '../core/rules.js';
-import { deskMenu } from './menu.js';
+import { deskMenu, sideBills } from './menu.js';
 import { circles, face, facts, plural, switcher } from './parts.js';
 import { GROUPS, giftCard, giftsOf } from './gifts.js';
 import { practiceBill, renderAnimals, showAnimal } from './animals-view.js';
@@ -324,7 +324,7 @@ function renderQueues() {
   $('#queues').classList.toggle('busy', busy.some(Boolean));
 }
 function render() {
-  try { const gifts = giftsOf(ledger.entries()); renderProvider(); renderTotals(gifts); renderBills(); renderAnimals(allBills(), (animal) => startFor(animal)); renderQueues(); renderLedger(gifts); renderTamper(); } catch (err) { fail(err); }
+  try { const gifts = giftsOf(ledger.entries()); renderProvider(); renderTotals(gifts); renderBills(); renderAnimals(allBills(), (animal) => startFor(animal)); renderQueues(); renderLedger(gifts); sideBills(); renderTamper(); } catch (err) { fail(err); }
 }
 
 async function verify() {

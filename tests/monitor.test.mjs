@@ -57,7 +57,7 @@ test('a file of this copy that the published site no longer has and does not ask
 
 test('a module, a photograph, a drawing, a font or the model is gone: alarm, with its name', async () => {
   // The names of a bill's photograph and of the drawings are put together in the code, not written out.
-  for (const name of ['js/core/ledger.js', 'img/photos/hero-cat.webp', 'img/photos/milo.webp', 'img/rabbit.webp', 'fonts/inter-latin.woff2', 'model/model.json']) {
+  for (const name of ['js/core/ledger.js', 'img/photos/hero-dog.webp', 'img/photos/milo.webp', 'img/rabbit.webp', 'fonts/inter-latin.woff2', 'model/model.json']) {
     const { code, said } = await watch((dir) => rm(join(dir, name)));
     assert.equal(code, 1, said);
     assert.match(said, new RegExp(`FAIL {2}all \\d+ files of the site load .*${name.replaceAll('.', '\\.')} \\(HTTP 404\\)`));
