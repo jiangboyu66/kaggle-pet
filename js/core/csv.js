@@ -25,6 +25,7 @@ const NO = new Set(['no', 'n', 'false', '0', 'tidak', 'tak', 'tidak_setuju']);
 // English and Malay month names, by their first three letters.
 const MONTHS = { jan: 1, feb: 2, mar: 3, mac: 3, apr: 4, may: 5, mei: 5, jun: 6, jul: 7, aug: 8, ogo: 8, sep: 9, oct: 10, okt: 10, nov: 11, dec: 12, dis: 12 };
 
+/** The cells of one line, and whether the line ends inside an open quotation mark. */
 function splitLine(line, sep) {
   const out = [];
   let cur = '', quoted = false;
@@ -36,7 +37,44 @@ function splitLine(line, sep) {
     else if (c === sep) { out.push(cur); cur = ''; } else cur += c;
   }
   out.push(cur);
-  return out.map((s) => s.trim());
+  return { cells: out.map((s) => s.trim()), open: quoted };
+}
+
+const MAX_BREAKS = 100;   // a quoted cell with more line breaks than this is taken for a forgotten quotation mark
+/**
+ * One row whose quoted cells hold line breaks, read from `at`. Null where the marks do not add up (none closes, or one
+ * closes in the middle of a word): such a line is read alone, so that one stray mark cannot swallow the rows below it.
+ */
+function splitAcross(text, at, sep) {
+  const cells = [];
+  let cur = '', quoted = false, closed = false, breaks = 0, i = at;
+  for (; i < text.length; i++) {
+    const c = text[i];
+    if (quoted) {
+      if (c === '"' && text[i + 1] === '"') { cur += '"'; i++; } else if (c === '"') { quoted = false; closed = true; } else {
+        if (c === '\n' || (c === '\r' && text[i + 1] !== '\n')) { if (++breaks > MAX_BREAKS) return null; }
+        cur += c;
+      }
+    } else if (c === sep) { cells.push(cur.trim()); cur = ''; closed = false; } else if (c === '\n' || c === '\r') break;
+    else if (closed) { if (c.trim()) return null; } else if (c === '"' && !cur.trim()) { quoted = true; cur = ''; } else cur += c;
+  }
+  if (quoted) return null;
+  cells.push(cur.trim());
+  return { cells, end: i, breaks };
+}
+
+/** Every row of the text that is not blank: its cells, and the number of the line it starts on. */
+function readRows(text, sep, most) {
+  const rows = [];
+  for (let at = 0, line = 1; at < text.length && rows.length <= most;) {
+    let end = at;
+    while (end < text.length && text[end] !== '\n' && text[end] !== '\r') end++;
+    const alone = text.slice(at, end), one = alone.trim() ? splitLine(alone, sep) : null, across = one?.open ? splitAcross(text, at, sep) : null;
+    if (one) rows.push({ line, cells: across?.cells ?? one.cells });
+    if (across) { end = across.end; line += across.breaks; }
+    at = end + (text[end] === '\r' && text[end + 1] === '\n' ? 2 : 1); line += 1;
+  }
+  return rows;
 }
 
 /**
@@ -84,6 +122,25 @@ function fingerprint(text) {
 export const donorKey = (who) => (who.length <= MAX_ID ? who : `${who.slice(0, MAX_ID - 9)}~${fingerprint(who)}`);
 
 /**
+ * One person written in different ways is one donor: an email address in capitals, a phone number with spaces, dashes or
+ * +60, a name with another case or a double space. Otherwise they would be asked twice, and a no on one spelling would not
+ * hold for the other. The id is the plain form and not the first spelling, so next month's file gives the same one.
+ * Donor numbers and codes are left as they are: there, another letter may be another person.
+ * @param {string} raw  the cell  @param {'phone'|'name'|null} kind  what the column holds, as far as its header says
+ */
+function plainId(raw, kind) {
+  if (/^[^\s@]+@[^\s@]+$/.test(raw)) return raw.toLowerCase();
+  if (kind === 'phone') {
+    const digits = raw.replace(/\D/g, '').replace(/^(00)?60(?=\d{8,10}$)/, '0');   // +60 12-345 6789 is 012-345 6789
+    return digits.length >= 7 ? digits : raw;
+  }
+  if (kind === 'name' && !/\d/.test(raw)) return raw.normalize('NFC').replace(/\s+/g, ' ').toLowerCase();
+  return raw;
+}
+const PHONE = word('phone|telefon|mobile'), CODE = /(^|_)(id|no|number|ref|code|kod)$/;
+const holds = (head) => (PHONE.test(head) ? 'phone' : !CODE.test(head) && (NAMED.test(head) || PERSON.test(head)) ? 'name' : null);
+
+/**
  * Works out which column is which from the header row. A column is used for one thing only: "Donation Date" is the
  * date, so "Donation Amount (RM)" is left to be the amount.
  * @param {string[]} header  the cells of the first row, as written
@@ -108,24 +165,26 @@ export function findColumns(header) {
  *   rows dated after todayMonth are skipped. `columns` overrides what the header row says (column numbers from 0).
  * @returns {{donors:{id:string,name:string,gifts:{month:number,amount:number,date:string}[],consent?:boolean|null}[], rows:number,
  *   skipped:{line:number,why:string}[] (first 50), skippedCount?:number, skippedBy?:Record<string,{count:number,firstLine:number}>,
- *   repeatedRows?:number, dateOrder?:'day/month/year'|'month/day/year', columns?:object, whoIsName?:boolean,
+ *   repeatedRows?:number, respelled?:number, dateOrder?:'day/month/year'|'month/day/year', columns?:object, whoIsName?:boolean,
  *   error?:string, needColumns?:boolean, header?:string[], sample?:string[], guess?:object}}
  *   With needColumns the file could be read but its columns could not be told apart: ask the person, then call again
  *   with `columns`. `whoIsName` is true when people could only be told apart by a column of names: two people with
- *   the same name are then one donor, and the page says so.
+ *   the same name are then one donor, and the page says so. `respelled` counts the donors whose id was written in more
+ *   than one way.
  */
 export function parseGiftLog(text, opts = {}) {
   const empty = { donors: [], rows: 0, skipped: [] };
   if (typeof text !== 'string' || !text.trim()) return { ...empty, error: 'The file is empty.' };
   if (text.slice(0, 2000).includes('\u0000')) return { ...empty, error: 'This does not look like a text file. Export the sheet as CSV first.' };
-  const lines = text.replace(/^\uFEFF/, '').split(/\r\n|\n|\r/).filter((l) => l.trim());
+  const plain = text.replace(/^\uFEFF/, ''), top = /[^\r\n]*\S[^\r\n]*/.exec(plain)[0];
+  const sep = [',', ';', '\t'].map((s) => [s, top.split(s).length]).sort((a, b) => b[1] - a[1])[0][0];
+  const lines = readRows(plain, sep, MAX_ROWS + 1);
   if (lines.length > MAX_ROWS + 1) return { ...empty, error: `The file has more than ${MAX_ROWS.toLocaleString('en')} rows.` };
-  const sep = [',', ';', '\t'].map((s) => [s, lines[0].split(s).length]).sort((a, b) => b[1] - a[1])[0][0];
-  const header = splitLine(lines[0], sep);
+  const header = lines[0].cells;
   const cols = opts.columns ?? findColumns(header);
   if (!(cols.who >= 0) || !(cols.when >= 0) || !(cols.amount >= 0) || new Set([cols.who, cols.when, cols.amount]).size < 3) {
     if (header.length < 3) return { ...empty, error: 'The file needs three columns: who gave, the date, and the amount.' };
-    return { ...empty, needColumns: true, header: header.map((h) => h.slice(0, 40)), sample: lines[1] ? splitLine(lines[1], sep).map((c) => c.slice(0, 40)) : [], guess: cols,
+    return { ...empty, needColumns: true, header: header.map((h) => h.slice(0, 40)), sample: lines[1] ? lines[1].cells.map((c) => c.slice(0, 40)) : [], guess: cols,
       error: 'Could not tell which columns hold the donor, the date and the amount.' };
   }
   const iWho = cols.who, iWhen = cols.when, iAmount = cols.amount, iName = cols.name ?? -1, iConsent = cols.consent ?? -1;
@@ -136,20 +195,20 @@ export function parseGiftLog(text, opts = {}) {
   const parsed = [];
   let dayFirstProof = 0, monthFirstProof = 0, ambiguous = 0;
   for (let n = opts.firstRowIsData ? 0 : 1; n < lines.length; n++) {
-    const cells = splitLine(lines[n], sep);
+    const { cells, line } = lines[n];
     const date = readDate(cells[iWhen]);
     if (date?.kind === 'numeric') {
       if (date.a > 12 && date.b <= 12) dayFirstProof += 1;
       else if (date.b > 12 && date.a <= 12) monthFirstProof += 1;
       else ambiguous += 1;
     }
-    parsed.push({ line: n + 1, who: cells[iWho], name: iName >= 0 ? cells[iName] : undefined, date, amount: parseAmount(cells[iAmount]),
+    parsed.push({ line, who: cells[iWho], name: iName >= 0 ? cells[iName] : undefined, date, amount: parseAmount(cells[iAmount]),
       consent: iConsent >= 0 ? normalise(cells[iConsent] ?? '') : undefined });
   }
   // Day first is the Malaysian convention, so it wins unless the file itself shows months first.
   const monthFirst = monthFirstProof > 0 && dayFirstProof === 0;
 
-  const byDonor = new Map(), skipped = [], skippedBy = {}, seenRows = new Set();
+  const kind = opts.firstRowIsData ? null : holds(normalise(header[iWho])), byDonor = new Map(), skipped = [], skippedBy = {}, seenRows = new Set();
   let rows = 0, skippedCount = 0, repeatedRows = 0;
   for (const row of parsed) {
     let y, m, d;
@@ -169,10 +228,11 @@ export function parseGiftLog(text, opts = {}) {
       continue;
     }
     rows += 1;
-    const date = iso(y, m, d), rowKey = `${row.who}|${date}|${row.amount}`;
+    const id = plainId(row.who, kind), date = iso(y, m, d), rowKey = `${id}|${date}|${row.amount}`;
     if (seenRows.has(rowKey)) repeatedRows += 1; else seenRows.add(rowKey);
-    if (!byDonor.has(row.who)) byDonor.set(row.who, { id: donorKey(row.who), name: (row.name || row.who).slice(0, 80), gifts: [] });
-    const donor = byDonor.get(row.who);
+    if (!byDonor.has(id)) byDonor.set(id, { id: donorKey(id), name: (row.name || row.who).slice(0, 80), gifts: [], written: row.who });
+    const donor = byDonor.get(id);
+    if (row.who !== donor.written) donor.respelled = true;
     donor.gifts.push({ month, amount: row.amount, date });
     // The newest row that says anything about contact decides. Dates are read to the day, so where two rows of one day
     // disagree the no stands, in whatever order the file lists them.
@@ -183,8 +243,9 @@ export function parseGiftLog(text, opts = {}) {
   const tell = { skipped, skippedCount, skippedBy };
   if (!rows) return { ...empty, ...tell, error: 'No usable rows were found.' + (skipped.length ? ` First problem: line ${skipped[0].line}, ${skipped[0].why}.` : '') };
   // With a consent column in the file, a donor it says nothing clear about is marked null: not known to have agreed.
-  const donors = [...byDonor.values()].map(({ consentDate, ...d }) => (iConsent >= 0 && d.consent === undefined ? { ...d, consent: null } : d));
-  const out = { donors, rows, ...tell, repeatedRows, columns: { who: header[iWho], when: header[iWhen], amount: header[iAmount], ...(iConsent >= 0 ? { consent: header[iConsent] } : {}) } };
+  const respelled = [...byDonor.values()].filter((d) => d.respelled).length;
+  const donors = [...byDonor.values()].map(({ consentDate, written, respelled: _, ...d }) => (iConsent >= 0 && d.consent === undefined ? { ...d, consent: null } : d));
+  const out = { donors, rows, ...tell, repeatedRows, respelled, columns: { who: header[iWho], when: header[iWhen], amount: header[iAmount], ...(iConsent >= 0 ? { consent: header[iConsent] } : {}) } };
   if (dayFirstProof + monthFirstProof + ambiguous > 0) out.dateOrder = monthFirst ? 'month/day/year' : 'day/month/year';
   // Only the header can say what a column holds. Columns a person pointed at are taken as they chose them.
   if (!opts.columns && NAMED.test(normalise(header[iWho]))) out.whoIsName = true;

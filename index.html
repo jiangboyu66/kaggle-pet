@@ -6,11 +6,12 @@
 <title>Second Gift: who to ask again</title>
 <meta name="description" content="Demo: tells a rescue group which past donors to ask again, how much to ask for, and sends the money to a named vet bill. Payments are simulated.">
 <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='9' fill='%23ffd23f'/%3E%3Cg transform='translate(16 16.4) scale(1.12) translate(-16 -16.6)'%3E%3Cg fill='none' stroke='%230b4a30' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M16 15.2C13 9.2 6.6 9.4 7 14c.4 4.2 6 4 9 1.2Z'/%3E%3Cpath d='M16 15.2c3-6 9.4-5.8 9-1.2-.4 4.2-6 4-9 1.2Z'/%3E%3Cpath d='M16 15.2 12.2 23.4M16 15.2l3.8 8.2'/%3E%3C/g%3E%3Ccircle cx='16' cy='15.2' r='2.3' fill='%230b4a30'/%3E%3C/g%3E%3C/svg%3E">
-<meta name="theme-color" content="#0c110e">
-<link rel="preload" href="fonts/bitter-800-latin.woff2" as="font" type="font/woff2" crossorigin>
+<meta name="theme-color" content="#faf8f4">
+<link rel="preload" href="fonts/literata-600-latin.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="fonts/inter-latin.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="css/style.css">
 <link rel="stylesheet" href="css/desk.css">
+<script>try { if (localStorage.getItem('second-gift:side') === 'small') document.documentElement.classList.add('side-small'); } catch {}</script>
 <!-- Every module this page needs, so the browser fetches them together and not one import at a time. tests/pages.test.mjs keeps the list true. -->
 <link rel="modulepreload" href="config.js">
 <link rel="modulepreload" href="js/app.js">
@@ -37,32 +38,24 @@
 </head>
 <body>
 <main>
-  <div class="split">
-    <section class="half" aria-labelledby="h-ask">
-      <img src="img/photos/hero-cat.webp" alt="" width="1440" height="1200" fetchpriority="high">
-      <div class="half-text">
-        <h1 id="h-ask">Who should you ask again this month?</h1>
-        <p>A model in your browser reads the gift log you already have and picks the past donors worth one message.</p>
-        <div class="pills"><a class="pill sun go" href="#h-list">See who to ask</a><a class="pill glass" href="#own-log">Use your own gift log</a></div>
-      </div>
-    </section>
-    <section class="half" aria-labelledby="h-pays">
+  <div class="wash"><div class="wrap hero-home">
+    <div class="words">
+      <h1 id="h-ask">Who should you ask again this month?</h1>
+      <p class="lead">A model in your browser reads the gift log you already have and picks the past donors worth one message. Each gift pays one checked vet bill.</p>
+      <div class="now-bar"><p id="now" role="status"><b>This month</b>Reading the gift log…</p><a class="pill sun go" href="#h-list">See who to ask</a></div>
+      <div class="pills"><a class="pill line" href="#own-log">Use your own gift log</a><a class="pill line" id="see-donor" href="give.html">What a donor sees</a></div>
+    </div>
+    <div class="hero-pic">
       <img src="img/photos/hero-dog.webp" alt="" width="1200" height="1000" fetchpriority="high">
-      <div class="half-text">
-        <h2 id="h-pays">Each gift pays one checked vet bill</h2>
-        <p>A second person checks the bill before it can take a gift. The money goes to the clinic, never to a person.</p>
-        <div class="pills"><a class="pill sun go" href="ledger.html">See the bills</a><a class="pill glass" id="see-donor" href="give.html">What a donor sees</a></div>
-      </div>
-    </section>
-  </div>
+      <section class="on-pic" aria-labelledby="h-pays">
+        <h2 id="h-pays">The money goes to the clinic, never to a person</h2>
+        <p>A second person checks the bill before it can take a gift.</p>
+        <div class="links"><a href="ledger.html">See the bills</a><a href="about.html#h-path">Follow one gift</a></div>
+      </section>
+    </div>
+  </div></div>
 
   <div class="wrap">
-    <section class="shelf" aria-labelledby="h-need">
-      <div class="shelf-head"><h2 id="h-need">Vet bills that need help</h2><a class="pill line" href="ledger.html">All bills</a></div>
-      <ul class="track first" id="need"></ul>
-      <div class="shelf-nav" hidden><button class="round back" type="button" aria-label="Earlier bills"></button><button class="round" type="button" aria-label="More bills"></button></div>
-    </section>
-
     <section class="shelf" aria-labelledby="h-quiz">
       <div class="shelf-head"><h2 id="h-quiz">Build this month’s list</h2><p>Four short steps. The answers are filled in already, so the list below is there from the start; change one and it follows at once.</p></div>
       <div class="card quiz" id="quiz">
@@ -145,6 +138,12 @@
       </div>
       <div id="plan"></div>
       <div class="pair" id="checks"></div>
+    </section>
+
+    <section class="shelf" aria-labelledby="h-need">
+      <div class="shelf-head"><h2 id="h-need">Vet bills that need help</h2><a class="pill line" href="ledger.html">All bills</a></div>
+      <ul class="track first" id="need"></ul>
+      <div class="shelf-nav" id="need-nav" hidden><button class="round back" type="button" aria-label="Earlier bills"></button><button class="round" type="button" aria-label="More bills"></button></div>
     </section>
   </div>
 

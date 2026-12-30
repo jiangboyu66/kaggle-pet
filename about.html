@@ -5,11 +5,12 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Second Gift: how it works</title>
 <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='9' fill='%23ffd23f'/%3E%3Cg transform='translate(16 16.4) scale(1.12) translate(-16 -16.6)'%3E%3Cg fill='none' stroke='%230b4a30' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M16 15.2C13 9.2 6.6 9.4 7 14c.4 4.2 6 4 9 1.2Z'/%3E%3Cpath d='M16 15.2c3-6 9.4-5.8 9-1.2-.4 4.2-6 4-9 1.2Z'/%3E%3Cpath d='M16 15.2 12.2 23.4M16 15.2l3.8 8.2'/%3E%3C/g%3E%3Ccircle cx='16' cy='15.2' r='2.3' fill='%230b4a30'/%3E%3C/g%3E%3C/svg%3E">
-<meta name="theme-color" content="#0c110e">
-<link rel="preload" href="fonts/bitter-800-latin.woff2" as="font" type="font/woff2" crossorigin>
+<meta name="theme-color" content="#faf8f4">
+<link rel="preload" href="fonts/literata-600-latin.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="fonts/inter-latin.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="css/style.css">
 <link rel="stylesheet" href="css/desk.css">
+<script>try { if (localStorage.getItem('second-gift:side') === 'small') document.documentElement.classList.add('side-small'); } catch {}</script>
 <!-- Every module this page needs, so the browser fetches them together and not one import at a time. tests/pages.test.mjs keeps the list true. -->
 <link rel="modulepreload" href="config.js">
 <link rel="modulepreload" href="js/app.js">
@@ -31,7 +32,7 @@
 </head>
 <body>
 <main>
-  <div class="page-head"><div class="wrap">
+  <div class="page-head wash"><div class="wrap">
     <div class="words">
       <h1>How Second Gift works</h1>
       <p>It finds the past donors worth one message this month and asks them to help with one checked vet bill. Here is what the model decides, how it was tested, and what this demo only simulates.</p>
@@ -66,8 +67,6 @@
   </section>
 
   <div class="read">
-  <nav class="toc" aria-label="On this page"><a href="#h-tests">The model and its tests</a><a href="#h-rules">Rules, not predictions</a><a href="#h-simulated">What is simulated</a><a href="#h-safe">Safeguards</a><a href="#h-cost">Cost and what it could raise</a><a href="#h-limits">Limits</a></nav>
-  <div>
   <section class="card" id="h-tests">
     <h2>What the model does, and how it was tested</h2>
     <ul class="circles" id="proof" aria-label="The tests in figures"></ul>
@@ -163,7 +162,6 @@
       <li>Contacting past donors is subject to local law on personal data and fundraising. An organisation should take local advice before using this with real donors.</li>
     </ul>
   </section>
-  </div>
   </div>
   </div>
 </main>

@@ -171,6 +171,7 @@ function readGiftLog(name, text, columns) {
     : `${plural(saysNo, 'donor says', 'donors say')} no and will not be asked.`;
   const extra = [
     r.whoIsName ? h('div', { class: 'note warn', id: 'who-is-name' }, `People in this file can only be told apart by “${r.columns.who}”, so two people with the same name are counted as one donor. If your records have a donor number, an email address or a phone number, add that column and load the file again.`) : null,
+    r.respelled ? h('div', { class: 'note info', id: 'respelled' }, `${plural(r.respelled, 'donor is', 'donors are')} written in more than one way in “${r.columns.who}” (capitals, spaces or +60). ${r.respelled === 1 ? 'Their gifts were put together, so they are' : 'Their gifts were put together, so each of them is'} asked once at most, and a no in one place holds for all.`) : null,
     r.repeatedRows ? h('div', { class: 'note warn' }, `${plural(r.repeatedRows, 'row repeats', 'rows repeat')} another row exactly (same donor, date and amount). They were kept. If they are double entries, remove them from the file and load it again.`) : null,
     r.columns.consent
       ? h('div', { class: 'note info' }, `Column “${r.columns.consent}” was read as permission to contact. ${consentLine}`)
@@ -329,7 +330,7 @@ function rulePanel(asked, list, opts, mode) {
       h('a', { href: 'about.html#second' }, 'which did better in the tests')),
     h('p', { class: 'small muted' }, 'Whichever ranking you choose, the money figures on this page come from the same model estimates. A difference between them here is not evidence that one ranking is better. The evidence is the two tests on real donations.'),
     onlyMine.length ? h('details', {}, h('summary', {}, 'The two lists side by side'),
-      h('div', { class: 'table-wrap' }, h('table', { class: 'side' },
+      h('div', { class: 'table-wrap' }, h('table', { class: 'beside' },
         h('thead', {}, h('tr', {}, h('th', { class: 'num' }, '#'), h('th', {}, `This list: ${MODE_WORDS[mode]}`), h('th', {}, 'The hand rule alone'))),
         h('tbody', {}, Array.from({ length: rows }, (_, i) => h('tr', {}, h('td', { class: 'num' }, i + 1), name(asked[i], theirs), name(rule[i], mine))))),
       Math.max(asked.length, rule.length) > rows ? h('p', { class: 'muted' }, `Showing the first ${rows} places.`) : null)) : null);
@@ -371,7 +372,7 @@ function openBills() {
 }
 
 // ---------- the bills these gifts pay ----------
-const updateShelf = shelf($('#need'), $('.shelf-nav'));
+const updateShelf = shelf($('#need'), $('#need-nav'));
 let needDrawn = '';
 /** The open bills as photo cards, and a last card for adding one. Drawn again only when something on them changed. */
 function renderNeed() {
@@ -485,6 +486,7 @@ function drawFigures() {
   $('#typical').placeholder = `auto: ${Math.round(typicalFromFile())}`;
   tick($('#budget-picks'), s.budget); tick($('#channel'), s.channel); tick($('#preset'), s.preset); tick($('#mode'), s.mode);
   const more = change ? change.added.length - change.removed.length : 0;
+  fill($('#now'), h('b', {}, 'This month'), !list.length ? 'No donors on file yet.' : [h('strong', {}, plural(asked.length, 'person', 'people')), ` to ask out of ${count(list.length)}`, m ? [', ', h('strong', {}, money(...m.expected)), ' expected'] : null]);
   fill($('#so-far'), !list.length ? 'No donors yet.' : [h('strong', {}, plural(asked.length, 'person', 'people')), ` to ask out of ${count(list.length)}`, m ? [', ', h('strong', {}, money(...m.expected)), ' expected'] : null, '. ',
     more ? `That is ${Math.abs(more)} ${more > 0 ? 'more' : 'fewer'} than before.` : change && change.added.length ? `${plural(change.added.length, 'name')} changed.` : null]);
 }
@@ -866,7 +868,7 @@ function createAppeal(r) {
       fill(out, h('div', { class: 'note ok' }, 'Appeal link ready. This is what you would send by ', CHANNELS[settings().channel].short, '. The demo sends nothing itself.'),
         h('p', { class: 'small', id: 'ask-words', style: 'margin:.5rem 0 0' }, `Suggested amount: ${rm(a.ladder[0])}`, fitted ? `, the gift that covers the rest of ${bill.animal}’s bill after the provider’s fee. This donor’s last gift was larger than what the bill still needs.` : '.',
           ` Anything a donor gives above the bill is held for ${bill?.rescuer ?? 'the same rescuer'}’s next checked bill, and their page says so before they pay.`),
-        h('div', { class: 'linkbox mono' }, url),
+        h('div', { class: 'linkbox mono', tabindex: 0, role: 'group', 'aria-label': 'The link' }, url),
         h('p', { class: 'small muted', style: 'margin:.4rem 0 0' }, serverMode ? 'The link works on any device. Open it on a phone, and this page shows the gift within a few seconds.'
           : 'Open it in this browser: in browser-only mode a gift made on another device stays on that device.'),
         h('p', { class: 'small muted', style: 'margin:.6rem 0 .2rem' }, 'Message to go with it:'),
