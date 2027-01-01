@@ -225,7 +225,7 @@ A bill that somebody adds without a photograph is shown with a drawing of its ki
 | Cloudflare Workers and D1 | The server | Free | Cloudflare's terms, accepted by whoever deploys | Deployed on 23 December 2026 in the owner's account, on the free plan; the public demo uses it |
 | Billplz sandbox | Test payments through a provider's test environment | Free sandbox account | Billplz's terms, accepted by whoever opens the account | Adapter written; **not run against the real sandbox** |
 | GitHub Actions | The unit tests and the browser-only flow on every push; the hourly watch on the public demo (`scripts/monitor.mjs`) | Free for public repositories | GitHub's terms | Tests: in use since 23 December 2026. Watch: on `main` since 23 December 2026, 15:39 Malaysia time; the runs that a push started passed; in the first eleven hours the schedule started one run, which raised a false alarm that has been put right (`docs/handover.md`, part D) |
-| Kaggle Notebooks | Running the notebook publicly | Free | Kaggle's terms and the competition rules | **Not run there yet** |
+| Kaggle Notebooks | Running the notebook publicly | Free | Kaggle's terms and the competition rules | Ran there from start to finish on 1 January 2027 as a private notebook: 639 seconds, no accelerator, no errors, and no donor data among its ten output files. Kaggle's library versions are older than ours: no donor's expected gift differs by more than 0.0000009, and the list and the money are the same. Not public yet |
 
 No service is called by the product at run time in browser-only mode. In server mode the pages call only the project's own server.
 

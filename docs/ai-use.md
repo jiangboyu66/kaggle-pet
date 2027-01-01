@@ -41,7 +41,7 @@ An independent review has **not** been done. The prompt for one, to be run by th
 ## What only a person can do, and has not been done yet
 
 - Open a Billplz sandbox account and connect it (optional; the adapter has only been run against Billplz's published examples).
-- Run the notebook on Kaggle and make it public.
+- Make the notebook public on Kaggle. (The assistant ran it there privately on 1 January 2027, in the owner's signed-in browser, at the owner's request to carry on.)
 - Record a voice for the film, or upload it as it is, and submit the write-up.
 - Send the data-use notice for KDD Cup 1998.
 - Find five people to try the product, and talk to rescuers, shelters or donors. **Neither has happened.** No document here claims otherwise.
@@ -67,4 +67,4 @@ An independent review has **not** been done. The prompt for one, to be run by th
 - After the owner deployed server 1.0.4 on 24 December 2026, the assistant ran the self-check, the two-device test and the watch against it. The self-check passed, but its 20 checks touched none of the rules 1.0.4 had added, so the assistant added twelve that do, confirmed that seven of them fail against the code of 1.0.3, ran all 32 on the deployed server three times, and gave the script tests of its own.
 - On 30 December 2026 the owner asked for the code to be reviewed again. The assistant read the server and the rules line by line and tried each suspicion before changing anything. It walked the ledger through about a million random steps and checked every one: no sen was lost or paid twice. It found and fixed four faults its earlier tests had missed: a clean-up on the server that could have used up a busy day's free allowance, a checkout that could stay stuck, the same donor counted twice when an e-mail or phone number was written differently in a CSV, and a donor's name in the narrow list that moved away from the pointer. Each has a test now. This was the assistant checking its own work, not an independent review.
 - A film script that asserts what it shows: `scripts/make-walkthrough.mjs` stops if the product does not show what the captions say.
-- Not checked anywhere but on the build machine: the notebook on Kaggle, and the Billplz adapter against Billplz's sandbox. On Cloudflare the server was checked from outside only; nobody on the project but the owner can see its dashboard.
+- Not checked anywhere but on the build machine: the Billplz adapter against Billplz's sandbox. On Cloudflare the server was checked from outside only; nobody on the project but the owner can see its dashboard.
