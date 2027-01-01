@@ -237,3 +237,28 @@ Two requests that arrive together both read the ledger, both compute their lines
 **Added the same day:** the ministry's photographs could not be reached, neither from here nor from the owner's network. The owner chose to add 12 animals from the competition's starter data, which the organisers allow in a public demo with credit. They have photographs, so their group shows first. They are a second file (`site/js/starter-pets.js`) with ids of their own (`bill-my0aa2ce4a9-…`), because their terms differ: shown with credit, not licensed on.
 **What is not exact:** the file is of one day. An animal may have found a home since, and the page says so. The starter records are years old, and the page says that too.
 **Switch when:** a shelter wants its own animals in. It then adds its own bills, with its own photographs, through the form that exists.
+
+## 34. A "no" is read apart from the gift beside it
+
+**Chose:** the reader of the gift log keeps two things apart: what a line says about money, and what it says about contact. A "no" counts from every line that names the donor, also where the amount is empty, zero or unreadable or the date cannot be used; a "yes" counts only from a line that could be read in full. A line with more cells than the file has columns is out of step (1,234 without quotation marks reads as two cells), so nothing on it is believed, and everybody it names is set aside, with its line number, until the file is corrected. Gifts dated later than today are refused to the day. A date with only a month counts as the last day of that month, so nobody is asked again before 90 days have surely passed. The page shows what was read before the file is used.
+**Did not choose:** skipping a bad line whole. That is what the first versions did, and an acceptance test on 2 January 2027 showed the result: consent in March, a line in September with the amount 0 and "no", and the app still asked. Nor did we guess that `1,234` was meant as one amount: the cell after it might be the "no".
+**Switch when:** a group's records come from a system with an interface of its own. Then consent is a field to read, not a column to interpret.
+
+## 35. Looking, making a link and sending it are three things
+
+**Chose:** the example of a donor page (`give.html#example`) has a made-up donor and runs in the memory of that one page: no request, nothing stored, nobody's place used. A link has three dates: when it was made, when somebody said its message went out, and when the donor answered. Only links marked as sent can count as "no gift" in a group's own response rate. The list is made once per drawing, after consent, the 90-day rest and the links already out are known; the heading, the costs, the cards, the single window and the CSV all read that one list. A donor who gave, skipped or opted out keeps the place they used for 30 days, so nobody moves up when somebody answers, and their window turns into a record without words to copy.
+**Did not choose:** making the link for the first donor on the list when somebody opens an example (the first versions), or filling a freed place with the next donor. Refilling would mean that a month's limit of 25 messages is not a limit.
+**Switch when:** the app sends messages itself. Then "sent" is a fact it knows and not a click.
+
+## 36. What the donor chose stays chosen
+
+**Chose:** the amount, where it came from (a button, the donor's own figure, "cover the rest"), the optional RM 2 and the channel are kept together as one draft. A failed payment, a step back or a change of the bill brings the same draft back. Where it no longer fits, because others have paid meanwhile, the page says what changed, or empties the amount and asks the donor to choose again. It never puts another amount on the button.
+**Did not choose:** falling back to the first suggested amount. That turned a typed RM 50 into RM 300 after a failed payment, one click from being paid.
+**Switch when:** never for the amount. The channel may fall back if a provider drops it, and the page must say so.
+
+## 37. Contact details stay in the browser that read the file
+
+**Chose:** a gift log may tell people apart by e-mail, telephone or name. Such an id is replaced by a random number before a link is made; the table that leads back is kept in the fundraiser's browser only. The server, the link and the ledger hold the number. The page lists everything that goes out before a link is made: the number, the name in the greeting, the amount and month of the last gift, the bill, the suggested amounts and which price list applies. The name travels inside the signed link and is not stored on the server.
+**Did not choose:** a hash of the address (a list of addresses can be tried against it), or sending no name (the donor should see at once that the message is meant for them).
+**What is not exact:** a plain donor number such as D-017 or 1023 goes out as it is. Links made before 2 January 2027 carry the id they were made with.
+**Switch when:** there are staff accounts. The table then belongs on the organisation's side, so that a second colleague can also lead a gift back to its donor.

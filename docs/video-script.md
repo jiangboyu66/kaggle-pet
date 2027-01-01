@@ -4,7 +4,7 @@
 
 `scripts/make-walkthrough.mjs` films the product as it runs and writes `walkthrough.mp4`: 2 minutes 48 seconds, 1920×1080, no sound, with the words below shown as captions under the picture. Run it with `npm run film -- <folder>` (it needs Chrome and ffmpeg). With `BASE=<address of the public demo>` it films the public demo, after checking that the demo serves exactly the files in `site/`.
 
-The film of 30 December 2026 was shot that way at 14:14 Malaysia time, after the fifth look was published (the words are those of the film of 24 December; the pages are the new ones), against https://jiangboyu66.github.io/kaggle-pet/, so the address bar and the appeal link in the picture are the public ones. The demo was in server mode: the link in the picture was signed by the deployed server, the simulated bank ran there, and the ledger lines were read from its database.
+The film of 2 January 2027 was shot that way at 04:57 Malaysia time, after the changes of the acceptance report were published (the words are those of the film of 24 December; the pages are the new ones), against https://jiangboyu66.github.io/kaggle-pet/, so the address bar and the appeal link in the picture are the public ones. The demo was in server mode: the link in the picture was signed by the deployed server, the simulated bank ran there, and the ledger lines were read from its database.
 
 Everything the product shows in the film is real: a browser opens the pages, clicks, types and pays through the simulated checkout, and each picture is a screenshot of that browser. The film adds only its own frame: the caption band, the pointer, the outline of a phone, the bubble around the message the app wrote, one chart copied from the notebook, the cost table read from `docs/writeup.md`, and the closing card with one of the site's photographs.
 
@@ -50,18 +50,18 @@ Either way: upload to YouTube as Public or Unlisted, then open the link in a pri
 | 0:56–1:04 | 3 · One bill, one link, one payment | On her phone: one bill, checked with the clinic by a second person, and what is still owed. |
 | 1:04–1:11 | 3 · One bill, one link, one payment | She gives fifty ringgit. Payments are simulated, and two clicks on pay still make one payment. |
 | 1:11–1:16 | 3 · One bill, one link, one payment | The receipt: the provider’s fee, and what reaches the bill. |
-| 1:16–1:21 | 3 · One bill, one link, one payment | One pledge, one payment: new lines in the server’s ledger. Nothing is edited. |
-| 1:21–1:28 | 3 · One bill, one link, one payment | The payout goes to the clinic, never to a person or above the bill. |
+| 1:16–1:22 | 3 · One bill, one link, one payment | One pledge, one payment: new lines in the server’s ledger. Nothing is edited. |
+| 1:22–1:28 | 3 · One bill, one link, one payment | The payout goes to the clinic, never to a person or above the bill. |
 | 1:28–1:35 | 4 · More than a simple rule? | Does this order raise more than a simple rule? Real giving, same budget: ask the top fifth. |
 | 1:35–1:47 | 4 · More than a simple rule? | On 96,367 unseen donors of one US charity, the app’s order raised 74 dollars more per 1,000 asks than the best hand rule. Interval: 35 to 118. |
 | 1:47–1:56 | 4 · More than a simple rule? | On a second charity: 85 more, but the interval runs from minus 57 to plus 205. Not clearly ahead. |
 | 1:56–2:06 | 4 · More than a simple rule? | The model alone lost there, by 542 dollars. So the app ranks by model and rule together, a choice made after seeing both files. |
-| 2:06–2:12 | 5 · Cost | Cost, per 1,000 past donors with 200 asked once. These are scenarios, not results. |
-| 2:12–2:24 | 5 · Cost | Mid case: 106 ringgit left after fees. Sent by WhatsApp, 36, and a loss if some would have given anyway. At the floor the project fails. |
-| 2:24–2:32 | 5 · Cost | Hosting and inference cost nothing. A thousand active donors a month use a seventh of one day’s free allowance. |
-| 2:32–2:43 | 6 · Limits | Limits: American letters from 1997 and 2005, simulated payments, no Malaysian donor asked yet. And no file shows what the ask itself caused. |
+| 2:06–2:13 | 5 · Cost | Cost, per 1,000 past donors with 200 asked once. These are scenarios, not results. |
+| 2:13–2:24 | 5 · Cost | Mid case: 106 ringgit left after fees. Sent by WhatsApp, 36, and a loss if some would have given anyway. At the floor the project fails. |
+| 2:24–2:33 | 5 · Cost | Hosting and inference cost nothing. A thousand active donors a month use a seventh of one day’s free allowance. |
+| 2:33–2:43 | 6 · Limits | Limits: American letters from 1997 and 2005, simulated payments, no Malaysian donor asked yet. And no file shows what the ask itself caused. |
 
-365 words, 2:48 in all. The closing card stays for five seconds. Times are from the run of 30 December 2026 and move by a second or two when the film is made again; `narration.md` and `walkthrough.srt` next to the film hold the exact ones.
+365 words, 2:48 in all. The closing card stays for five seconds. Times are from the run of 2 January 2027 and move by a second or two when the film is made again; `narration.md` and `walkthrough.srt` next to the film hold the exact ones.
 
 ## Where each spoken claim comes from
 
