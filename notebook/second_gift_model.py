@@ -73,7 +73,7 @@
 # or the files attached as a Kaggle dataset.
 
 # %%
-import glob, hashlib, io, json, os, sys, urllib.request, warnings, zipfile
+import glob, hashlib, io, json, os, sys, tempfile, urllib.request, warnings, zipfile
 import numpy as np
 import pandas as pd
 import matplotlib
@@ -128,7 +128,8 @@ def tidy(ax, grid="y"):
 # it is byte for byte the file Dataverse publishes (same size, and the MD5 that Dataverse lists for it). To use
 # your own download instead, open the DOI below, download "AER merged" in its original Stata format and put it in
 # the data folder, or attach it as a Kaggle dataset; the file is recognised by its content, whatever its name.
-# We do not redistribute either dataset.
+# We do not redistribute either dataset: downloads go to a temporary folder, not to this notebook's output, and the
+# files it does write hold no donor's record.
 
 # %%
 KDD_URL = "https://kdd.ics.uci.edu/databases/kddcup98/epsilon_mirror/"
@@ -147,8 +148,9 @@ def kdd_file(name, zipped=None):
     path = find(name)
     if path:
         return path
-    os.makedirs(os.path.join(OUT, "data"), exist_ok=True)
-    target = os.path.join(OUT, "data", name)
+    folder = os.path.join(tempfile.gettempdir(), "second-gift-data")   # not OUT: what stands there is published with the notebook
+    os.makedirs(folder, exist_ok=True)
+    target = os.path.join(folder, name)
     if not os.path.exists(target):
         src = zipped or name
         print("downloading", src)
@@ -1736,17 +1738,28 @@ with open(os.path.join(OUT, "model.json"), "w") as f:
     json.dump(export, f, indent=1)
 assert np.allclose(score_json(export, Xh), model.expected(Xh), rtol=1e-9), "the exported file does not reproduce the fitted model"
 
-# Fixtures 1: feature vectors -> outputs (first 200 holdout donors plus edge cases).
-edge = pd.DataFrame([dict.fromkeys(FEATURES, 0.0), dict.fromkeys(FEATURES, 1e9)])
-fx = pd.concat([Xh.iloc[:200], edge], ignore_index=True)
+# The fixtures are made-up donors. They test the plumbing only and are not evidence; no row of either dataset is in them.
+today = 2027 * 12 + 1
+
+
+def made_up_log(draw, most_gifts, amounts):
+    return [(int(today - draw.integers(-2, 80)), float(draw.choice(amounts))) for _ in range(int(draw.integers(1, most_gifts)))]
+
+
+# Fixtures 1: feature vectors -> outputs (200 made-up donors plus edge cases).
+fx_rng, rows = np.random.default_rng(14), []
+while len(rows) < 200:
+    feats = features_from_gift_log(made_up_log(fx_rng, 25, [3, 5, 7, 10, 12, 15, 20, 25, 30, 50, 100]), today)
+    if feats is not None:
+        rows.append(feats)
+fx = pd.DataFrame(rows + [dict.fromkeys(FEATURES, 0.0), dict.fromkeys(FEATURES, 1e9)])[FEATURES]
 model_fixtures = [dict(features=[float(v) for v in row], chance=float(c), size=float(s), expected=float(e))
                   for row, c, s, e in zip(fx.values, model.chance(fx), model.size(fx), model.expected(fx))]
 with open(os.path.join(OUT, "model_fixtures.json"), "w") as f:
     json.dump(model_fixtures, f)
 
-# Fixtures 2: synthetic gift logs -> features. Synthetic logs test the plumbing only; they are not evidence.
+# Fixtures 2: gift logs -> features.
 log_rng = np.random.default_rng(11)
-today = 2027 * 12 + 1
 log_fixtures = []
 for _ in range(200):
     k = int(log_rng.integers(1, 15))
@@ -1756,12 +1769,14 @@ for _ in range(200):
 with open(os.path.join(OUT, "feature_fixtures.json"), "w") as f:
     json.dump(log_fixtures, f)
 
-# Fixtures 3: the blended ranking and the ranking check, on samples of holdout donors (scores and gifts only).
+# Fixtures 3: the blended ranking and the ranking check. Scores and gifts are drawn so that the largest past gift has ties
+# and about one donor in twelve gives, more often where the model's score is high.
 fx_rng = np.random.default_rng(12)
 ranking_fixtures = []
 for size, weight, scorer in ((300, BLEND_W, "blend"), (300, 0.25, "blend"), (1000, BLEND_W, "model"), (40, BLEND_W, "random")):
-    i = fx_rng.choice(n, size, replace=False)
-    ms, rs, g = S[OURS][i], rule_h[i], hd[i]
+    rs = fx_rng.choice([5.0, 10.0, 15.0, 20.0, 25.0, 50.0, 100.0], size)
+    ms = np.exp(fx_rng.normal(-0.9, 0.5, size)) * np.sqrt(rs / 20)
+    g = np.where(fx_rng.random(size) < np.minimum(0.12 * ms, 0.9), np.round(rs * fx_rng.uniform(0.3, 1.2, size)), 0.0)
     in_use = blend(ms, rs, weight) if scorer == "blend" else ms if scorer == "model" else fx_rng.random(size)
     verdict, d, lo_, hi_ = ranking_check(in_use, rs, g)
     ranking_fixtures.append(dict(model=[float(v) for v in ms], rule=[float(v) for v in rs], gift=[float(v) for v in g], weight=weight,
@@ -1771,7 +1786,7 @@ with open(os.path.join(OUT, "ranking_fixtures.json"), "w") as f:
     json.dump(ranking_fixtures, f)
 
 # Fixtures 4: whole donors, from a gift log in the group's own currency to the three numbers the app shows.
-# Synthetic logs again, with some very large gifts so that the cap in score_donor() is exercised.
+# Some gifts are very large, so that the cap in score_donor() is exercised.
 donor_rng = np.random.default_rng(13)
 donor_fixtures = []
 for _ in range(200):

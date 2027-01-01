@@ -910,7 +910,7 @@ function splitWords(pairs, open) {
   return parts.length > 1 ? `${parts.slice(0, -1).join(', ')} and ${parts.at(-1)}` : parts[0] ?? '';
 }
 
-const csvCell = (v) => { const t = String(v ?? ''); return /[",\n]/.test(t) || /^[=+\-@]/.test(t) ? `"${(/^[=+\-@]/.test(t) ? '\'' : '') + t.replace(/"/g, '""')}"` : t; };
+const csvCell = (v) => { const t = String(v ?? ''); return /[",\r\n]/.test(t) || /^[=+\-@\t]/.test(t) ? `"${(/^[=+\-@\t]/.test(t) ? '\'' : '') + t.replace(/"/g, '""')}"` : t; };
 
 /** The green bar: what is left to do for everyone on the list, with one button for all links and one for the file with the messages. */
 function drawBulk() {

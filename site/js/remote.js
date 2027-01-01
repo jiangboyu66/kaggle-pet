@@ -20,13 +20,13 @@ export class Api {
    */
   async call(method, path, { body, raw, key, headers = {}, allow = [] } = {}) {
     const stop = new AbortController(), timer = setTimeout(() => stop.abort(), this.timeoutMs);
-    let res;
+    let res, data = null;
+    // The time limit covers the whole answer, its body included: a connection that stalls half-way is a server that is down.
     try {
       res = await this.fetch(this.base + path, { method, cache: 'no-store', signal: stop.signal, body: raw ?? (body === undefined ? undefined : JSON.stringify(body)),
         headers: { ...(body !== undefined || raw !== undefined ? { 'Content-Type': 'application/json' } : {}), ...(key ? { Authorization: 'Bearer ' + key } : {}), ...headers } });
+      try { data = await res.json(); } catch { /* an answer that is not JSON did not come from our server */ }
     } catch { throw new ServerError(DOWN); } finally { clearTimeout(timer); }
-    let data = null;
-    try { data = await res.json(); } catch { /* an answer that is not JSON did not come from our server */ }
     if (data !== null && typeof data === 'object' && (res.ok || allow.includes(res.status))) return data;
     if (typeof data?.error === 'string') throw new ServerError(data.error, { status: res.status, code: data.code ?? 'refused' });
     throw new ServerError(DOWN, { status: res.status });
