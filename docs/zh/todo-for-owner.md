@@ -83,7 +83,7 @@
 - **“已发送”的单独记录。** 报告建议区分“链接已生成、已发送、观察期结束”。后两头做了，中间没做：应用自己不发消息，只能让人手工点“我已发送”，这要和真实机构一起定怎么用。
 - **“多用几个随机种子”。** 我改成让并列的人平均分摊名额，等于所有抽法的平均，比抽几个种子更稳。
 - **并发只在本机测过。** “同一人只出一个链接”的并发测试用的是本机的数据库替身和 Cloudflare 的本地运行环境，没有在真正的 Cloudflare 上压测。每小时上限在故意并发时是近似的。
-- **做不了、要你做的：** 真人试用、机构访谈、真手机和 Safari、Kaggle 上跑 Notebook、上传视频、提交、KDD 通知邮件。报告里说的报名和合队期限（2027 年 2 月 22 日 07:59）我核对不了，请你在比赛页面上看一眼。
+- **做不了、要你做的：** 真人试用、机构访谈、真手机和 Safari、公开 Kaggle 上的 Notebook、上传视频、提交、KDD 通知邮件。报告里说的报名和合队期限（2027 年 2 月 22 日 07:59）我核对不了，请你在比赛页面上看一眼。
 
 **这一轮之后的材料：** Writeup 1,429 词（上一版 1,399，多出来的是报告要求补的那几个结果；上限 1,500，以 Kaggle 自己的计数为准）。模型文件版本 1.2.1：系数和 1.2.0 完全一样，只多带一张结果表。Notebook 12 月 24 日 10:42 到 10:50 在本机从头重跑，无报错。录屏 10:53 对着公开网站重拍，2 分 48 秒，字幕没变。11 张截图里 6 张更新（第 2、3、6、7、8、11 张）。单元测试 168 项，11:40 给监控补了 6 项之后是 174 项。
 
@@ -112,7 +112,7 @@
 - **第三套数据的盲测。** 我找了，没有找到公开、许可清楚、逐人列出捐赠记录的数据：哈佛的数据库当时在维护，无法检索；OpenML 的搜索拒绝访问；GitHub 上只有第一份数据的副本和合成数据。评分方法已经冻结在 Notebook 里，找到数据后只评一次。你如果知道 Kaggle 上有这样的数据集，告诉我名字。
 - **Writeup 的成本表没有加“偏低”一列。** 加了会超过字数目标。四档齐全的表在网页的 How it works 和 Notebook 里。
 - **录屏里不再演示核验账单和两个评委保护测试。** 为了把结果提前又不超过 3 分钟。这两样演示里都还在，自动测试也覆盖。
-- **做不了、要你做的：** 真人试用、机构访谈、真手机和 Safari、Kaggle 上跑 Notebook、上传视频、提交、KDD 通知邮件。都在下面。
+- **做不了、要你做的：** 真人试用、机构访谈、真手机和 Safari、公开 Kaggle 上的 Notebook、上传视频、提交、KDD 通知邮件。都在下面。
 
 ### 新界面（现在是第五版，12 月 30 日，学你另一个前端项目的界面）
 
@@ -236,7 +236,7 @@ Billplz 沙箱是 [`deploy-server.md`](deploy-server.md) 里可选的第二节�
 
 ## 5. 把 Notebook 公开（5 分钟，运行已经替你做完）
 
-**Notebook 已经在你的 Kaggle 账号里跑通了，还是私有的：** https://www.kaggle.com/code/jiangboyu6/second-gift-who-should-a-rescue-group-ask-again 。第 1 版，2027 年 1 月 1 日 11:57 到 12:08 运行，约 11 分钟，没有报错。打印出来的结果和我本机的一致，最后一句是 `same model: yes, refitted with other library versions`：Kaggle 的软件版本比我本机旧，预测金额最多差百万分之一元，选出的人和筹到的钱都一样。
+**Notebook 已经在你的 Kaggle 账号里跑通了，还是私有的：** https://www.kaggle.com/code/jiangboyu6/second-gift-who-should-a-rescue-group-ask-again 。第 1 版，2027 年 1 月 1 日 11:57 到 12:08 运行，约 11 分钟，没有报错。打印出来的结果和我本机的一致，最后一句是 `same model: yes, refitted with other library versions`：Kaggle 的软件版本比我本机旧，预测金额最多差不到百万分之一美元，选出的人和筹到的钱都一样。
 
 公开要由你来点：
 
@@ -290,7 +290,7 @@ Billplz 沙箱是 [`deploy-server.md`](deploy-server.md) 里可选的第二节�
 
 ## 7. 提交 Kaggle Writeup（30 分钟）
 
-1. 在比赛页面新建 Writeup，把 `docs/writeup.md` 的正文贴进去。我按空格数是 1,437 词，上限 1,500。**Kaggle 自己的计数可能不一样**，贴完看它显示多少，超了告诉我删哪里。
+1. 在比赛页面新建 Writeup，把 `docs/writeup.md` 的正文贴进去。我数是 1,437 词（只按空格切分是 1,458），上限 1,500。**Kaggle 自己的计数可能不一样**，贴完看它显示多少，超了告诉我删哪里。
 2. 把开头的 Demo 和 Code 链接留着，再加上 Notebook 链接和视频链接。
 3. 封面用 `docs/media/cover.png`。截图用 `docs/media/screenshot-1` 到 `screenshot-12`（JPG 文件；第 12 张是新加的，真实动物那一栏），图表用 `docs/media/value_per_1000_asks.png`、`every_list_size.png` 和 `second_organisation.png`。
 4. 把第 5 项的公开 Notebook 挂到 Writeup 上。
