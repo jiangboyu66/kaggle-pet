@@ -113,7 +113,7 @@ export function askLadder(lastGiftSen) {
  * @param {{id:string, gifts:{month:number, amount:number, date?:string}[], optedOut?:boolean, consent?:boolean|null}[]} donors
  *   amounts in ringgit; date is 'YYYY-MM-DD' when the log gives the day
  * @param {{todayMonth:number, today?:string, typicalGift:number, costPerAskSen:number, budget:number, preset?:object,
- *   mode?:'blend'|'model'|'rule', responseRate?:number, responseAsks?:number, anywayShare?:number}} opts
+ *   mode?:'blend'|'model'|'rule', responseRate?:number, responseAsks?:number, anywayShare?:number, already?:Set<string>}} opts
  *   mode: 'blend' (default) ranks by the model's estimate and the largest past gift together; 'model' by the model's
  *   estimate after fees and message cost; 'rule' by the largest past gift alone. Without a model the mode is 'rule'.
  *   The hand rule's order never uses the model: equal largest gifts go to the more recent giver, then to the id, so the
@@ -128,6 +128,9 @@ export function askLadder(lastGiftSen) {
  *   anywayShare: the share of such donors who give in a month with no ask, where the group has said so (0.008 = 0.8 in
  *   100). With it, a paid message goes only to a donor for whom what the ask adds, the gift less that share of it, is
  *   expected to cover the message. It changes nothing on a free channel.
+ *   already: the ids of donors who have a link that is still current. Each of them uses one of the `budget` places,
+ *   also after they answered, so nobody moves up when somebody gives. Their rows carry `already`, and come after the
+ *   people who can still be given a link.
  *
  * Who may be asked is settled before anything is compared. A donor who cannot be asked (no consent, opted out, gave too
  * recently, silent for too long) therefore changes nothing for anybody else: adding such a donor to the file moves no
@@ -139,16 +142,21 @@ export function planAsks(model, donors, opts) {
   const mode = !model || opts.mode === 'rule' ? 'rule' : opts.mode === 'model' ? 'model' : 'blend';
   const rows = donors.map((donor) => {
     const past = donor.gifts.filter((g) => Number.isFinite(g.month) && g.amount > 0 && g.month <= opts.todayMonth);
-    const base = { id: donor.id, name: donor.name };
+    const base = { id: donor.id, name: donor.name, ...(opts.already?.has(donor.id) ? { already: true } : {}) };
     if (!past.length) return { ...base, decision: 'no_history', reason: 'No past gift on record.', settled: true };
-    const newest = past.reduce((a, g) => (g.month > a.month || (g.month === a.month && String(g.date ?? '') >= String(a.date ?? '')) ? g : a));
+    // The newest gift. Of two on one day it is the larger one, as in the model's inputs, in whatever order the file lists them.
+    const day = (g) => String(g.date ?? '');
+    const newest = past.reduce((a, g) => ((g.month - a.month || (day(g) > day(a) ? 1 : day(g) < day(a) ? -1 : g.amount - a.amount)) > 0 ? g : a));
     const lastAgo = opts.todayMonth - newest.month;
     const days = opts.today && newest.date ? daysBetween(newest.date, opts.today) : NaN;
-    Object.assign(base, { recency: lastAgo, lastMonth: newest.month, lastGiftSen: Math.round(newest.amount * 100), largestGiftSen: Math.round(Math.max(...past.map((g) => g.amount)) * 100),
+    Object.assign(base, { recency: lastAgo, lastMonth: newest.month, lastGiftSen: Math.round(newest.amount * 100), largestGiftSen: Math.round(past.reduce((m, g) => Math.max(m, g.amount), 0) * 100),
+      // Everything on file up to today. The model reads only what came before this month.
+      nGifts: past.length, totalSen: Math.round(past.reduce((t, g) => t + g.amount, 0) * 100), firstMonth: past.reduce((m, g) => Math.min(m, g.month), Infinity),
       daysAgo: Number.isFinite(days) ? days : null });
     // People who must not be asked, whatever their score.
     if (donor.optedOut) return { ...base, decision: 'opted_out', reason: 'Asked not to be contacted again.', settled: true };
     if (donor.consent === false) return { ...base, decision: 'no_consent', reason: 'The gift log says this donor has not agreed to be contacted.', settled: true };
+    if (donor.consent === null && donor.heldBy) return { ...base, decision: 'no_consent', reason: `Line ${donor.heldBy} of the file is about this donor and could not be read, so a no may be lost in it. Correct that line and load the file again.`, settled: true };
     if (donor.consent === null) return { ...base, decision: 'no_consent', reason: 'Nothing on file says this donor has agreed to be contacted. Ask only after they say yes.', settled: true };
     const tooRecent = Number.isFinite(days) ? days < TOO_RECENT_DAYS : lastAgo < TOO_RECENT_MONTHS;
     const rule = ruleScore(donor.gifts, opts.todayMonth);
@@ -181,6 +189,7 @@ export function planAsks(model, donors, opts) {
     if (anyway) row.addedNetSen = Math.max(0, row.chance - anyway) * row.sizeSen * (1 - row.rail.feeShare) - opts.costPerAskSen;
   }
 
+  const taken = rows.filter((r) => r.already).length, places = Math.max(0, opts.budget - taken);
   let asked = 0;
   const byId = (a, b) => (String(a.id) < String(b.id) ? -1 : String(a.id) > String(b.id) ? 1 : 0);
   // The hand rule's own order: largest past gift, then the more recent giver, then the id. Nothing in it is the model's.
@@ -207,9 +216,12 @@ export function planAsks(model, donors, opts) {
     } else if (row.addedNetSen !== undefined && row.addedNetSen <= 0) {
       row.decision = 'not_worth_it'; row.addsTooLittle = true;
       row.reason = 'Some donors like this one give with no ask, by the figure you entered. What a paid message is expected to add on top of that is below what it costs to send.';
-    } else if (asked >= opts.budget) {
+    } else if (row.already) {
+      row.decision = 'ask';
+      row.reason = 'A link was made for this person. They keep their place until it runs out or is taken back.';
+    } else if (asked >= places) {
       row.decision = 'over_budget';
-      row.reason = 'Worth asking, but beyond the number of people you set for this month.';
+      row.reason = taken && !places ? 'Worth asking, but every place you set for this month is taken by somebody who has a link.' : 'Worth asking, but beyond the number of people you set for this month.';
     } else {
       row.decision = 'ask';
       row.reason = mode === 'blend' ? 'High on the model\'s estimate and on largest past gift together.'
@@ -221,7 +233,7 @@ export function planAsks(model, donors, opts) {
   const group = { ask: 0, over_budget: 1, not_worth_it: 2, long_lapsed: 3, too_recent: 4, opted_out: 5, no_consent: 6, no_history: 7 };
   return [...ranked, ...resting.sort(byRule), ...rows.filter((r) => r.settled)]
     .map((r, i) => ({ ...r, mode, hasModel: !!model, order: i, responseScale: scale, meanModelChance: meanChance, levelUsed: level }))
-    .sort((x, y) => group[x.decision] - group[y.decision] || x.order - y.order);
+    .sort((x, y) => group[x.decision] - group[y.decision] || (x.decision === 'ask' ? !!x.already - !!y.already : 0) || x.order - y.order);
 }
 
 /** Below this many asks with a known outcome the ranking check stays silent. Chosen in the notebook (section 8). */

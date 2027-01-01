@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { parseGiftLog, parseAmount } from '../site/js/core/csv.js';
 
-const T = { todayMonth: 2027 * 12 + 1 };
+const T = { today: '2027-01-31' };
 
 test('reads a plain gift log and groups rows by donor', () => {
   const r = parseGiftLog('donor_id,date,amount\nA,2025-03-01,20\nB,2025-04-11,50\nA,2025-09-30,RM 30.50\n', T);
@@ -71,7 +71,7 @@ test('amounts: plain numbers, currency marks and separators are read; exponents,
 // ---------- column names as people really write them ----------
 
 test('column names: English and Malay words, in any order, with a column used for one thing only', () => {
-  const cols = (line) => { const r = parseGiftLog(line + '\nAli,05/03/2025,40,x,yes\n', T); return r.error ? r.error : [r.columns.who, r.columns.when, r.columns.amount].join('|'); };
+  const cols = (line) => { const r = parseGiftLog(line + '\nAli,05/03/2025,40\n', T); return r.error ? r.error : [r.columns.who, r.columns.when, r.columns.amount].join('|'); };
   assert.equal(cols('Name,Donation Date,Donation Amount (RM)'), 'Name|Donation Date|Donation Amount (RM)');
   assert.equal(cols('nama,tarikh,jumlah'), 'nama|tarikh|jumlah');
   const malay = parseGiftLog('Jumlah (RM),Nama Penderma,Tarikh Derma\n40,Ali,05/03/2025\n', T);
@@ -199,4 +199,62 @@ test('a line break inside a quoted cell neither loses a gift nor makes one up, a
     assert.deepEqual(read(file('donor_id,date,amount,note', 'D1,2026-01-02,20,"open', 'D2,2026-01-02,30,ok', 'D3,2026-01-02,40,"also')), [['D1:20', 'D2:30', 'D3:40'], []]);
   }
   assert.deepEqual(read('donor_id,date,amount,note\nD1,2026-01-02,20,2" collar\nD2,2026-01-02,30,ok\n')[0], ['D1:20', 'D2:30']);
+});
+
+// ---------- what an acceptance test of 2 January 2027 found: a no is never lost, and a date is never earlier than it may be ----------
+const one = (text, opts = T) => { const r = parseGiftLog(text, opts); return r.donors.find((d) => d.id === 'A'); };
+const YES_THEN = 'donor_id,date,amount,consent\nA,2026-05-01,50,yes\n';
+
+test('a no counts from a row whose amount or date cannot be used', () => {
+  for (const row of ['A,2026-09-01,0,no', 'A,2026-09-01,,no', 'A,2026-09-01,-5,no', 'A,2026-09-01,abc,no', 'A,2026-09-01,99999999,no', 'A,,20,no', 'A,not a date,20,no', 'A,2030-01-01,20,no']) {
+    const r = parseGiftLog(YES_THEN + row + '\n', T), a = r.donors[0];
+    assert.deepEqual([a.consent, a.gifts.length, r.skippedCount], [false, 1, 1], row);
+  }
+  // It is the newest word that counts, here too: a yes of a later day lifts a no of an earlier one, and only where the no has a date.
+  assert.equal(one('donor_id,date,amount,consent\nA,2026-05-01,0,no\nA,2026-09-01,50,yes\n').consent, true);
+  assert.equal(one('donor_id,date,amount,consent\nA,,0,no\nA,2026-09-01,50,yes\n').consent, false, 'nothing is known to be newer than a no without a date');
+  // A yes is taken only from a row that could be read.
+  assert.equal(one('donor_id,date,amount,consent\nA,2026-05-01,50,\nA,2026-09-01,0,yes\n').consent, null);
+});
+
+test('somebody whose only row is a no without a gift is named, so that a link made for them earlier can be taken back', () => {
+  const r = parseGiftLog(YES_THEN + 'B,2026-09-01,0,no\n', T);
+  assert.deepEqual([r.donors.map((d) => d.id), r.refusedOnly], [['A'], ['B']]);
+});
+
+test('1,234 without quotation marks: the row is not read as RM 1, and everybody it names is set aside', () => {
+  const r = parseGiftLog(YES_THEN + 'B,2026-06-01,20,yes\nA,2026-09-01,1,234,no\n', T), [a, b] = r.donors;
+  assert.deepEqual([a.consent, a.heldBy, a.gifts.length, r.held], [null, 4, 1, 1]);
+  assert.match(r.skipped[0].why, /quotation marks/);
+  assert.equal(b.consent, true, 'nobody else is held for it');
+  // Also where the file has no column for consent, and where a yes stands in the broken row.
+  assert.equal(one('donor_id,date,amount\nA,2026-05-01,50\nA,2026-09-01,1,234\n').consent, null);
+  assert.equal(one(YES_THEN + 'A,2026-09-01,1,234,yes\n').consent, null);
+  // Written as a spreadsheet writes it, the same amount is read, and empty cells at the end are not a shift.
+  const fine = parseGiftLog(YES_THEN + 'A,2026-09-01,"1,234",yes,,\n', T);
+  assert.deepEqual([fine.donors[0].consent, fine.donors[0].gifts[1].amount, fine.held, fine.skippedCount], [true, 1234, 0, 0]);
+});
+
+test('a row that ends too early and holds a no somewhere else sets its donor aside', () => {
+  const r = parseGiftLog('donor_id,date,amount,note,consent\nA,2026-05-01,50,,yes\nA,2026-09-01,20,no\n', T);
+  assert.deepEqual([r.donors[0].consent, r.donors[0].heldBy], [null, 3]);
+});
+
+test('a date later this month is in the future, and today is not', () => {
+  const r = parseGiftLog('donor_id,date,amount\nA,2026-09-03,10\nA,2026-09-04,20\nA,2026-09-30,30\n', { today: '2026-09-03' });
+  assert.deepEqual([r.donors[0].gifts.map((g) => g.amount), r.skippedBy['date is in the future'].count], [[10], 2]);
+});
+
+test('a month without a day counts as its last day, or as today in the month that is running', () => {
+  const r = parseGiftLog('donor_id,date,amount\nA,2026-06,10\nA,2026-09,20\n', { today: '2026-09-03' });
+  assert.deepEqual([r.donors[0].gifts.map((g) => g.date), r.noDay], [['2026-06-30', '2026-09-03'], 2]);
+  assert.equal(parseGiftLog('donor_id,date,amount\nA,2026-10,10\n', { today: '2026-09-03' }).rows, 0, 'next month is in the future');
+  // For consent the doubt goes the same way: a yes some day in June does not lift a no of 15 June.
+  assert.equal(one('donor_id,date,amount,consent\nA,2026-06-15,10,no\nA,2026-06,10,yes\n').consent, false);
+  assert.equal(one('donor_id,date,amount,consent\nA,2026-06-15,10,yes\nA,2026-06,10,no\n').consent, false);
+});
+
+test('the preview shows the rows as they stand in the file, and which column was read as what', () => {
+  const r = parseGiftLog('no,donor_id,date,amount,consent\n1,A,2026-05-01,"1,200.50",yes\n2,B,01/06/2026,20,no\n', T);
+  assert.deepEqual(r.preview, { header: ['no', 'donor_id', 'date', 'amount', 'consent'], rows: [['1', 'A', '2026-05-01', '1,200.50', 'yes'], ['2', 'B', '01/06/2026', '20', 'no']], at: { who: 1, when: 2, amount: 3, consent: 4 } });
 });

@@ -1,4 +1,4 @@
-import { frame, h, $, fill, rm, store, ledger, fail, today, allBills, closeStalePledges, KINDS, serverMode, serverInfo, space, onLedgerChange } from '../app.js';
+import { frame, h, $, fill, rm, store, ledger, fail, today, allBills, closeStalePledges, KINDS, serverMode, serverInfo, space, insideIds, onLedgerChange } from '../app.js';
 import { isStarter, practiceId } from '../records.js';
 import { refund, startAdminSync } from '../gateway.js';
 import { Ledger, MemoryStore, nameKey } from '../core/ledger.js';
@@ -197,12 +197,12 @@ function renderReview() {
   const open = Ledger.openFlags(entries);
   const loose = open.filter((f) => !held.includes(f.donationId)); // flags that are not about a gift waiting here
   if (!held.length && !loose.length) return void fill($('#review'), h('p', { class: 'muted' }, 'Nothing is waiting. Unusual gifts (very large, submitted within a second of the page opening, or a payment with no matching pledge) appear here instead of being assigned automatically. Until someone approves them they do not count towards a bill.'));
-  const names = new Map(store.get('donors', []).map((d) => [d.id, d.name]));
+  const inside = insideIds(), names = new Map(store.get('donors', []).map((d) => [d.id, d.name]));
   fill($('#review'), h('div', { class: 'held-list' },
     held.map((id) => {
       const pledged = entries.find((e) => e.donationId === id && e.type === 'pledged'), paid = entries.find((e) => e.donationId === id && e.type === 'paid');
-      const why = open.filter((f) => f.donationId === id).map((f) => f.reason).join(' ') || 'Paid but not yet assigned.', name = names.get(pledged.donorId) ?? pledged.donorId;
-      return h('div', { class: 'held' }, face({ id: pledged.donorId, name }), h('div', {}, h('h3', {}, `${rm(pledged.amountSen)} for ${animal(pledged.billId)}`), h('p', {}, `From ${name.replace(/\.$/, '')}. `, why)),
+      const why = open.filter((f) => f.donationId === id).map((f) => f.reason).join(' ') || 'Paid but not yet assigned.', id0 = inside(pledged.donorId), name = names.get(id0) ?? id0;
+      return h('div', { class: 'held' }, face({ id: id0, name }), h('div', {}, h('h3', {}, `${rm(pledged.amountSen)} for ${animal(pledged.billId)}`), h('p', {}, `From ${name.replace(/\.$/, '')}. `, why)),
         h('div', { class: 'acts' }, h('button', { class: 'primary', onclick: guard(() => ledger.allocate(id, pledged.billId)) }, 'Approve and assign'), h('button', { onclick: guard(() => refund(paid.paymentId)) }, 'Refund (simulated)')));
     }),
     loose.map((f) => h('div', { class: 'held' }, h('div', {}, h('h3', {}, `Entry #${f.seq}${f.amountSen ? ', ' + rm(f.amountSen) : ''}`), h('p', {}, f.reason)),

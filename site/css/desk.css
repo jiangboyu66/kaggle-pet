@@ -180,6 +180,10 @@ main > .note { max-width:calc(1360px - 2.5rem); margin:1rem auto; } @container p
 
 /* The results: what they rest on as small chips, a bar to look through them, and the people as cards. */
 .results { scroll-margin-top:var(--jump); margin-bottom:clamp(2.4rem,2rem + 1.6vw,3.6rem); }
+/* One line says how many people there are to write to and what is left after costs. What stands behind it opens under it: on a phone only when asked for. */
+.results .shelf-head { margin-bottom:.45rem; }
+#top-line { margin:0 0 .9rem; font-size:1.06rem; line-height:1.5; color:var(--muted); } #top-line strong { color:var(--ink); } #top-line .loss { color:var(--bad); }
+.costs { margin:0 0 1.2rem; } .costs > summary { display:flex; align-items:center; gap:.55rem; width:fit-content; min-height:44px; font-size:.95rem; font-weight:600; color:var(--primary); } .costs > summary::before { content:"+"; width:1ch; font-weight:600; } .costs[open] > summary::before { content:"−"; } .costs > summary::-webkit-details-marker { display:none; } .costs[open] > summary { margin-bottom:.5rem; } .costs > #figure-source { margin:1rem 0 0; }
 .chips { display:flex; flex-wrap:wrap; gap:.45rem; margin:0 0 1.2rem; }
 .chips button { display:inline-flex; align-items:center; gap:.5rem; min-height:36px; padding:.25rem .8rem .25rem .9rem; border-color:var(--line); background:var(--tile); color:var(--text); font-weight:500; font-size:.9rem; }
 .chips button::after { content:""; width:.85rem; height:.85rem; background:currentColor; opacity:.55; -webkit-mask:var(--i-pencil) center/contain no-repeat; mask:var(--i-pencil) center/contain no-repeat; }
@@ -195,6 +199,14 @@ main > .note { max-width:calc(1360px - 2.5rem); margin:1rem auto; } @container p
 .switch { display:flex; padding:3px; border-radius:999px; background:var(--press); }
 .switch button { display:flex; align-items:center; gap:.45rem; min-height:34px; padding:.2rem .9rem; border:0; background:none; color:var(--muted); font-size:.92rem; } .switch button::before { content:""; width:1.05rem; height:1.05rem; background:currentColor; -webkit-mask:var(--i) center/contain no-repeat; mask:var(--i) center/contain no-repeat; }
 .switch button:hover:not(:disabled) { background:none; color:var(--ink); } .switch button[aria-pressed="true"], .switch button[aria-pressed="true"]:hover:not(:disabled) { background:#fff; color:var(--ink); box-shadow:0 0 0 1px var(--edge); }
+/* On a phone the first person to ask, why, for which animal and the button all stand in the first screen of the list. */
+@container page (max-width:620px) {
+  #change-answers { display:none; } .results .shelf-head { margin-bottom:.2rem; } #top-line { margin-bottom:.1rem; font-size:1rem; line-height:1.4; } .costs:not([open]) { margin-bottom:0; }
+  .finder { gap:.55rem; margin:.3rem 0 .9rem; } .finder .tabs { flex:1 1 100%; flex-wrap:nowrap; margin:0 calc(50% - 50cqw); padding:2px calc(50cqw - 50%); overflow-x:auto; scrollbar-width:none; } .finder .tabs::-webkit-scrollbar { display:none; } .finder .tabs button { flex:none; white-space:nowrap; }
+  .group-head { gap:.1rem; margin-bottom:.6rem; } .group-head p { flex-basis:100%; font-size:.95rem; line-height:1.4; }
+  .donor-card .cover:not(.plain) { aspect-ratio:auto; height:6.5rem; } .top .donor-card .cover .face { width:3.2rem; height:3.2rem; bottom:-1.4rem; } .top .donor-card .words { padding:1.75rem 1.05rem 1rem; } .top .donor-card h4 { font-size:1.25rem; }
+  .donor-card .past, .donor-card .why-ask { margin-top:.25rem; font-size:.9rem; line-height:1.38; } .donor-card .facts { margin:.5rem 0 .6rem; } .donor-card .facts > div:nth-child(n+3) { display:none; } .donor-card .foot { gap:.5rem; padding-top:.6rem; }
+}
 @container page (max-width:620px) { .find { flex:1; } .find input { width:100%; } .switch button { width:3rem; padding:0; justify-content:center; font-size:0; gap:0; } }
 
 .group { margin:0 0 clamp(2rem,1.6rem + 1.2vw,2.8rem); }
@@ -216,6 +228,7 @@ main > .note { max-width:calc(1360px - 2.5rem); margin:1rem auto; } @container p
 .donor-card h4 { margin:0; font:600 1.17rem/1.25 var(--display); letter-spacing:-.012em; }
 .donor-card h4 button.link { max-width:100%; font:inherit; letter-spacing:inherit; color:var(--ink); text-align:left; text-decoration:none; overflow-wrap:anywhere; } .donor-card h4 button.link::after { content:""; position:absolute; inset:0; border-radius:var(--radius); }
 .donor-card h4 .id { margin-left:.5rem; font:400 .8rem/1 var(--sans); letter-spacing:0; color:var(--muted); } .donor-card h4 button.link:focus-visible { outline:0; } .donor-card h4 button.link:focus-visible::after { outline:3px solid var(--focus); outline-offset:-3px; }
+.donor-card .why-ask { margin:.45rem 0 0; font-size:.9rem; line-height:1.4; color:var(--text); } .donor-card .why-ask b { font-weight:600; color:var(--ink); }
 .donor-card .past { margin:.35rem 0 0; font-size:.94rem; line-height:1.45; color:var(--muted); } .donor-card .past > span { display:block; }
 .facts { margin:.9rem 0 1.1rem; } .facts > div { display:flex; flex-direction:row-reverse; justify-content:flex-end; align-items:baseline; gap:.55rem; padding:.16rem 0; } .facts dd { margin:0; font-weight:700; color:var(--ink); white-space:nowrap; } .facts dt { font-size:.94rem; color:var(--text); }
 .donor-card .foot { display:grid; gap:.8rem; margin-top:auto; padding-top:.9rem; border-top:1px solid var(--line); } .donor-card .foot button { position:relative; z-index:1; justify-content:center; }

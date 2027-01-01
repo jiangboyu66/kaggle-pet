@@ -447,3 +447,52 @@ test('a paid message goes only where it is expected to add more than it costs, o
   assert.ok(kept.every((r) => r.addedNetSen > 0));
   assert.ok(causedByAsks(kept, { anywayShare: 0.012, costPerAskSen: 35 }).netSen > 0);
 });
+
+// ---------- what an acceptance test of 2 January 2027 found ----------
+const dated = (id, ...gifts) => ({ id, gifts: gifts.map(([date, amount]) => ({ date, amount, month: Number(date.slice(0, 4)) * 12 + Number(date.slice(5, 7)) })) });
+
+test('two gifts on one day give the same row in whatever order the file lists them', () => {
+  const opts = { todayMonth: 2026 * 12 + 9, today: '2026-09-03', typicalGift: 30, costPerAskSen: 0, budget: 5 };
+  const a = planAsks(model, [dated('A', ['2026-01-10', 200], ['2026-01-10', 20])], opts)[0], b = planAsks(model, [dated('A', ['2026-01-10', 20], ['2026-01-10', 200])], opts)[0];
+  assert.deepEqual(a, b);
+  assert.deepEqual([a.lastGiftSen, a.ladder], [20000, [20000, 25000, 30000]]);
+  // A later day of the same month is newer, whatever the amounts are.
+  assert.equal(planAsks(model, [dated('A', ['2026-01-10', 200], ['2026-01-20', 20])], opts)[0].lastGiftSen, 2000);
+});
+
+test('a donor with 150,000 gifts is scored like any other', () => {
+  const gifts = Array.from({ length: 150_000 }, (_, i) => ({ month: 2025 * 12 + 1 + (i % 12), amount: 1 + (i % 50), date: `2025-${String(1 + (i % 12)).padStart(2, '0')}-05` }));
+  const [row] = planAsks(model, [{ id: 'A', gifts }], { todayMonth: 2026 * 12 + 9, today: '2026-09-03', typicalGift: 30, costPerAskSen: 0, budget: 1 });
+  assert.deepEqual([row.decision, row.largestGiftSen, row.nGifts, row.firstMonth], ['ask', 5000, 150_000, 2025 * 12 + 1]);
+});
+
+test('the totals of a donor go up to today, while the model reads only the months before this one', () => {
+  const [row] = planAsks(model, [dated('A', ['2025-03-01', 30], ['2026-01-10', 50], ['2026-09-02', 70])], { todayMonth: 2026 * 12 + 9, today: '2026-09-03', typicalGift: 30, costPerAskSen: 0, budget: 1 });
+  assert.deepEqual([row.nGifts, row.totalSen, row.lastGiftSen, row.features.n_gifts, row.features.total], [3, 15000, 7000, 2, 80]);
+});
+
+test('a donor set aside for a row that could not be read is told apart from one who never said yes', () => {
+  const base = dated('A', ['2026-01-10', 50]), opts = { todayMonth: 2026 * 12 + 9, today: '2026-09-03', typicalGift: 30, costPerAskSen: 0, budget: 1 };
+  const [row] = planAsks(model, [{ ...base, consent: null, heldBy: 7 }], opts);
+  assert.equal(row.decision, 'no_consent');
+  assert.match(row.reason, /^Line 7 of the file/);
+});
+
+test('a link uses one of the places until it runs out: nobody moves up when somebody answers, and people without a link come first', () => {
+  const list = [500, 400, 300, 200, 100].map((v, i) => dated('D' + i, ['2026-01-10', v])), opts = { todayMonth: 2026 * 12 + 9, today: '2026-09-03', typicalGift: 300, costPerAskSen: 0, budget: 3, mode: 'rule' };
+  const ids = (rows, want) => rows.filter(want).map((r) => r.id);
+  const start = planAsks(null, list, opts);
+  assert.deepEqual(ids(start, (r) => r.decision === 'ask'), ['D0', 'D1', 'D2']);
+  const made = planAsks(null, list, { ...opts, already: new Set(['D0']) });
+  assert.deepEqual([ids(made, (r) => r.decision === 'ask' && !r.already), ids(made, (r) => r.already), made[0].id], [['D1', 'D2'], ['D0'], 'D1']);
+  // D0 gives. They leave the people to ask, and still hold the place.
+  const gave = list.map((d) => (d.id === 'D0' ? { ...d, gifts: [...d.gifts, { date: '2026-09-02', amount: 50, month: 2026 * 12 + 9 }] } : d));
+  const after = planAsks(null, gave, { ...opts, already: new Set(['D0']) });
+  assert.deepEqual([ids(after, (r) => r.decision === 'ask'), after.find((r) => r.id === 'D0').decision], [['D1', 'D2'], 'too_recent']);
+  // More links than places: nobody new is asked, and the reason says so.
+  const full = planAsks(null, list, { ...opts, budget: 1, already: new Set(['D3', 'D4']) });
+  assert.deepEqual(ids(full, (r) => r.decision === 'ask' && !r.already), []);
+  assert.match(full.find((r) => r.id === 'D0').reason, /taken by somebody who has a link/);
+  // A link made for somebody who is not in this file takes no place from it.
+  assert.deepEqual(ids(planAsks(null, list, { ...opts, already: new Set(['elsewhere']) }), (r) => r.decision === 'ask'), ['D0', 'D1', 'D2']);
+});

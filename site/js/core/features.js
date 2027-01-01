@@ -33,9 +33,11 @@ export function featuresFromGiftLog(gifts, todayMonth) {
   const ago = g.map((x) => todayMonth - x.month);
   const amounts = g.map((x) => x.amount);
   const total = amounts.reduce((s, v) => s + v, 0);
+  // Counted one by one and not with Math.max(...amounts): a file may hold 200,000 gifts under one id, more than one call can take.
+  const top = amounts.reduce((m, v) => Math.max(m, v), 0), low = amounts.reduce((m, v) => Math.min(m, v), Infinity);
   const x = {
-    recency_m: Math.min(...ago), tenure_m: Math.max(...ago), n_gifts: g.length, total,
-    avg: total / g.length, last: amounts[amounts.length - 1], max: Math.max(...amounts), min: Math.min(...amounts),
+    recency_m: ago[ago.length - 1], tenure_m: ago[0], n_gifts: g.length, total,
+    avg: total / g.length, last: amounts[amounts.length - 1], max: top, min: low,
   };
   for (const [lo, hi] of WINDOWS) {
     let count = 0, sum = 0;

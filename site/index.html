@@ -43,7 +43,7 @@
       <h1 id="h-ask">Who should you ask again this month?</h1>
       <p class="lead">A model in your browser reads the gift log you already have and picks the past donors worth one message. Each gift pays one checked vet bill.</p>
       <div class="now-bar"><p id="now" role="status"><b>This month</b>Reading the gift log…</p><a class="pill sun go" href="#h-list">See who to ask</a></div>
-      <div class="pills"><a class="pill line" href="#own-log">Use your own gift log</a><a class="pill line" id="see-donor" href="give.html">What a donor sees</a></div>
+      <div class="pills"><a class="pill line" href="#own-log">Try an anonymous CSV</a><a class="pill line" id="see-donor" href="give.html#example">What a donor sees</a></div>
     </div>
     <div class="hero-pic">
       <img src="img/photos/hero-dog.webp" alt="" width="1200" height="1000" fetchpriority="high">
@@ -77,7 +77,8 @@
             </div>
             <input id="upload" type="file" accept=".csv,text/csv,text/plain" hidden>
             <div id="log-status" role="status"></div>
-            <p class="small muted" style="margin:1rem 0 .4rem">The file is not uploaded anywhere. This is a public demo: try it with made-up or anonymised rows, not with real donors. <button id="clear-donors" class="link" type="button">Clear</button> takes everybody off the list.</p>
+            <p class="small muted" style="margin:1rem 0 .4rem">No file at hand? <button id="sample-file" class="link" type="button">Download a small sample CSV</button>, look at it, change it and load it here. You see what was read before it is used.</p>
+            <p class="small muted" style="margin:0 0 .4rem">The file is not uploaded anywhere. This is a public demo: try it with made-up or anonymised rows, not with real donors. <button id="clear-donors" class="link" type="button">Clear</button> takes everybody off the list.</p>
             <details class="small muted" id="csv-help"><summary>What the CSV should look like</summary><p>A CSV with one row per gift: who gave, the date and the amount. Column names in English or Malay are recognised (<code>donor_id</code>, <code>name</code>, <code>nama</code>, <code>date</code>, <code>tarikh</code>, <code>amount</code>, <code>jumlah</code> and the like); if yours are not, the page asks you to point at them. Dates can be 2026-01-31 or 31/01/2026. A <code>consent</code> column with yes or no keeps everyone who did not say yes off the list. Without that column you can look at the list, but nobody from the file is asked until a named person records that they all agreed.</p></details>
           </div>
           <div class="question" data-q="people" data-step="People" role="group" aria-labelledby="h-people" hidden>
@@ -126,10 +127,14 @@
 
     <section class="results" aria-labelledby="h-list">
       <div class="shelf-head"><h2 id="h-list">Who to ask this month</h2><button class="dark" id="change-answers" type="button">Change your answers</button></div>
-      <div class="chips" id="answers" role="group" aria-label="What this list rests on"></div>
-      <ul class="circles" id="summary"></ul>
+      <p id="top-line" role="status"></p>
+      <details class="costs" id="costs">
+        <summary>Your answers, the costs and the sources</summary>
+        <div class="chips" id="answers" role="group" aria-label="What this list rests on"></div>
+        <ul class="circles" id="summary"></ul>
+        <p class="small muted" id="figure-source"></p>
+      </details>
       <div id="caused"></div>
-      <p class="small muted" id="figure-source"></p>
       <div id="notes"></div>
       <div class="finder" id="finder">
         <div class="tabs" id="tabs" role="group" aria-label="Which donors to show"></div>

@@ -21,6 +21,7 @@ export const MAX_ID = 64;
 const CONSENT = [word('consent|opt_?in|contact_ok|can_contact|izin|kebenaran')];
 const YES = new Set(['yes', 'y', 'true', '1', 'ya', 'boleh', 'ok', 'setuju']);
 const NO = new Set(['no', 'n', 'false', '0', 'tidak', 'tak', 'tidak_setuju']);
+const NO_WORDS = new Set(['no', 'false', 'tidak', 'tak', 'tidak_setuju']);   // these mean no in whichever cell they stand
 
 // English and Malay month names, by their first three letters.
 const MONTHS = { jan: 1, feb: 2, mar: 3, mac: 3, apr: 4, may: 5, mei: 5, jun: 6, jul: 7, aug: 8, ogo: 8, sep: 9, oct: 10, okt: 10, nov: 11, dec: 12, dis: 12 };
@@ -81,11 +82,12 @@ function readRows(text, sep, most) {
  * Splits a date into numbers without deciding what they mean yet.
  * @returns {{kind:'ymd', y:number, m:number, d:number} | {kind:'numeric', a:number, b:number, y:number} | null}
  *   'numeric' is a date written as two small numbers and a year (31/01/2026 or 01/31/2026); the caller decides the order.
+ *   A month with no day (2026-01) comes back with `d` 0.
  */
 function readDate(text) {
   const t = String(text ?? '').trim().replace(/[T\s]+\d{1,2}:\d{2}.*$/, ''); // drop a time of day
   let m = /^(\d{4})[-/.](\d{1,2})(?:[-/.](\d{1,2}))?$/.exec(t);
-  if (m) return { kind: 'ymd', y: +m[1], m: +m[2], d: m[3] === undefined ? 1 : +m[3] };
+  if (m) return { kind: 'ymd', y: +m[1], m: +m[2], d: m[3] === undefined ? 0 : +m[3] };
   m = /^(\d{1,2})[-/.](\d{1,2})[-/.](\d{4}|\d{2})$/.exec(t);
   if (m) return { kind: 'numeric', a: +m[1], b: +m[2], y: m[3].length === 2 ? 2000 + +m[3] : +m[3] };
   const named = /^(\d{1,2})[\s-]+([A-Za-z]{3,9})\.?,?[\s-]+(\d{4})$/.exec(t);          // 5 Jan 2026, 5-Mac-2026
@@ -96,7 +98,8 @@ function readDate(text) {
 }
 
 const key = (name) => name.slice(0, 3).toLowerCase();
-const validDay = (y, m, d) => y >= 1000 && y <= 2200 && m >= 1 && m <= 12 && d >= 1 && d <= new Date(y, m, 0).getDate();
+const daysIn = (y, m) => new Date(y, m, 0).getDate();
+const validDay = (y, m, d) => y >= 1000 && y <= 2200 && m >= 1 && m <= 12 && d >= 1 && d <= daysIn(y, m);
 const iso = (y, m, d) => `${y}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
 
 /**
@@ -161,16 +164,19 @@ export function findColumns(header) {
 
 /**
  * @param {string} text
- * @param {{todayMonth?: number, columns?: {who:number, when:number, amount:number, name?:number, consent?:number}, firstRowIsData?: boolean}} [opts]
- *   rows dated after todayMonth are skipped. `columns` overrides what the header row says (column numbers from 0).
+ * @param {{today?: string, columns?: {who:number, when:number, amount:number, name?:number, consent?:number}, firstRowIsData?: boolean}} [opts]
+ *   rows dated after `today` (YYYY-MM-DD, where the person is) are skipped. `columns` overrides what the header row says (column numbers from 0).
  * @returns {{donors:{id:string,name:string,gifts:{month:number,amount:number,date:string}[],consent?:boolean|null}[], rows:number,
  *   skipped:{line:number,why:string}[] (first 50), skippedCount?:number, skippedBy?:Record<string,{count:number,firstLine:number}>,
- *   repeatedRows?:number, respelled?:number, dateOrder?:'day/month/year'|'month/day/year', columns?:object, whoIsName?:boolean,
+ *   repeatedRows?:number, respelled?:number, held?:number, noDay?:number, refusedOnly?:string[], dateOrder?:'day/month/year'|'month/day/year', columns?:object, preview?:object, whoIsName?:boolean,
  *   error?:string, needColumns?:boolean, header?:string[], sample?:string[], guess?:object}}
  *   With needColumns the file could be read but its columns could not be told apart: ask the person, then call again
  *   with `columns`. `whoIsName` is true when people could only be told apart by a column of names: two people with
  *   the same name are then one donor, and the page says so. `respelled` counts the donors whose id was written in more
- *   than one way.
+ *   than one way. `held` counts the donors who are set aside because a row about them could not be read safely; each
+ *   has that row's line number in `heldBy`. `noDay` counts gifts dated to a month only. `refusedOnly` holds the ids of
+ *   people who say no in this file and have no gift in it that could be read. `preview` holds the column names, the first
+ *   rows as they stand in the file, and which column was read as what, for the person to look at before the file is used.
  */
 export function parseGiftLog(text, opts = {}) {
   const empty = { donors: [], rows: 0, skipped: [] };
@@ -188,8 +194,7 @@ export function parseGiftLog(text, opts = {}) {
       error: 'Could not tell which columns hold the donor, the date and the amount.' };
   }
   const iWho = cols.who, iWhen = cols.when, iAmount = cols.amount, iName = cols.name ?? -1, iConsent = cols.consent ?? -1;
-  const now = new Date();
-  const todayMonth = opts.todayMonth ?? now.getFullYear() * 12 + now.getMonth() + 1;
+  const now = new Date(), today = opts.today ?? iso(now.getFullYear(), now.getMonth() + 1, now.getDate());
 
   // First pass: read the cells, and find out whether 03/04/2026 means 3 April or March 4 in this file.
   const parsed = [];
@@ -202,22 +207,40 @@ export function parseGiftLog(text, opts = {}) {
       else if (date.b > 12 && date.a <= 12) monthFirstProof += 1;
       else ambiguous += 1;
     }
-    parsed.push({ line, who: cells[iWho], name: iName >= 0 ? cells[iName] : undefined, date, amount: parseAmount(cells[iAmount]),
+    // A row with more filled cells than the file has columns is out of step: 1,234 without quotation marks is read as two
+    // cells, and everything after it stands one place too far. Empty cells at the end are only how some programs write.
+    const broken = cells.length > header.length && cells.slice(header.length).some(Boolean);
+    // A row that ends before the column for permission may have lost a cell on the way, and its "no" then stands elsewhere.
+    const strayNo = !broken && iConsent >= cells.length && cells.some((c, k) => k !== iWho && NO_WORDS.has(normalise(c)));
+    parsed.push({ line, broken, strayNo, cells: broken ? cells : null, who: cells[iWho], name: iName >= 0 ? cells[iName] : undefined, date, amount: parseAmount(cells[iAmount]),
       consent: iConsent >= 0 ? normalise(cells[iConsent] ?? '') : undefined });
   }
   // Day first is the Malaysian convention, so it wins unless the file itself shows months first.
   const monthFirst = monthFirstProof > 0 && dayFirstProof === 0;
 
   const kind = opts.firstRowIsData ? null : holds(normalise(header[iWho])), byDonor = new Map(), skipped = [], skippedBy = {}, seenRows = new Set();
-  let rows = 0, skippedCount = 0, repeatedRows = 0;
+  // What the file says about contact, apart from the gifts: the newest yes and the newest no of each person. A no is taken
+  // from every row that names the person, also where its amount or its date cannot be used: it is not less of a no for
+  // that. A yes is taken only from a row that could be read in full.
+  const yes = new Map(), no = new Map(), held = new Map();
+  const newest = (map, id, date) => { if (!(map.get(id) >= date)) map.set(id, date); };
+  let rows = 0, skippedCount = 0, repeatedRows = 0, noDay = 0;
   for (const row of parsed) {
     let y, m, d;
     if (row.date?.kind === 'ymd') ({ y, m, d } = row.date);
     else if (row.date?.kind === 'numeric') { y = row.date.y; [d, m] = monthFirst ? [row.date.b, row.date.a] : [row.date.a, row.date.b]; }
-    const month = row.date && validDay(y, m, d) ? y * 12 + m : NaN;
-    const why = !row.who ? 'no donor'
-      : Number.isNaN(month) ? 'date not understood (use YYYY-MM-DD or DD/MM/YYYY)'
-      : month > todayMonth ? 'date is in the future'
+    const monthOnly = d === 0, real = !!row.date && validDay(y, m, monthOnly ? 1 : d);
+    // With no day given, the gift may have come on any day of its month. The last one is used, so that nobody is asked
+    // again before 90 days have passed for certain. In the month that is running, that is today.
+    const first = real ? iso(y, m, monthOnly ? 1 : d) : '', last = monthOnly && real ? iso(y, m, daysIn(y, m)) : first;
+    const date = monthOnly && first <= today && last > today ? today : last;
+    const id = row.who ? plainId(row.who, kind) : '';
+    if (id && !row.broken && NO.has(row.consent)) newest(no, id, date || '9999');   // with no date to go by, nothing on file is newer than it
+    if (id && row.strayNo) held.set(id, row.line);
+    const why = row.broken ? 'more cells than the file has columns (an amount like 1,234 needs quotation marks around it)'
+      : !row.who ? 'no donor'
+      : !real ? 'date not understood (use YYYY-MM-DD or DD/MM/YYYY)'
+      : first > today || date > today ? 'date is in the future'
       : y < EARLIEST_YEAR ? `date is before ${EARLIEST_YEAR}`
       : !(row.amount > 0) ? 'amount is not a positive number'
       : row.amount > 1e7 ? 'amount is implausibly large' : null;
@@ -225,27 +248,35 @@ export function parseGiftLog(text, opts = {}) {
       skippedCount += 1;
       if (skipped.length < 50) skipped.push({ line: row.line, why });
       (skippedBy[why] ??= { count: 0, firstLine: row.line }).count += 1;
+      // Nobody can say what such a row meant, a no included, or which of its cells names the donor. So whoever any of
+      // them names is set aside until the file is corrected.
+      if (row.broken) for (const cell of row.cells) if (cell) held.set(plainId(cell, kind), row.line);
       continue;
     }
     rows += 1;
-    const id = plainId(row.who, kind), date = iso(y, m, d), rowKey = `${id}|${date}|${row.amount}`;
+    if (monthOnly) noDay += 1;
+    const rowKey = `${id}|${date}|${row.amount}`;
     if (seenRows.has(rowKey)) repeatedRows += 1; else seenRows.add(rowKey);
     if (!byDonor.has(id)) byDonor.set(id, { id: donorKey(id), name: (row.name || row.who).slice(0, 80), gifts: [], written: row.who });
     const donor = byDonor.get(id);
     if (row.who !== donor.written) donor.respelled = true;
-    donor.gifts.push({ month, amount: row.amount, date });
-    // The newest row that says anything about contact decides. Dates are read to the day, so where two rows of one day
-    // disagree the no stands, in whatever order the file lists them.
-    if (YES.has(row.consent) || NO.has(row.consent)) {
-      if (!donor.consentDate || date > donor.consentDate || (date === donor.consentDate && NO.has(row.consent))) { donor.consent = YES.has(row.consent); donor.consentDate = date; }
-    }
+    donor.gifts.push({ month: y * 12 + m, amount: row.amount, date });
+    if (YES.has(row.consent)) newest(yes, id, first);
   }
   const tell = { skipped, skippedCount, skippedBy };
   if (!rows) return { ...empty, ...tell, error: 'No usable rows were found.' + (skipped.length ? ` First problem: line ${skipped[0].line}, ${skipped[0].why}.` : '') };
-  // With a consent column in the file, a donor it says nothing clear about is marked null: not known to have agreed.
+  // The newest row that says anything about contact decides. Dates are read to the day, so where two rows of one day
+  // disagree the no stands, in whatever order the file lists them.
+  const said = (id) => (no.has(id) && !(yes.get(id) > no.get(id)) ? false : held.has(id) ? null : yes.has(id) ? true : iConsent >= 0 ? null : undefined);
   const respelled = [...byDonor.values()].filter((d) => d.respelled).length;
-  const donors = [...byDonor.values()].map(({ consentDate, written, respelled: _, ...d }) => (iConsent >= 0 && d.consent === undefined ? { ...d, consent: null } : d));
-  const out = { donors, rows, ...tell, repeatedRows, respelled, columns: { who: header[iWho], when: header[iWhen], amount: header[iAmount], ...(iConsent >= 0 ? { consent: header[iConsent] } : {}) } };
+  // With a consent column in the file, a donor it says nothing clear about is marked null: not known to have agreed.
+  const donors = [...byDonor].map(([id, { written, respelled: _, ...d }]) => {
+    const consent = said(id);
+    return { ...d, ...(consent === undefined ? {} : { consent }), ...(consent === null && held.has(id) ? { heldBy: held.get(id) } : {}) };
+  });
+  const title = (i) => (opts.firstRowIsData ? `column ${i + 1}` : header[i]);
+  const out = { donors, rows, ...tell, repeatedRows, respelled, held: donors.filter((d) => d.heldBy).length, noDay, refusedOnly: [...no.keys()].filter((id) => !byDonor.has(id)).map(donorKey), columns: { who: title(iWho), when: title(iWhen), amount: title(iAmount), ...(iConsent >= 0 ? { consent: title(iConsent) } : {}) },
+    preview: { header: header.map((_, i) => title(i).slice(0, 40)), rows: lines.slice(opts.firstRowIsData ? 0 : 1, 5).map(({ cells }) => cells.map((c) => c.slice(0, 40))), at: { who: iWho, when: iWhen, amount: iAmount, consent: iConsent } } };
   if (dayFirstProof + monthFirstProof + ambiguous > 0) out.dateOrder = monthFirst ? 'month/day/year' : 'day/month/year';
   // Only the header can say what a column holds. Columns a person pointed at are taken as they chose them.
   if (!opts.columns && NAMED.test(normalise(header[iWho]))) out.whoIsName = true;
