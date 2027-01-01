@@ -349,7 +349,7 @@ function changePanel() {
       [...why.values()].map((rows) => h('div', { class: 'left-list' }, h('p', {}, h('strong', {}, `No longer asked: ${rows.length}`)), nameList(rows), h('p', { class: 'small' }, rows[0].reason)))) : null);
 }
 
-/** The same donors under the hand rule alone, next to the list in use. */
+/** The same donors under the hand rule alone, next to the list in use. `asked` are the people without a link: both lists fill the same places that are still free. */
 function rulePanel(asked, list, opts, mode) {
   if (!model || mode === 'rule' || !asked.length || list.length > COMPARE_UP_TO) return null;
   // The rule with nothing from the model in it: no estimate breaks its ties and none screens its list. That is the
@@ -363,7 +363,7 @@ function rulePanel(asked, list, opts, mode) {
   return h('div', { class: 'card', id: 'rule-compare' }, h('h3', {}, 'Next to the hand rule'),
     h('p', {}, `The rule “largest past gift first” would ask ${same} of the same ${plural(asked.length, 'person', 'people')}.`,
       // Names can end in a full stop, so no sentence here ends on one.
-      onlyMine.length ? ` This list asks ${namesOf(onlyMine, 4)} instead of the rule’s ${namesOf(onlyRule, 4)}: ` : ' The two lists are the same people: ',
+      onlyMine.length ? ` This list asks ${namesOf(onlyMine, 4)}${onlyRule.length ? ` instead of the rule’s ${namesOf(onlyRule, 4)}` : ', whom the rule would not'}: ` : ' The two lists are the same people: ',
       h('a', { href: 'about.html#second' }, 'which did better in the tests')),
     h('p', { class: 'small muted' }, 'Whichever ranking you choose, the money figures on this page come from the same model estimates. A difference between them here is not evidence that one ranking is better. The evidence is the two tests on real donations.'),
     onlyMine.length ? h('details', {}, h('summary', {}, 'The two lists side by side'),
@@ -828,8 +828,8 @@ function carePanel(asked) {
     above.length ? [h('p', outside.length ? { style: 'margin-top:1rem' } : {}, `${plural(above.length, 'person', 'people')} to ask ${above.length === 1 ? 'has' : 'have'} given more than ${rm(above[0].amountCapSen)} in one gift. The model was fitted on smaller gifts and counts anything larger as that, so it understates what they may give.`), nameList(above, 4)] : null);
 }
 function drawChecks() {
-  const { asked, list, opts, mode, plan, states } = seen;
-  redraw($('#checks'), list.length ? [rulePanel(asked, list, opts, mode), carePanel(asked), selfCheck(plan, states)] : null);
+  const { asked, todo, list, opts, mode, plan, states } = seen;
+  redraw($('#checks'), list.length ? [rulePanel(todo, list, opts, mode), carePanel(asked), selfCheck(plan, states)] : null);
 }
 /** What this group's own recorded asks say about the model: first the level of response, then the ranking. */
 function selfCheck(plan, states) {
@@ -940,7 +940,9 @@ const CLOSED_WORDS = {
 /** The request to one donor: makes its link, shows what to send while it may be sent, and after that only what became of it. */
 function createAppeal(donor) {
   const box = $('#detail'), out = h('div', {});
+  let shown;
   const draw = (focus) => {
+    shown = seen.stands.get(donor.id);
     const r = seen.plan.find((x) => x.id === donor.id) ?? donor, a = seen.askOf.get(r.id), who = r.name ?? r.id;
     fill(out);
     fill(box, h('div', { class: 'detail-head' }, face(r), h('h2', { id: 'dt-title', tabindex: -1 }, 'Appeal for ' + who)), a ? made(r, a) : choose(r), out,
@@ -997,9 +999,8 @@ function createAppeal(donor) {
   try {
     draw();
     $('#detail-dialog').showModal();
-    // An answer can come in while the words to send are on screen. They are then taken away at once.
-    let shown = seen.stands.get(donor.id);
-    onAnswer = () => { const now = seen.stands.get(donor.id); if (shown && now !== shown) draw(); shown = now; };
+    // An answer can come in while the words to send are on screen, also right after the link was made. They are then taken away at once.
+    onAnswer = () => { if (shown && seen.stands.get(donor.id) !== shown) draw(); };
   } catch (err) { fail(err); }
 }
 let onAnswer = null;

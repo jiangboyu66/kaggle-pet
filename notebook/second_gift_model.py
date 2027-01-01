@@ -11,6 +11,9 @@
 # %% [markdown]
 # # Second Gift: who should a rescue group ask again?
 #
+# **Live demo:** https://jiangboyu66.github.io/kaggle-pet/ (no sign-in; runs the model this notebook writes) ·
+# **Source code:** https://github.com/jiangboyu66/kaggle-pet
+#
 # This notebook builds and validates the model behind **Second Gift**, our entry for *PetFinder.my - AI Fur Good*.
 # The app takes the gift log a rescue group already has (donor, date, amount), decides which past donors are worth
 # a message this month, and sends the money to a named vet bill.
@@ -133,6 +136,12 @@ def tidy(ax, grid="y"):
 
 # %%
 KDD_URL = "https://kdd.ics.uci.edu/databases/kddcup98/epsilon_mirror/"
+# What the results below were worked out on. A file that differs is named, not used in silence.
+KDD_SHA256 = {
+    "cup98LRN.txt": "c78ad05586df98dee365a7c9b941bcbe10d9e0a7716cadb3318855371e1137b9",
+    "cup98VAL.txt": "d1e41ebca19e1681ddd5c405ffb3ad709e892cc1db43b373fca1d134c77f8505",
+    "valtargt.txt": "6d2051306c319fa0771bbc3758ad4fde3f521dee58898927629d2a7dc9b09c4c",
+}
 KARLAN_DOI = "https://doi.org/10.7910/DVN/27853"   # CC0 1.0
 KARLAN_MIRROR = "https://raw.githubusercontent.com/embeddedlayers/replication-karlan-list-2007/HEAD/data/karlan_list_2007.dta"
 KARLAN_SHA256 = "7d13b9c4394c567a663c9eed27e1212204b65fe284f64edc772d7f61bdb330b5"   # of "AER merged.dta", 5,367,918 bytes
@@ -144,10 +153,17 @@ def find(name):
     return hits[0] if hits else None
 
 
+def same_as_ours(path):
+    with open(path, "rb") as f:
+        same = hashlib.sha256(f.read()).hexdigest() == KDD_SHA256[os.path.basename(path)]
+    print("%-13s %s" % (os.path.basename(path), "sha256 as expected" if same else "DIFFERS from the file behind the results in the text: expect other numbers"))
+    return path
+
+
 def kdd_file(name, zipped=None):
     path = find(name)
     if path:
-        return path
+        return same_as_ours(path)
     folder = os.path.join(tempfile.gettempdir(), "second-gift-data")   # not OUT: what stands there is published with the notebook
     os.makedirs(folder, exist_ok=True)
     target = os.path.join(folder, name)
@@ -160,7 +176,7 @@ def kdd_file(name, zipped=None):
                 raw = z.read(z.namelist()[0])
         with open(target, "wb") as f:
             f.write(raw)
-    return target
+    return same_as_ours(target)
 
 
 def is_published_karlan_file(raw):

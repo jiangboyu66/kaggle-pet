@@ -274,7 +274,7 @@ try {
     foot: 'Static files on free hosting. The model is an 18 KB file that runs in the visitor’s browser. No paid API.',
   };
   await cards.first().waitFor();
-  assert.equal(await desk.loc.locator('#stat-asked b').innerText(), '25', 'the page opens on the made-up campaign with 25 people to ask');
+  assert.match(flat(await desk.loc.locator('#top-line').innerText()), /^25 people to write to · /, 'the page opens on the made-up campaign with 25 people to ask');
   await away();
   await settle(desk);
   await place(at.x, at.y);
@@ -292,7 +292,6 @@ try {
   await reveal(desk, cards.first(), { to: 0.5, margin: 24 });
   await point(desk, cards.first().getByText('expected per ask'), { rest: 1.1, dx: 0.4, margin: 24 });
   await say('A donor it has never seen: three gifts, the last fourteen months ago.');
-  await click(desk, desk.loc.locator('#chip-log'), { rest: 0.3, margin: 60 });       // the first of the four short steps
   await click(desk, desk.loc.getByRole('button', { name: 'Add a donor by hand' }), { rest: 0.35, margin: 30 });
   await type(desk, desk.loc.getByLabel('Name or ID', { exact: true }), 'Sofia T.');
   await point(desk, desk.loc.locator('#dd-rows input[type=date]').last(), { rest: 0.6 });

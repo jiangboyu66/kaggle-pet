@@ -171,3 +171,9 @@ test('every photograph in the site is small, in use, and listed with its source,
   // A photo that somebody uploads must never end up in the picture a donor can download. The browser test looks at the file itself.
   assert.match(await read('js/ui/give.js'), /pic\.src = b\.stock \? b\.photo : b\.art;/, 'the downloadable card holds one of these photographs or a drawing');
 });
+
+test('the README names the server version that is in this repository', async () => {
+  const [readme, app] = await Promise.all(['README.md', 'server/src/app.js'].map((f) => readFile(new URL('../' + f, import.meta.url), 'utf8')));
+  const version = /export const VERSION = '([\d.]+)'/.exec(app)[1];
+  assert.ok(readme.includes(`**The server in this repository is version ${version}**`), `README.md should say that the server here is version ${version}`);
+});

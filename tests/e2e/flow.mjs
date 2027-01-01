@@ -112,6 +112,10 @@ const figure = (page, id, words) => page.waitForFunction(([sel, w]) => document.
 const question = (page, name) => page.locator('#chip-' + name).click();
 const answer = (page, words) => page.locator('#quiz .answer', { hasText: words }).click();
 const people = async (page, n) => { await question(page, 'people'); await page.getByLabel('or another number of people').fill(String(n)); };
+/** The answers, the costs and the sources are folded away at first, so that the people come first. Once opened they stay open in that browser. */
+const openCosts = async (page) => { if (!(await page.locator('#costs').evaluate((d) => d.open))) await page.locator('#costs > summary').click(); await page.locator('#answers').waitFor(); };
+/** Gives the page a gift log. It shows what it read first, and the list changes only with the second click. */
+const upload = async (page, name, text) => { await page.locator('#upload').setInputFiles({ name, mimeType: 'text/csv', buffer: Buffer.from(text) }); await page.locator('#use-file').click(); };
 /** The list or the ledger in one of its two forms. */
 const lookAt = (page, form) => page.locator('.switch').getByRole('button', { name: form, exact: true }).click();
 // The fundraiser and the donor are two tabs of one browser. The one in use has to be in front: a tab behind another one
@@ -147,8 +151,10 @@ async function path() {
   await figure(page, 'asked', '25');                                  // the list is there on the first visit, with the default of 25 asks
   assert.equal(await page.locator('.donor-card .tag.place').count(), 15, 'three large cards and a row of twelve; the others are one click away');
   assert.equal(await page.locator('#what-changed').count(), 0, 'nothing has been changed yet, so no change is reported');
+  assert.ok(await page.locator('#answers').isHidden(), 'the people come first: answers, costs and sources are one click away');
   await snap(page, 'first-visit');
   await look(page, 'first-page');
+  await openCosts(page);
   // An emptied list says what to do, and stays empty on the next visit: the demo donors come back only when asked for.
   await page.getByRole('button', { name: 'Clear' }).click();
   await page.getByRole('heading', { name: 'No donors yet' }).waitFor();
@@ -410,6 +416,7 @@ async function path() {
   await snap(page, 'appeal-link');
   await page.locator('#detail-dialog').getByRole('button', { name: 'Close' }).click();
   await row.getByRole('button', { name: 'See appeal' }).waitFor();
+  assert.equal(await row.locator('.c-n').innerText(), '–', 'the list goes on with the people still to write to');
 
   // 6. The donor, on a phone-sized screen.
   const phone = watch(await ctx.newPage());
@@ -479,7 +486,6 @@ async function path() {
   await page.reload();
   await row.locator('.badge.paid').getByText('Gave RM 50').waitFor();
   assert.equal(await rowsNow(), 31, 'the list is folded again, and the donor who answered stays in view under its top');
-  assert.ok(Number(await row.locator('.c-n').innerText()) > 100, 'with their real place on the list');
   await row.getByRole('button', { name: 'Judge Test Donor' }).click();
   await page.locator('#detail').getByText(/Gave today\. Nobody is asked again within 90 days of a gift/).waitFor();
   await clean(page, 'why dialog after a gift');
@@ -633,7 +639,7 @@ async function path() {
 
   // 13. Upload a CSV with day-first dates and one bad amount, then a file that is not a gift log.
   await page.goto(base);
-  await page.locator('#upload').setInputFiles({ name: 'gifts.csv', mimeType: 'text/csv', buffer: Buffer.from('donor_id,date,amount\nX1,01/06/2025,40\nX1,25/11/2025,RM 40.00\nX2,15/12/2024,15\nX3,not-a-date,9\nX4,01/02/2025,1e9\n') });
+  await upload(page, 'gifts.csv', 'donor_id,date,amount\nX1,01/06/2025,40\nX1,25/11/2025,RM 40.00\nX2,15/12/2024,15\nX3,not-a-date,9\nX4,01/02/2025,1e9\n');
   await page.getByText(/Read 3 gifts from 2 donors, using “donor_id” as the donor, “date” as the date and “amount” as the amount\. Dates read as day\/month\/year\. Skipped 2 rows: 1 × date not understood .* \(first on line 5\); 1 × amount is not a positive number \(first on line 6\)\. Kept the 1 donor you added by hand\./).waitFor();
   // No consent column: nobody from the file is asked until the fundraiser says, for the whole file, that they agreed.
   await page.getByText('This file has no column for permission to contact, so the app cannot tell who agreed. Nobody from it is asked until you confirm').waitFor();
@@ -677,7 +683,7 @@ async function path() {
   assert.equal(await page.locator('table.plan tbody tr').count(), 3, 'a bad file leaves the current list untouched: two donors from the file and the one typed by hand');
   await clean(page, 'after uploads');
   // Column names as a Malaysian spreadsheet might have them, a consent column, and an exact repeat.
-  await page.locator('#upload').setInputFiles({ name: 'derma.csv', mimeType: 'text/csv', buffer: Buffer.from('Nama Penderma,Tarikh Derma,Jumlah (RM),Izin\nAli,05/03/2025,40,ya\nAli,05/03/2025,40,ya\nSiti,11/04/2025,25,tidak\nMei,02/02/2025,60,\n') });
+  await upload(page, 'derma.csv', 'Nama Penderma,Tarikh Derma,Jumlah (RM),Izin\nAli,05/03/2025,40,ya\nAli,05/03/2025,40,ya\nSiti,11/04/2025,25,tidak\nMei,02/02/2025,60,\n');
   await page.getByText(/Read 4 gifts from 3 donors, using “Nama Penderma” as the donor, “Tarikh Derma” as the date and “Jumlah \(RM\)” as the amount/).waitFor();
   await page.getByText('1 row repeats another row exactly').waitFor();
   await page.getByText('Column “Izin” was read as permission to contact. 1 donor says no and 1 donor has no clear yes. They will not be asked.').waitFor();
@@ -688,7 +694,7 @@ async function path() {
   await page.locator('table.plan tbody tr', { hasText: 'Ali' }).locator('.badge.ask').waitFor();
   // Consent as yes, no, empty and unclear; one name on two IDs; an exact repeat; a date in the future; an amount of zero and one below it.
   const giftRows = 'A1,Aina,01/06/2025,40,yes\nA2,Aina,01/07/2025,50,yes\nA3,Ben,01/06/2025,40,no\nA4,Chong,01/06/2025,40,\nA5,Devi,01/06/2025,40,maybe\nA1,Aina,01/06/2025,40,yes\nA6,Eli,01/06/2099,40,yes\nA7,Fay,01/06/2025,0,yes\nA8,Gus,01/06/2025,-5,yes\n';
-  await page.locator('#upload').setInputFiles({ name: 'mixed.csv', mimeType: 'text/csv', buffer: Buffer.from('donor_id,name,date,amount,consent\n' + giftRows) });
+  await upload(page, 'mixed.csv', 'donor_id,name,date,amount,consent\n' + giftRows);
   await page.getByText(/Read 6 gifts from 5 donors, .*Skipped 3 rows: 1 × date is in the future \(first on line 8\); 2 × amount is not a positive number \(first on line 9\)\./).waitFor();
   await page.getByText('1 row repeats another row exactly').waitFor();
   await page.getByText('Column “consent” was read as permission to contact. 1 donor says no and 2 donors have no clear yes. They will not be asked.').waitFor();
@@ -706,7 +712,7 @@ async function path() {
   const [fileOfThree] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: /Download \d+ messages to send \(CSV\)/ }).click()]);
   const threeRows = (await readFile(await fileOfThree.path(), 'utf8')).replace(/^\uFEFF/, '').trim().split('\r\n');
   assert.ok(threeRows.filter((line) => /^A[12],Aina,/.test(line)).every((line) => /,yes in the gift log,\d{4}-/.test(line)) && threeRows.filter((line) => /^A[12],Aina,/.test(line)).length === 2, 'both Ainas are in the file, each on their own yes');
-  await page.locator('#upload').setInputFiles({ name: 'mixed-later.csv', mimeType: 'text/csv', buffer: Buffer.from('donor_id,name,date,amount,consent\n' + giftRows.replace('A1,Aina,01/06/2025,40,yes\nA2', 'A1,Aina,01/06/2025,40,no\nA2') + 'A1,Aina,01/12/2025,40,no\n') });
+  await upload(page, 'mixed-later.csv', 'donor_id,name,date,amount,consent\n' + giftRows.replace('A1,Aina,01/06/2025,40,yes\nA2', 'A1,Aina,01/06/2025,40,no\nA2') + 'A1,Aina,01/12/2025,40,no\n');
   await page.locator('#links-back').getByText('1 link made earlier for somebody who no longer has a yes on file was taken back.').waitFor();
   await page.locator('#stale-export').getByText(/has 1 row for somebody who must not be contacted now/).waitFor();
   await page.locator('table.plan tbody tr', { hasText: 'A1' }).locator('.badge.no_consent').waitFor();
@@ -720,6 +726,7 @@ async function path() {
   await page.getByLabel('Date of the gift').selectOption('1');
   await page.getByLabel('Amount', { exact: true }).selectOption('2');
   await page.getByRole('button', { name: 'Read the file with these columns' }).click();
+  await page.locator('#use-file').click();
   await page.getByText(/Read 2 gifts from 2 donors, using “c1” as the donor/).waitFor();
   assert.equal(await page.locator('#consent-record').count(), 1, 'a record of consent made for one file does not carry over to the next');
   assert.equal(await page.locator('#consent-back').count(), 0);
@@ -737,6 +744,7 @@ async function path() {
   await page.getByText('The column that says whether a donor may be contacted cannot also be the donor, the date or the amount.').waitFor();
   await page.locator('#col-consent').selectOption('3');
   await page.getByRole('button', { name: 'Read the file with these columns' }).click();
+  await page.locator('#use-file').click();
   await page.getByText(/Read 3 gifts from 3 donors, using “c1” as the donor/).waitFor();
   await page.getByText('Column “consent” was read as permission to contact. 1 donor says no and 1 donor has no clear yes. They will not be asked.').waitFor();
   await page.locator('table.plan tbody tr', { hasText: 'Yan' }).locator('.badge.no_consent').waitFor();
@@ -983,9 +991,13 @@ async function path() {
   assert.ok(sendList.length >= 20, `${sendList.length - 1} messages in the file`);
   assert.ok(sendList.slice(1).every((line) => /^D-\d{3},[^,]+,\d+\.00,(Oyen|Bella|Comel|Tompok),http[^,]+give\.html#t=[^,]+,"Hello [^,]+ [A-Z]\., thank you for your gift of RM /.test(line)), 'every row has a donor, an amount, an open bill, a link and a message that greets the donor by their whole name');
   assert.equal(await page.locator('.badge.ask').count(), 0, 'everyone to ask now shows as asked');
-  // Whoever answered "not this time" has a link too, and gets no message: the file is for people still to hear from.
+  // Three people gave, asked to be left alone or said "not this time", after the first of them. All four have a link, and
+  // none gets a message: the file is for people still to hear from. What the page counts is what the file holds.
   assert.ok(!sendList.slice(1).some((line) => line.startsWith(fourthRow.slice(5) + ',')), 'nobody who said “not this time” is in the file');
-  await page.locator('#bulk-aside').getByText('1 person has answered already and is not in the file.').waitFor();
+  await page.locator('#bulk-aside').getByText('4 people have answered already and are not in the file.').waitFor();
+  const inFile = sendList.length - 1, shown = async () => Number((await page.locator('#stat-asked b').innerText()).replace(/,/g, ''));
+  assert.equal(await shown(), inFile, 'the headcount is the number of rows in the file');
+  assert.match(flat(await page.locator('#top-line').innerText()), new RegExp(`^${inFile} people to write to · RM [\\d,]+–[\\d,]+ after costs · 25 places: ${inFile + 4} used \\(${inFile} not sent yet, 4 answered\\), 0 left$`));
   await clean(page, 'after preparing the month');
   await snap(page, 'month-prepared');
   await look(page, 'month', '#finder');
@@ -1160,42 +1172,56 @@ async function lookAround() {
   await visitor.locator('.band').getByRole('link', { name: 'Add a vet bill' }).click();
   await visitor.locator('#bill-dialog').getByLabel('Animal’s name').waitFor();
   await visitor.goBack();
-  // A donor page opened without a link offers an example: a real link for the first person on the list. The Back button
-  // returns to where the example was opened, and the first page has that person as asked.
+  // A donor page opened without a link offers an example with one fixed made-up donor. Looking at it asks nobody: no
+  // link is made, nothing is stored, and the list is as it was.
   await visitor.locator('.donor-card').first().waitFor();
   const firstName = await visitor.locator('.donor-card h4 button').first().innerText();
   await visitor.goto(base + 'give.html');
   await visitor.getByRole('link', { name: 'Open an example' }).click();
   await visitor.getByRole('heading', { name: /needs help with one vet bill/ }).waitFor();
-  await visitor.getByText(`Hello ${firstName}`).first().waitFor();
+  await visitor.getByText('Hello Aina Example').first().waitFor();
+  await visitor.locator('#example-note').getByText('This is an example.').waitFor();
   await pictures(visitor, 'the donor page of the example');
+  const stored = () => visitor.evaluate(() => JSON.stringify(Object.entries(localStorage).sort()));
+  const storedBefore = await stored();
+  await payAs(visitor, /^Give RM \d+$/);
+  await visitor.locator('#receipt-facts').getByText('assigned to the bill').waitFor();
+  await clean(visitor, 'the receipt of the example');
+  await visitor.reload();
+  await visitor.getByRole('heading', { name: 'Choose an amount' }).waitFor();
+  assert.equal(await visitor.getByText('Where your gift is now').count(), 0, 'the example starts again from the beginning');
+  await visitor.getByRole('button', { name: 'Not this time' }).click();
+  await visitor.getByText(/^You said “not this time”/).waitFor();
+  assert.equal(await stored(), storedBefore, 'the example leaves nothing behind in the browser');
   await visitor.goBack();
-  await visitor.getByText('These are the links made in this browser so far').waitFor();
-  assert.equal(new URL(visitor.url()).hash, '');
+  await visitor.getByText(/or open an example with a made-up donor/).waitFor();
   await visitor.goto(base);
-  await visitor.locator('#row-of-asked .donor-card', { hasText: firstName }).getByText(/^Asked \d+ \w+$/).waitFor();
-  assert.equal(await visitor.locator('#row-of-asked .donor-card').count(), 1);
-  // "What a donor sees" on the first page opens the same one: looking twice does not make a second appeal.
-  await visitor.getByRole('link', { name: 'What a donor sees' }).click();
-  await visitor.getByText(`Hello ${firstName}`).first().waitFor();
-  await visitor.goBack();
-  await visitor.locator('#row-of-asked .donor-card').first().waitFor();
-  assert.equal(await visitor.locator('#row-of-asked .donor-card').count(), 1);
+  await visitor.locator('#row-of-first .donor-card').first().waitFor();
+  assert.equal(await visitor.locator('#row-of-asked').count(), 0, 'nobody on the list counts as asked');
+  // "What a donor sees" on the first page opens the same example, and an old address of it still does.
+  await visitor.locator('.hero-home, main').getByRole('link', { name: 'What a donor sees' }).first().click();
+  await visitor.getByText('Hello Aina Example').first().waitFor();
+  await visitor.goto(base + 'index.html#example');
+  await visitor.getByText('Hello Aina Example').first().waitFor();
+  await visitor.goto(base + 'ledger.html');
+  await visitor.getByText('The ledger is empty').waitFor();
 
   // B. The list as cards: three people first, the rest of this month's in a row, those worth asking later, and those to
   //     leave alone by name. Every donor is in exactly one of the groups.
   await fresh(visitor, base);
   await visitor.locator('#row-of-first .donor-card').first().waitFor();
   const groups = async () => Object.fromEntries((await visitor.locator('#tabs button').allInnerTexts()).map((t) => /^(.+?) ([\d,]+)$/.exec(flat(t)).slice(1)));
-  assert.deepEqual(await groups(), { Everyone: '120', 'To ask': '24', Asked: '1', Later: '81', 'Leave alone': '14' });
-  assert.deepEqual((await visitor.locator('#row-of-first .tag').allInnerTexts()).map(flat), ['Place 2', 'Place 3', 'Place 4'], 'the person asked above is not suggested again');
+  assert.deepEqual(await groups(), { Everyone: '120', 'To ask': '25', Later: '81', 'Leave alone': '14' });
+  assert.deepEqual((await visitor.locator('#row-of-first .tag').allInnerTexts()).map(flat), ['Place 1', 'Place 2', 'Place 3']);
   assert.equal(await visitor.locator('#row-of-ask .donor-card').count(), 12);
   assert.equal(await visitor.locator('#leave .person').count(), 14);
   await clean(visitor, 'the list as cards');
   // The figures under the round signs count up when they first come into view, and stop on the true ones.
+  // The part is opened in the same breath as the watching starts: on a busy machine the count was over before anyone looked.
   const counted = await visitor.evaluate(async () => {
     const el = document.querySelector('#stat-donors b'), said = [];
     new MutationObserver(() => said.push(Number(el.textContent))).observe(el, { childList: true });
+    if (!document.querySelector('#costs').open) document.querySelector('#costs > summary').click();
     document.querySelector('#summary').scrollIntoView({ block: 'center' });
     await new Promise((r) => { const end = Date.now() + 5000, look = () => (said.at(-1) === 120 || Date.now() > end ? r() : setTimeout(look, 50)); look(); });
     return said;
@@ -1437,6 +1463,187 @@ async function realAnimals() {
   await ctx.close();
 }
 
+/** What an acceptance test of 2 January 2027 asked for, case by case (its numbers in brackets). */
+async function acceptance() {
+  // [U01] On a phone of 360 by 800, "See who to ask" lands on a person: who, what they gave, why them, for which animal, and the button, all in one window.
+  const ctx = await browser.newContext({ viewport: { width: 360, height: 800 }, deviceScaleFactor: Number(process.env.SHOT_SCALE ?? 1), locale: 'en-GB', timezoneId: 'Asia/Kuala_Lumpur', reducedMotion: 'reduce', acceptDownloads: true });
+  const p = watch(await ctx.newPage());
+  await p.goto(base);
+  await p.locator('.donor-card').first().waitFor();
+  await p.getByRole('link', { name: 'See who to ask' }).click();
+  await p.waitForFunction(() => document.querySelector('#h-list').getBoundingClientRect().top < 200);
+  await p.waitForTimeout(150);
+  const first = p.locator('.donor-card').first();
+  for (const [what, part] of [['the one line above the list', p.locator('#top-line')], ['the name', first.locator('h4')], ['what they gave', first.locator('.past')], ['the reason', first.locator('.why-ask')], ['the amount and the animal', first.locator('.ask-for')], ['the button', first.getByRole('button', { name: 'Create appeal' })]]) {
+    const box = await part.boundingBox();
+    assert.ok(box && box.y >= 0 && box.y + box.height <= 800, `${what} is on the first screen of the list on a phone: ${JSON.stringify(box)}`);
+  }
+  await fits(p, 'the list on a phone');
+  await view(p, 'list-phone');
+  // A range of money never parts at its dash.
+  const broken = async () => p.evaluate(() => [...document.querySelectorAll('.nb')].filter((el) => el.getClientRects().length > 1).map((el) => el.innerText));
+  assert.deepEqual(await broken(), []);
+  await p.setViewportSize({ width: 1280, height: 900 });
+  await openCosts(p);
+
+  // [U03, U07] An amount of one's own is kept through a failed payment, a step back and the gift to the platform.
+  await p.getByRole('button', { name: 'Create appeal' }).first().click();
+  await p.locator('#what-is-sent').getByText(/^Nothing is sent anywhere: the link is made in this browser\. It carries the donor number D-\d+, the bill and the suggested amounts\.$/).waitFor();
+  await p.locator('#bill-pick .answer', { hasText: 'Kopi' }).click();
+  await p.getByRole('button', { name: 'Create link' }).click();
+  await p.getByText('Appeal link ready').waitFor();
+  const url = (await p.locator('.linkbox').innerText()).trim(), donor = watch(await ctx.newPage());
+  await donor.setViewportSize({ width: 360, height: 800 });
+  await donor.goto(url);
+  const own = donor.getByLabel('Other amount in RM'), tip = donor.getByLabel(/Add RM 2 for the platform/);
+  await own.fill('73');
+  await donor.getByRole('button', { name: 'Give RM 73' }).waitFor();
+  await tip.check();
+  await donor.waitForTimeout(1000);
+  await donor.getByRole('button', { name: 'Give RM 75' }).click();
+  await donor.getByRole('button', { name: 'Simulate: payment failed' }).click();
+  await donor.getByText('The payment did not go through. Nothing was taken. You can try again.').waitFor();
+  assert.deepEqual([await own.inputValue(), await tip.isChecked()], ['73', true], 'the amount and the gift to the platform are as they were');
+  await donor.getByRole('button', { name: 'Give RM 75' }).click();
+  await donor.getByRole('button', { name: 'Go back and change the amount' }).click();
+  await donor.getByText('That payment was cancelled. Nothing was taken.').waitFor();
+  assert.deepEqual([await own.inputValue(), await tip.isChecked()], ['73', true]);
+  await tip.uncheck();
+  await donor.getByRole('button', { name: 'Give RM 73' }).waitFor();
+  await clean(donor, 'the amount after a failed payment');
+  await snap(donor, 'amount-kept');
+  // The same after a reload in the middle of a checkout.
+  await donor.getByRole('button', { name: 'Give RM 73' }).click();
+  await donor.getByText('Sandbox: there is no bank').waitFor();
+  await donor.reload();
+  await donor.getByRole('button', { name: 'Go back and change the amount' }).click();
+  await donor.getByRole('button', { name: 'Give RM 73' }).waitFor();
+  assert.equal(await own.inputValue(), '73');
+  // While this donor is choosing, somebody else pays for part of the bill. An amount typed in stays. "Cover the rest" is another amount now, so it is taken back and asked again.
+  await p.bringToFront();
+  await p.locator('#detail-dialog').getByRole('button', { name: 'Close' }).click();
+  await p.getByRole('button', { name: 'Create appeal' }).first().click();
+  await p.locator('#bill-pick .answer', { hasText: 'Kopi' }).click();
+  await p.getByRole('button', { name: 'Create link' }).click();
+  await p.getByText('Appeal link ready').waitFor();
+  const url2 = (await p.locator('.linkbox').innerText()).trim(), other = watch(await ctx.newPage());
+  await p.locator('#detail-dialog').getByRole('button', { name: 'Close' }).click();
+  await p.evaluate(() => { for (const k of Object.keys(localStorage)) if (/limit|attempt/.test(k)) localStorage.removeItem(k); });
+  await other.goto(url2);
+  await other.getByLabel('Other amount in RM').fill('40');
+  await payAs(other, 'Give RM 40', { wait: 1000 });
+  await donor.bringToFront();
+  await donor.locator('#bill-changed').waitFor();
+  assert.equal(await own.inputValue(), '73', 'an amount typed in is never replaced');
+  await donor.getByRole('button', { name: /covers the rest of the bill/ }).click();
+  const cover = await donor.locator('.cta').innerText();
+  await other.bringToFront();
+  await fresh(other, url2);
+  await other.getByLabel('Other amount in RM').fill('25');
+  await payAs(other, 'Give RM 25', { wait: 1000 });
+  await donor.bringToFront();
+  await donor.locator('#amount-note').waitFor();
+  assert.ok(await donor.locator('.cta').isDisabled(), `“${cover}” is not silently turned into another amount`);
+  await donor.getByRole('button', { name: /covers the rest of the bill/ }).click();
+  assert.ok(await donor.locator('.cta').isEnabled());
+  assert.equal(await donor.locator('#amount-note').count(), 0, 'once they have chosen, nobody is told to choose again');
+  assert.notEqual(await donor.locator('.cta').innerText(), cover);
+  await clean(donor, 'after the bill changed');
+  await snap(donor, 'bill-changed');
+
+  // [donor page] The two ways to say no are two large rows that say what they do.
+  const says = donor.locator('.optout button');
+  assert.equal(await says.count(), 2);
+  for (const box of await says.evaluateAll((all) => all.map((el) => { const r = el.getBoundingClientRect(); return [r.width, r.height]; }))) assert.ok(box[0] >= 280 && box[1] >= 44, 'a finger finds it: ' + box);
+  assert.notEqual(await says.nth(0).innerText(), await says.nth(1).innerText());
+
+  // [U08, U12] The words to send are on the organisation's screen when the donor says "not this time": they go away at once, and the request can only be read.
+  await p.bringToFront();
+  await p.locator('#row-of-asked .donor-card', { hasText: 'Link made' }).getByRole('button', { name: 'See appeal' }).click();
+  await p.getByRole('button', { name: 'Copy message' }).waitFor();
+  const shownLink = (await p.locator('.linkbox').innerText()).trim();
+  await donor.bringToFront();
+  await fresh(donor, shownLink);
+  await donor.getByRole('button', { name: 'Not this time' }).click();
+  await donor.getByText(/^You said “not this time”/).waitFor();
+  await p.bringToFront();
+  await p.locator('#ask-closed').getByText('This person said “not this time”.').waitFor();
+  assert.equal(await p.locator('#detail').getByRole('button', { name: /^Copy/ }).count() + await p.locator('#detail .msgbox').count() + await p.locator('#detail .linkbox').count(), 0, 'nothing is left to copy or to send');
+  assert.match(flat(await p.locator('#ask-steps').innerText()), /^Link made .+ Message not marked as sent Answer not this time, .+$/);
+  await clean(p, 'a closed request');
+  await view(p, 'request-closed');
+  await p.locator('#detail-dialog').getByRole('button', { name: 'Close' }).click();
+
+  // The same when the dialog is the one that has just made the link.
+  await p.getByRole('button', { name: 'Create appeal' }).first().click();
+  await p.getByRole('button', { name: 'Create link' }).click();
+  await p.getByRole('button', { name: 'Copy message' }).waitFor();
+  const justMade = (await p.locator('.linkbox').innerText()).trim();
+  await donor.bringToFront();
+  await fresh(donor, justMade);
+  await donor.getByRole('button', { name: 'Don’t ask me again' }).click();
+  await donor.getByText('You asked not to be contacted again, and that is on record.').waitFor();
+  await p.bringToFront();
+  await p.locator('#ask-closed').getByText('This person asked not to be contacted again.').waitFor();
+  assert.equal(await p.locator('#detail').getByRole('button', { name: /^Copy/ }).count(), 0);
+  await p.locator('#detail-dialog').getByRole('button', { name: 'Close' }).click();
+
+  // [U09] One list: the headcount, the cards, the filter and the file agree, and nobody moves up because somebody answered.
+  const headcount = async () => Number(await p.locator('#stat-asked b').innerText());
+  assert.equal(await headcount(), 22, 'of 25 places, three are used by people who have answered');
+  assert.match(flat(await p.locator('#tab-ask').innerText()), /^To ask 22$/);
+  assert.match(flat(await p.locator('#top-line').innerText()), /25 places: 3 used \(3 answered\), 22 left$/);
+  assert.equal(await p.locator('#row-of-first .tag').first().innerText().then(flat), 'Place 1');
+
+  // [U06] The totals of a person go up to today; what the model read is said beside them, with its own end.
+  const answered = p.locator('#row-of-asked .donor-card', { has: p.locator('.tag.gave') }).first();
+  await answered.locator('h4 button').click();
+  const facts = flat(await p.locator('#detail').innerText()), model = flat(await p.locator('#model-read').innerText());
+  const all = /Gifts up to today (\d+)/.exec(facts), read = /^What the model read: (\d+) gifts?, /.exec(model);
+  assert.ok(all && read, facts + ' | ' + model);
+  assert.equal(Number(all[1]), Number(read[1]) + 2, 'the two gifts of today are in the person’s totals and not in what the model read');
+  await clean(p, 'a person with gifts of today');
+  await view(p, 'totals');
+  await p.locator('#detail-dialog').getByRole('button', { name: 'Close' }).click();
+
+  // [CSV] A sample file to start from. It is shown before it is used, and cancelling leaves the list as it was.
+  const [sample] = await Promise.all([p.waitForEvent('download'), p.locator('#sample-file').click()]);
+  const text = await readFile(await sample.path(), 'utf8');
+  assert.match(text, /^\uFEFFdonor_id,date,amount,consent\r\n/);
+  await p.locator('#upload').setInputFiles({ name: 'sample.csv', mimeType: 'text/csv', buffer: Buffer.from(text) });
+  await p.locator('#file-preview').getByText('“sample.csv” holds 8 gifts from 6 donors.').waitFor();
+  await p.locator('#file-preview').getByText('Nothing has changed yet.').waitFor();
+  assert.deepEqual((await p.locator('#file-preview th .rule-tag').allInnerTexts()), ['donor', 'date', 'amount', 'may we ask?']);
+  assert.equal(await headcount(), 22, 'the list is untouched');
+  await clean(p, 'the preview of a file');
+  await view(p, 'file-preview');
+  await p.locator('#drop-file').click();
+  assert.equal(await p.locator('#file-preview').count(), 0);
+  assert.equal(await headcount(), 22);
+  // [C04, C05, C06] A "no" on a row without a usable amount counts, and a row that fell apart sets its donor aside.
+  await upload(p, 'no.csv', 'donor_id,date,amount,consent\nA,2025-05-01,50,yes\nA,2025-09-01,0,no\nB,2025-05-01,50,yes\nB,2025-09-01,1,234,no\nC,2025-05-01,50,yes\n');
+  await p.locator('#held-donors').getByText('1 donor is set aside, because a row that names them could not be read safely and a “no” may be lost in it.').waitFor();
+  assert.equal(await headcount(), 1, 'only the third donor may be asked');
+  await lookAt(p, 'Table');
+  for (const id of ['A', 'B']) await p.locator('#row-' + id).locator('.badge.no_consent').waitFor();
+  await p.locator('#row-C').locator('.badge.ask').waitFor();
+  await ctx.close();
+
+  // [model page] Demo donors made on another day show other figures than today's. The page says so and offers fresh ones, and leaves a person's own file alone.
+  const old = await browser.newContext({ timezoneId: 'Asia/Kuala_Lumpur', locale: 'en-GB', reducedMotion: 'reduce' }), q = watch(await old.newPage());
+  await q.clock.setFixedTime(new Date('2026-12-30T04:00:00Z'));
+  await q.goto(base);
+  await q.locator('.donor-card').first().waitFor();
+  assert.equal(await q.locator('#old-demo').count(), 0);
+  await q.clock.setFixedTime(new Date('2027-01-02T04:00:00Z'));
+  await q.reload();
+  await q.locator('#old-demo').waitFor();
+  await q.locator('#fresh-demo').click();
+  await q.waitForFunction(() => !document.querySelector('#old-demo') && document.querySelector('.donor-card'));
+  await clean(q, 'fresh demo donors');
+  await old.close();
+}
+
 async function withoutModel() {
   // 19. The model file fails to load: the page falls back to the hand rule instead of breaking.
   const offline = await browser.newContext({ reducedMotion: 'reduce' });
@@ -1446,6 +1653,7 @@ async function withoutModel() {
   await p2.getByRole('button', { name: 'Load demo donor file' }).click();
   await p2.getByText('The model could not be loaded').waitFor();
   await figure(p2, 'asked', '25');
+  await openCosts(p2);
   assert.match(flat(await p2.locator('#stat-expected').innerText()), /^– expected from these asks needs the model, which could not be loaded$/);
   assert.equal(await p2.locator('.donor-card .facts dt', { hasText: 'chance of a gift' }).count(), 0, 'no card shows a chance nobody worked out');
   await clean(p2, 'no model');
@@ -1504,11 +1712,16 @@ async function aMonthLater() {
   await lookAt(desk, 'Table');
   const toAskRows = desk.locator('table.plan tbody tr', { has: desk.getByRole('button', { name: 'Create appeal' }) });
   const firstRow = '#' + await toAskRows.nth(0).getAttribute('id'), secondRow = '#' + await toAskRows.nth(1).getAttribute('id');
-  const makeLink = async (row) => {
+  const makeLink = async (row, sent) => {
     await desk.locator(row).getByRole('button', { name: 'Create appeal' }).click();
     await desk.getByRole('button', { name: 'Create link' }).click();
     await desk.getByText('Appeal link ready').waitFor();
     const url = (await desk.locator('.linkbox').innerText()).trim();
+    if (sent) {                                                         // once its message is out, its words are not offered a second time
+      await desk.getByRole('button', { name: 'I have sent it' }).click();
+      await desk.locator('#ask-closed').getByText('Its message is marked as sent.').waitFor();
+      assert.equal(await desk.locator('#detail').getByRole('button', { name: /^Copy/ }).count(), 0);
+    }
     await desk.locator('#detail-dialog').getByRole('button', { name: 'Close' }).click();
     return url;
   };
@@ -1550,7 +1763,7 @@ async function aMonthLater() {
   await desk.goto(base);
 
   // A second person is asked and says "not this time". The file of messages holds the one person still to hear from.
-  const secondLink = await makeLink(secondRow);
+  const secondLink = await makeLink(secondRow, true);
   await fresh(hand, secondLink);
   await hand.getByRole('button', { name: 'Not this time' }).click();
   await hand.getByText(/^You said “not this time”, and that is on record/).waitFor();
@@ -1562,11 +1775,20 @@ async function aMonthLater() {
   assert.equal(before.length, 1);
   assert.ok(before[0].startsWith(firstRow.slice(5) + ',') && before[0].includes(firstLink), 'the one message is for the person who has not answered, with their link');
   await desk.locator('#still-running').getByText(/^2 are still within their 30 days, with 0 gifts so far\./).waitFor();
+  // Only the person knows whether those messages went out. Once they say so, the file has nobody left.
+  await desk.locator('#downloaded-sent').click();
+  await desk.getByText('Marked 1 link as sent.').waitFor();
+  assert.equal(await desk.locator('#bulk-download').count(), 0);
+  // A third link is made and its message never goes out.
+  const thirdRow = '#' + await toAskRows.nth(0).getAttribute('id');
+  await makeLink(thirdRow);
 
   // Thirty-one days on. Both asks are over: counted, not sent again, and both people can be asked like anybody else.
   await later.clock.setFixedTime(new Date(T0 + 31 * DAY));
   await desk.reload();
-  await desk.locator('#self-check').getByText(/2 appeals made in this browser\. 2 have run their 30 days: 0 gifts\./).waitFor();
+  await desk.locator('#self-check').getByText(/^3 appeals made in this browser\. 2 links were sent and have run their 30 days: 0 gifts\./).waitFor();
+  // The one that never went out says nothing about how people answer: it is not counted as “no gift”.
+  await desk.locator('#never-sent').getByText('1 finished link was never marked as sent, with 0 gifts, and is left out.').waitFor();
   assert.equal(await desk.locator('#still-running').count(), 0);
   assert.equal(await desk.locator('#bulk-download').count(), 0, 'no file is offered for links that have run out');
   assert.equal(await desk.locator('.badge.skipped').count(), 0, 'an old “not this time” does not mark the person for ever');
@@ -1593,8 +1815,13 @@ async function aMonthLater() {
 }
 
 try {
-  // Five visitors with a browser profile each. None needs anything another one does, so they go at the same time.
-  await Promise.all([path(), lookAround(), realAnimals(), withoutModel(), earlyMorning().then(aMonthLater)]);
+  // Six visitors with a browser profile each. None needs anything another one does, so they go at the same time.
+  // Each goes as far as it can, so that one run names everything that is broken.
+  const parts = { path, acceptance, lookAround, realAnimals, withoutModel, clock: () => earlyMorning().then(aMonthLater) }, only = (process.env.ONLY || Object.keys(parts).join()).split(',');
+  assert.ok(only.every((name) => parts[name]), `ONLY can name ${Object.keys(parts).join(', ')}`);
+  const went = await Promise.allSettled(Object.entries(parts).filter(([name]) => only.includes(name)).map(([, part]) => part())), broken = went.filter((r) => r.status === 'rejected');
+  for (const r of broken.slice(1)) console.error('also broken:', r.reason);
+  if (broken.length) throw broken[0].reason;
   assert.deepEqual(errors.filter((e) => !/model\.json|ERR_FAILED/.test(e)), [], 'no script errors');
   console.log('e2e: all steps passed');
 } catch (err) {

@@ -204,7 +204,7 @@ function chooser(message) {
   const tipBox = h('input', { type: 'checkbox', id: 'tip', checked: tipOn });
   tipBox.onchange = () => { tipOn = tipBox.checked; chooser(); $('#tip')?.focus({ preventScroll: true }); };
   /** The donor's own doing: it is written down, and holds until they change it. */
-  const choose = (o, text) => { draft = { kind: o.kind, sen: o.sen, text, left }; pick(draft); };
+  const choose = (o, text) => { draft = { kind: o.kind, sen: o.sen, text, left }; $('#amount-note')?.remove(); pick(draft); };
   /** What to show as chosen when the form is drawn: what the donor chose before, and never another sum in its place without a word. */
   function kept() {
     if (!draft) return start;

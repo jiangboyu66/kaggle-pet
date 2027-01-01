@@ -408,6 +408,49 @@ try {
   assert.equal(check.ok, true, 'the whole chain still checks out in the browser');
   await clean(phone, 'after a lost answer');
 
+  // 12b. A gift log that tells people apart by e-mail address. The address stays in this browser: the server and the link
+  //      get a random number for it, the page says so before the link is made, and the answer still finds its person.
+  const sent = [], note = (r) => { if (r.url().startsWith(api) && r.method() === 'POST') sent.push(r.postData() ?? ''); };
+  page.on('request', note);
+  await page.goto(base);
+  await page.locator('#upload').setInputFiles({ name: 'by-email.csv', mimeType: 'text/csv', buffer: Buffer.from('email,name,date,amount,consent\naina.test@example.org,Aina Test,2026-05-01,50,yes\nben.test@example.org,Ben Test,2026-04-01,30,yes\n') });
+  await page.locator('#use-file').click();
+  await lookAt(page, 'Table');
+  const aina = page.locator('table.plan tbody tr', { hasText: 'Aina Test' });
+  await aina.getByRole('button', { name: 'Create appeal' }).click();
+  await page.locator('#what-is-sent').getByText(/^What is sent to the demo’s server: a random number in place of the donor’s ID, which stays in this browser, the name to greet them by \(Aina Test\), their last gift \(RM 50 in May 2026\), the bill, the suggested amounts and which price list applies\./).waitFor();
+  await page.getByRole('button', { name: 'Create link' }).click();
+  await page.getByText('Appeal link ready').waitFor();
+  const link3 = (await page.locator('.linkbox').innerText()).trim();
+  assert.ok(sent.some((body) => /"donorId":"d_[a-z0-9]+"/.test(body)), 'the link was asked for under a random number: ' + sent.join(' | ').slice(0, 300));
+  assert.ok(!sent.some((body) => /example\.org|@/.test(body)) && !/example\.org|@/.test(Buffer.from(link3.split('#t=')[1].split('.')[0], 'base64url').toString()), 'no e-mail address goes to the server or into the link');
+  await clean(page, 'the appeal for somebody known by an e-mail address');
+  await phone.goto('about:blank'); await phone.goto(link3);
+  await phone.getByText(/^Hello Aina Test\. Thank you for your gift of RM 50 in May 2026\.$/).waitFor();
+  await phone.getByRole('button', { name: 'Not this time' }).click();
+  await phone.getByText('You said “not this time”, and that is on record').waitFor();
+  // The words to send were still on the fundraiser's screen. They go away by themselves, and the request can only be read.
+  await page.locator('#ask-closed').getByText('This person said “not this time”.').waitFor({ timeout: POLL });
+  assert.equal(await page.locator('#detail').getByRole('button', { name: /^Copy/ }).count(), 0);
+  await page.locator('#detail-dialog').getByRole('button', { name: 'Close' }).click();
+  await aina.locator('.badge.skipped').waitFor();
+  await page.goto(base + 'ledger.html');
+  await page.locator('#entries tbody tr', { hasText: 'Aina' }).first().waitFor({ timeout: POLL });
+  assert.equal(await page.getByText(/\bd_[a-z0-9]{6,}/).count(), 0, 'the ledger page names people as the gift log does, not by the number made for the server');
+
+  // 12c. The example is made up and stays on the page: the server hears nothing of it.
+  const quiet = watch(await desk.newPage()), heard = [];
+  quiet.on('request', (r) => { if (r.url().startsWith(api)) heard.push(r.method() + ' ' + r.url()); });
+  await quiet.goto(base + 'give.html#example');
+  await quiet.getByText('Hello Aina Example').first().waitFor();
+  await quiet.waitForTimeout(1200);
+  await quiet.getByRole('button', { name: /^Give RM / }).click();
+  await quiet.getByRole('button', { name: 'Simulate: payment succeeded' }).click();
+  await quiet.locator('#receipt-facts').getByText('assigned to the bill').waitFor();
+  assert.deepEqual(heard, [], 'the example makes no request to the server');
+  await clean(quiet, 'the example, with a server configured');
+  await quiet.close();
+
   // The page that explains the demo says which mode it is in, and what a server does and does not protect.
   await page.goto(base + 'about.html');
   await page.getByText('This page is running in server mode: the ledger is kept in a database on a server').waitFor();
