@@ -1,6 +1,6 @@
-import { frame, h, $, fill, rm, pct, store, settings, preset, today, todayMonth, localDate, loadModel, fail, ruleTag, ledger, allBills, closeStalePledges, onLedgerChange, serverMode, syncLedger } from '../app.js';
+import { frame, h, $, fill, rm, pct, store, settings, preset, today, todayMonth, localDate, loadModel, fail, ruleTag, ledger, allBills, closeStalePledges, onLedgerChange, outsideIds, serverMode, syncLedger } from '../app.js';
 import { isDown } from '../remote.js';
-import { makeAppeals, withdrawAppeals, startAdminSync, keepAppeals, recoverAppeals, APPEAL_DAYS } from '../gateway.js';
+import { makeAppeals, withdrawAppeals, startAdminSync, keepAppeals, markSent, recoverAppeals, APPEAL_DAYS } from '../gateway.js';
 import { planAsks, shareAsks, modelBeatsRule, responseLevel, ownResponse, fitLadder, causedByAsks, CHANNELS, FEE_PRESETS, RAIL_SHORT, TOO_RECENT_DAYS, LEVEL_MIN_ASKS } from '../core/rules.js';
 import { median } from '../core/model.js';
 import { parseGiftLog, EARLIEST_YEAR } from '../core/csv.js';
@@ -14,7 +14,7 @@ import { deskMenu } from './menu.js';
 import { shelf } from './shelf.js';
 import { calm, circles, face, plural, switcher } from './parts.js';
 import { answers, quiz, tick } from './quiz.js';
-import { DECISION, donorCard, donorName, lastGift, monthName, outcome, dayOf } from './donor-cards.js';
+import { DECISION, donorCard, donorName, lastGift, monthName, outcome } from './donor-cards.js';
 
 frame('index.html', { menu: deskMenu('index.html') });
 // How much of a long list is drawn at once: cards in a row, cards or names after "See all", and lines of the table. More come on request.
@@ -57,18 +57,24 @@ const consentUnsaid = (d) => d.consent === undefined && !d.synthetic;
  * Where the file has no consent column, its donors are asked only once the fundraiser has confirmed, for the whole file, that they agreed.
  */
 function donorsNow() {
-  const entries = ledger.entries(), viaApp = Ledger.giftsByDonor(entries), gone = Ledger.optedOut(entries), fileConsent = !!settings().fileConsent;
+  const entries = ledger.entries(), viaApp = Ledger.giftsByDonor(entries), gone = Ledger.optedOut(entries), fileConsent = !!settings().fileConsent, outside = outsideIds([]);
   return donors().map((d0) => {
     const d = consentUnsaid(d0) ? { ...d0, consent: fileConsent ? true : null } : d0;
-    const extra = (viaApp.get(d.id) ?? []).map((g) => { const at = new Date(g.at); return { month: monthIndex(at), amount: g.amountSen / 100, date: localDate(at), viaApp: true }; });
-    return extra.length || gone.has(d.id) ? { ...d, gifts: [...d.gifts, ...extra], optedOut: d.optedOut || gone.has(d.id) } : d;
+    // The ledger knows a donor by the number used outside this browser. Links from before there was one carry the id itself.
+    const number = outside(d.id), optedOut = gone.has(number) || gone.has(d.id);
+    const extra = [...(viaApp.get(number) ?? []), ...(number === d.id ? [] : viaApp.get(d.id) ?? [])].map((g) => { const at = new Date(g.at); return { month: monthIndex(at), amount: g.amountSen / 100, date: localDate(at), viaApp: true }; });
+    return extra.length || optedOut ? { ...d, gifts: [...d.gifts, ...extra], optedOut: d.optedOut || optedOut } : d;
   });
 }
 
-/** The median of the donors' average gifts in the file. 0 for an empty file. */
+/**
+ * The median of the donors' average gifts, over the people who may be contacted: what somebody gave who must be left
+ * alone moves no figure for anybody else. Where the file says of nobody that they may be, it is the median of them all.
+ * 0 for an empty file.
+ */
 function fileMedianGift(list) {
-  const now = todayMonth();
-  return median(list.map((d) => { const g = d.gifts.filter((x) => x.month < now); return g.length ? g.reduce((t, x) => t + x.amount, 0) / g.length : NaN; }));
+  const now = todayMonth(), may = list.filter((d) => d.consent !== false && d.consent !== null && !d.optedOut);
+  return median((may.length ? may : list).map((d) => { const g = d.gifts.filter((x) => x.month < now); return g.length ? g.reduce((t, x) => t + x.amount, 0) / g.length : NaN; }));
 }
 
 /** The figure the model is rescaled by: the file's own median, unless the person set one. */
@@ -146,6 +152,7 @@ function setupControls() {
   $('#load-demo').onclick = () => loadDemo();
   $('#clear-donors').onclick = () => { highlightId = null; setDonors([], 'Gift log cleared.'); };
   $('#upload-btn').onclick = () => $('#upload').click();
+  $('#sample-file').onclick = () => saveFile('second-gift-sample.csv', sampleFile());
   $('#upload').onchange = async (e) => {
     const file = e.target.files[0];
     e.target.value = '';
@@ -158,8 +165,22 @@ function setupControls() {
 
 const uploadProblem = (...content) => fill($('#log-status'), h('div', { class: 'note bad', role: 'alert' }, content));
 
+/** A small gift log with made-up rows: every column the app reads, both ways of writing a date, a no and an empty cell for consent. */
+function sampleFile() {
+  const ago = (days) => localDate(new Date(Date.now() - days * DAY)), turned = (date) => date.split('-').reverse().join('/');
+  const rows = [['T-001', 400, '50.00', 'yes'], ['T-001', 215, '50.00', 'yes'], ['T-002', 310, '"1,200.00"', 'yes'], ['T-003', 260, '20.00', 'no'], ['T-004', 190, '30.00', ''], ['T-005', 520, '100.00', 'yes'], ['T-005', 150, '80.00', 'yes'], ['T-006', 30, '25.00', 'yes']];
+  return ['donor_id,date,amount,consent', ...rows.map(([id, days, amount, yes], i) => [id, i % 2 ? turned(ago(days)) : ago(days), amount, yes].join(','))].join('\r\n') + '\r\n';
+}
+/** Hands the person a file made on this page. */
+function saveFile(name, text) {
+  const link = h('a', { href: URL.createObjectURL(new Blob(['\uFEFF' + text], { type: 'text/csv' })), download: name });
+  document.body.append(link); link.click(); link.remove();
+  setTimeout(() => URL.revokeObjectURL(link.href), 10_000);
+}
+
+/** Reads a file and shows what the app makes of it. The list stays as it is until the person says to use the file. */
 function readGiftLog(name, text, columns) {
-  const r = parseGiftLog(text, { todayMonth: todayMonth(), ...columns });
+  const r = parseGiftLog(text, { today: today(), ...columns });
   if (r.needColumns) return void askColumns(name, text, r);
   if (r.error) return void uploadProblem(`Could not read “${name}”. ${r.error}`);
   const reasons = Object.entries(r.skippedBy).map(([why, x]) => `${x.count.toLocaleString('en')} × ${why} (first on line ${x.firstLine})`).join('; ');
@@ -172,15 +193,30 @@ function readGiftLog(name, text, columns) {
   const extra = [
     r.whoIsName ? h('div', { class: 'note warn', id: 'who-is-name' }, `People in this file can only be told apart by “${r.columns.who}”, so two people with the same name are counted as one donor. If your records have a donor number, an email address or a phone number, add that column and load the file again.`) : null,
     r.respelled ? h('div', { class: 'note info', id: 'respelled' }, `${plural(r.respelled, 'donor is', 'donors are')} written in more than one way in “${r.columns.who}” (capitals, spaces or +60). ${r.respelled === 1 ? 'Their gifts were put together, so they are' : 'Their gifts were put together, so each of them is'} asked once at most, and a no in one place holds for all.`) : null,
+    r.held ? h('div', { class: 'note warn', id: 'held-donors' }, `${plural(r.held, 'donor is', 'donors are')} set aside, because a row that names ${r.held === 1 ? 'them' : 'one of them'} could not be read safely and a “no” may be lost in it. Most often an amount like 1,234 stands there without quotation marks. Correct the row and load the file again; until then ${r.held === 1 ? 'this person is' : 'these people are'} not asked.`) : null,
+    r.noDay ? h('div', { class: 'note info', id: 'no-day' }, `${plural(r.noDay, 'gift has', 'gifts have')} a month and no day. ${r.noDay === 1 ? 'It is' : 'Each is'} counted as given on the last day of that month, so that nobody is asked again before ${TOO_RECENT_DAYS} days have passed for certain.`) : null,
     r.repeatedRows ? h('div', { class: 'note warn' }, `${plural(r.repeatedRows, 'row repeats', 'rows repeat')} another row exactly (same donor, date and amount). They were kept. If they are double entries, remove them from the file and load it again.`) : null,
     r.columns.consent
       ? h('div', { class: 'note info' }, `Column “${r.columns.consent}” was read as permission to contact. ${consentLine}`)
       : h('div', { class: 'note warn' }, 'This file has no column for permission to contact, so the app cannot tell who agreed. Nobody from it is asked until you confirm, above the list, that they did. Or add a column named “consent” with yes or no and load the file again.'),
   ];
+  const used = `using “${r.columns.who}” as the donor, “${r.columns.when}” as the date and “${r.columns.amount}” as the amount.${order}${skipped}`;
+  const { header, rows, at } = r.preview, role = { [at.who]: 'donor', [at.when]: 'date', [at.amount]: 'amount', [at.consent]: 'may we ask?' };
+  const use = h('button', { class: 'primary', id: 'use-file', type: 'button', onclick: () => useGiftLog(r, `Read ${plural(r.rows, 'gift')} from ${plural(r.donors.length, 'donor')}, ${used}`, extra) }, 'Use this file');
+  fill($('#log-status'), h('div', { class: 'note info', id: 'file-preview' },
+    h('p', {}, h('strong', {}, `“${name}” holds ${plural(r.rows, 'gift')} from ${plural(r.donors.length, 'donor')}. `), 'Nothing has changed yet. ', `It would be read ${used}`),
+    h('div', { class: 'table-wrap', tabindex: 0, role: 'group', 'aria-label': 'The first rows of the file' }, h('table', { class: 'beside' },
+      h('thead', {}, h('tr', {}, header.map((title, i) => h('th', {}, title || '(no name)', role[i] ? h('span', { class: 'rule-tag' }, role[i]) : null)))),
+      h('tbody', {}, rows.map((cells) => h('tr', {}, header.map((_, i) => h('td', {}, cells[i] ?? ''))))))),
+    h('div', { class: 'row', style: 'margin-top:.8rem' }, use, h('button', { type: 'button', id: 'drop-file', onclick: () => { fill($('#log-status')); $('#upload-btn').focus(); } }, 'Cancel'), donors().length ? h('span', { class: 'small muted' }, 'It takes the place of the list you see now. Donors you typed in by hand stay.') : null)), extra);
+  use.focus({ preventScroll: true });
+}
+
+function useGiftLog(r, message, extra) {
   highlightId = null;
-  setDonors(r.donors, `Read ${plural(r.rows, 'gift')} from ${plural(r.donors.length, 'donor')}, using “${r.columns.who}” as the donor, “${r.columns.when}” as the date and “${r.columns.amount}” as the amount.${order}${skipped}`, extra);
+  setDonors(r.donors, message, extra);
   // Somebody who had a link and no longer has a yes on file: the link is taken back, unless they have used it. A message file made before is then out of date, and the list says so.
-  const noLonger = new Set(r.donors.filter((d) => d.consent === false || d.consent === null).map((d) => d.id)), ids = appeals().filter((a) => noLonger.has(a.donorId)).map((a) => a.appealId);
+  const noLonger = new Set([...r.donors.filter((d) => d.consent === false || d.consent === null).map((d) => d.id), ...(r.refusedOnly ?? [])]), ids = appeals().filter((a) => noLonger.has(a.donorId)).map((a) => a.appealId);
   if (ids.length) withdrawAppeals(ids).then((n) => {
     render();
     if (n) $('#log-status').append(h('div', { class: 'note info', id: 'links-back' }, `${plural(n, 'link')} made earlier for ${n === 1 ? 'somebody' : 'people'} who no longer ${n === 1 ? 'has' : 'have'} a yes on file ${n === 1 ? 'was' : 'were'} taken back.`));
@@ -274,6 +310,7 @@ function setupDonorDialog() {
 function loadDemo(firstVisit = false) {
   highlightId = null;
   const list = demoDonors(todayMonth(), today()), no = list.filter((d) => d.consent === false).length, unclear = list.filter((d) => d.consent === null).length;
+  store.set('demo-loaded', today());
   setDonors(list, `${firstVisit ? `${list.length} made-up donors are on the list already, so there is something to try straight away.` : `Loaded ${list.length} synthetic donors. They are made up, for trying the flow.`} As in a real file, ${plural(no, 'donor says', 'donors say')} no to being contacted and ${plural(unclear, 'has', 'have')} no clear yes: they are left alone.`);
 }
 
@@ -286,12 +323,12 @@ const namesOf = (rows, most = 6) => {
 /** Compares the plan with the one drawn before the person's last change. */
 function noteChange(plan) {
   if (before && lastAction) {
-    const asked = plan.filter((r) => r.decision === 'ask');
+    const asked = plan.filter((r) => r.decision === 'ask' && !r.already);
     const added = asked.filter((r) => before.get(r.id) !== 'ask');
-    const removed = plan.filter((r) => r.decision !== 'ask' && before.get(r.id) === 'ask');
+    const removed = plan.filter((r) => (r.decision !== 'ask' || r.already) && before.get(r.id) === 'ask');
     change = { action: lastAction, added, removed, places: asked.length, place: new Map(asked.map((r, i) => [r.id, i + 1])) };
   }
-  before = new Map(plan.map((r) => [r.id, r.decision]));
+  before = new Map(plan.map((r) => [r.id, r.already ? 'linked' : r.decision]));
   lastAction = null;
 }
 
@@ -312,12 +349,12 @@ function changePanel() {
       [...why.values()].map((rows) => h('div', { class: 'left-list' }, h('p', {}, h('strong', {}, `No longer asked: ${rows.length}`)), nameList(rows), h('p', { class: 'small' }, rows[0].reason)))) : null);
 }
 
-/** The same donors under the hand rule alone, next to the list in use. */
+/** The same donors under the hand rule alone, next to the list in use. `asked` are the people without a link: both lists fill the same places that are still free. */
 function rulePanel(asked, list, opts, mode) {
   if (!model || mode === 'rule' || !asked.length || list.length > COMPARE_UP_TO) return null;
   // The rule with nothing from the model in it: no estimate breaks its ties and none screens its list. That is the
   // baseline of the tests, and it costs no model run.
-  const rule = planAsks(null, list, { ...opts, mode: 'rule' }).filter((r) => r.decision === 'ask');
+  const rule = planAsks(null, list, { ...opts, mode: 'rule' }).filter((r) => r.decision === 'ask' && !r.already);
   const mine = new Set(asked.map((r) => r.id)), theirs = new Set(rule.map((r) => r.id));
   const onlyMine = asked.filter((r) => !theirs.has(r.id)), onlyRule = rule.filter((r) => !mine.has(r.id));
   const same = asked.length - onlyMine.length;
@@ -326,7 +363,7 @@ function rulePanel(asked, list, opts, mode) {
   return h('div', { class: 'card', id: 'rule-compare' }, h('h3', {}, 'Next to the hand rule'),
     h('p', {}, `The rule “largest past gift first” would ask ${same} of the same ${plural(asked.length, 'person', 'people')}.`,
       // Names can end in a full stop, so no sentence here ends on one.
-      onlyMine.length ? ` This list asks ${namesOf(onlyMine, 4)} instead of the rule’s ${namesOf(onlyRule, 4)}: ` : ' The two lists are the same people: ',
+      onlyMine.length ? ` This list asks ${namesOf(onlyMine, 4)}${onlyRule.length ? ` instead of the rule’s ${namesOf(onlyRule, 4)}` : ', whom the rule would not'}: ` : ' The two lists are the same people: ',
       h('a', { href: 'about.html#second' }, 'which did better in the tests')),
     h('p', { class: 'small muted' }, 'Whichever ranking you choose, the money figures on this page come from the same model estimates. A difference between them here is not evidence that one ranking is better. The evidence is the two tests on real donations.'),
     onlyMine.length ? h('details', {}, h('summary', {}, 'The two lists side by side'),
@@ -337,7 +374,8 @@ function rulePanel(asked, list, opts, mode) {
 }
 
 // ---------- plan ----------
-function currentPlan() {
+/** @param {Set<string>} [already]  the donors who have a link that is still current. Each of them uses one of this month's places. */
+function currentPlan(already = new Set(currentLinks(askStates()).keys())) {
   const list = donorsNow(), s = settings(), typical = typicalGift(list);
   const opts = {
     todayMonth: todayMonth(), today: today(), typicalGift: typical.value, costPerAskSen: CHANNELS[s.channel]?.costSen ?? 0, budget: s.budget, preset: preset(), mode: s.mode,
@@ -345,7 +383,7 @@ function currentPlan() {
     // Zero with no number of asks is read as "0 gifts of 100 asks", the cautious reading. The page says so.
     responseAsks: s.responsePer100 == null ? undefined : s.responseAsks ?? (s.responsePer100 === 0 ? LEVEL_MIN_ASKS : undefined),
     // Where the group has said how many such donors give with no ask, a paid message goes only where it adds more than it costs.
-    anywayShare: s.anywayPer100 == null ? undefined : s.anywayPer100 / 100,
+    anywayShare: s.anywayPer100 == null ? undefined : s.anywayPer100 / 100, already,
   };
   return { plan: planAsks(model, list, opts), opts, list, typical };
 }
@@ -355,14 +393,34 @@ function currentPlan() {
  * answer, or can get none any more (a gift, "not this time", an opt-out, or the link has run out), so no message goes
  * out for it. `expired`: its 30 days are over. Only then is its outcome final, and only then is it counted in the
  * checks on the group's own results: an ask that was answered early says nothing about the asks still open beside it.
+ * `createdAt` is when the link was made, `messagedAt` when the person said its message went out, and `closedAt` when the
+ * ask got its answer or ran out.
  */
 function askStates() {
-  const entries = ledger.entries(), paidBy = {}, now = Date.now(), gone = Ledger.optedOut(entries), skipped = Ledger.skipped(entries);
-  for (const gifts of Ledger.giftsByDonor(entries).values()) for (const g of gifts) paidBy[g.appealId] = (paidBy[g.appealId] ?? 0) + g.amountSen;
+  const entries = ledger.entries(), paidBy = {}, paidAt = {}, skippedAt = {}, goneAt = {}, now = Date.now(), outside = outsideIds([]);
+  for (const gifts of Ledger.giftsByDonor(entries).values()) for (const g of gifts) { paidBy[g.appealId] = (paidBy[g.appealId] ?? 0) + g.amountSen; paidAt[g.appealId] = Math.min(paidAt[g.appealId] ?? g.at, g.at); }
+  for (const e of entries) { if (e.type === 'skipped') skippedAt[e.appealId] ??= e.at; else if (e.type === 'optout') goneAt[e.donorId] = e.at; else if (e.type === 'optin') delete goneAt[e.donorId]; }
   return appeals().map((a) => {
-    const giftSen = paidBy[a.appealId] ?? 0, expired = now - a.createdAt > APPEAL_DAYS * DAY;
-    return { ...a, giftSen, skipped: skipped.has(a.appealId), expired, closed: giftSen > 0 || expired || gone.has(a.donorId) || skipped.has(a.appealId) };
+    const giftSen = paidBy[a.appealId] ?? 0, ends = a.createdAt + APPEAL_DAYS * DAY, expired = now > ends;
+    const answers = [paidAt[a.appealId], skippedAt[a.appealId], goneAt[outside(a.donorId)] ?? goneAt[a.donorId], expired ? ends : undefined].filter((t) => t !== undefined);
+    return { ...a, giftSen, skipped: skippedAt[a.appealId] !== undefined, expired, closed: answers.length > 0, closedAt: answers.length ? Math.min(...answers) : null };
   });
+}
+/** The newest link of each donor, for as long as it is current: 30 days from the day it was made. After that the ask is over, the link takes no gift, and the donor can be asked again like anybody else. */
+const currentLinks = (states) => new Map(states.filter((a) => !a.expired).map((a) => [a.donorId, a]).reverse());
+
+/**
+ * Where the ask of a donor with a link stands, in one word. Only 'ready' may still be sent: its message and link can be
+ * copied, it is in the file of messages, and it is counted in what there is to do and to pay for. All the others are
+ * there to be read: 'sent' waits for an answer; 'gave', 'skipped' and 'left' have theirs; 'covered' is for a bill that
+ * needs no more money; 'off' is for somebody whom the list no longer says to ask.
+ */
+function standing(r, a, needs) {
+  if (r.decision === 'opted_out') return 'left';
+  if (a.giftSen > 0) return 'gave';
+  if (a.skipped) return 'skipped';
+  if (r.decision !== 'ask') return 'off';
+  return a.messagedAt ? 'sent' : needs.has(a.billId) ? 'ready' : 'covered';
 }
 
 /** Verified bills that still need money, with what is left. Gifts waiting for a person's check do not count yet. */
@@ -394,25 +452,25 @@ function renderNeed() {
 // ---------- who to ask: everything under the questions ----------
 /** Which part of the list a donor belongs to. Somebody with a link is "asked", wherever they rank now: their answer is what the fundraiser waits for. */
 const groupOf = (r) => (seen.askOf.has(r.id) ? 'asked' : r.decision === 'ask' ? 'ask' : r.decision === 'over_budget' ? 'later' : 'leave');
-const TABS = [['all', 'Everyone'], ['ask', 'To ask'], ['asked', 'Asked'], ['later', 'Later'], ['leave', 'Leave alone']];
+const TABS = [['all', 'Everyone'], ['ask', 'To ask'], ['asked', 'Have a link'], ['later', 'Later'], ['leave', 'Leave alone']];
 const LEAVE = [['not_worth_it', 'A message would cost more than it brings in'], ['too_recent', 'Gave in the last 90 days: thank them'], ['no_consent', 'Said no to being contacted, or never said yes'], ['opted_out', 'Asked not to be contacted again'], ['long_lapsed', 'Silent for more than three years'], ['no_history', 'No gift on file']];
 const COUNT = ['', 'this person', 'these two', 'these three'];
 
 function render() {
   try {
     renderNeed();
-    const { plan, opts, list, typical } = currentPlan(), s = settings();
+    const states = askStates(), askOf = currentLinks(states), { plan, opts, list, typical } = currentPlan(new Set(askOf.keys())), s = settings();
     noteChange(plan);
-    const asked = plan.filter((r) => r.decision === 'ask'), states = askStates();
-    // The newest link of each donor, for as long as it is current: 30 days from the day it was made. After that the ask
-    // is over, the link takes no gift, and the donor can be asked again like anybody else.
-    const askOf = new Map(states.filter((a) => !a.expired).map((a) => [a.donorId, a]).reverse());
-    const todo = asked.filter((r) => !askOf.has(r.id)), open = openBills(), bills = allBills(), needs = new Set(open.map((b) => b.id));
-    // Whose message can go out now: the plan still says ask, their link has no answer yet, and its bill still needs money.
-    const unanswered = asked.filter((r) => askOf.has(r.id) && !askOf.get(r.id).closed), toSend = unanswered.filter((r) => needs.has(askOf.get(r.id).billId));
+    const open = openBills(), bills = allBills(), needs = new Set(open.map((b) => b.id));
+    // One list for everything on the page. `todo` are the people to make a link for, `linked` those who have one, and
+    // `stands` says how far each of those is. Who can be written to now is `todo` and the links that are 'ready', and the
+    // headcount, the money, the fees and the file of messages all count exactly these.
+    const todo = plan.filter((r) => r.decision === 'ask' && !r.already), linked = plan.filter((r) => r.already);
+    const stands = new Map(linked.map((r) => [r.id, standing(r, askOf.get(r.id), needs)])), at = (...which) => linked.filter((r) => which.includes(stands.get(r.id)));
+    const toSend = at('ready'), asked = [...todo, ...toSend];
     // The bill each person's gift would go to: the one of their link or, before there is one, the one the split below would give them.
-    const billOf = new Map([...(open.length ? shareOut(todo, asked, askOf, open) : []).map(([r, b]) => [r.id, b]), ...[...askOf].map(([id, a]) => [id, bills.find((b) => b.id === a.billId)])]);
-    seen = { plan, opts, list, typical, s, asked, states, askOf, todo, toSend, billCovered: unanswered.filter((r) => !needs.has(askOf.get(r.id).billId)), open, billOf, hasModel: !!model, mode: plan[0]?.mode ?? (model ? s.mode : 'rule') };
+    const billOf = new Map([...(open.length ? shareOut(todo, at('ready', 'sent'), askOf, open) : []).map(([r, b]) => [r.id, b]), ...[...askOf].map(([id, a]) => [id, bills.find((b) => b.id === a.billId)])]);
+    seen = { plan, opts, list, typical, s, asked, states, askOf, todo, linked, stands, toSend, sent: at('sent'), billCovered: at('covered'), answered: at('gave', 'skipped', 'left'), open, billOf, hasModel: !!model, mode: plan[0]?.mode ?? (model ? s.mode : 'rule') };
     // An answer that cannot be used leaves the list on the last usable answers. Nothing is made from such a list.
     seen.paused = Object.keys(problems).length > 0;
     seen.level = levelNow();
@@ -420,7 +478,7 @@ function render() {
     const nameCount = new Map();
     for (const d of list) if (d.name) nameCount.set(nameKey(d.name), (nameCount.get(nameKey(d.name)) ?? 0) + 1);
     seen.sharedNames = new Set([...nameCount].filter(([, n]) => n > 1).map(([k]) => k));
-    drawFigures(); drawAnswers(); drawSettingsNotes(); drawNotes(); drawBulk(); drawPeople(); drawChecks();
+    drawFigures(); drawTopLine(); drawAnswers(); drawSettingsNotes(); drawNotes(); drawBulk(); drawPeople(); drawChecks();
   } catch (err) { fail(err); }
 }
 
@@ -467,14 +525,16 @@ function drawFigures() {
   const { list, asked, s, money: m, plan } = seen, count = (n) => n.toLocaleString('en');
   circles($('#summary'), [
     { id: 'donors', icon: 'people', values: [list.length], words: count, label: 'donors on file' },
-    { id: 'asked', icon: 'ask', values: [asked.length], words: count, label: 'to ask this month' },
+    { id: 'asked', icon: 'ask', values: [asked.length], words: count, label: ['to write to this month', h('small', {}, placesWords())] },
     { id: 'expected', icon: 'coins', values: m ? m.expected : [0], words: m ? money : () => '–', label: ['expected from these asks', h('small', {}, !m ? 'needs the model, which could not be loaded'
       : levelWords())] },
     m ? { id: 'net', icon: 'fees', values: m.net, words: money, label: ['left after fees and messages', h('small', {}, `payment fees ${money(...m.fees)}, ${CHANNELS[s.channel]?.short ?? s.channel} ${money(m.send)}`)] } : null,
   ]);
-  const channel = CHANNELS[s.channel];
+  const channel = CHANNELS[s.channel], { typical } = seen;
   drawCaused();
   fill($('#figure-source'), !list.length || !m ? null : [
+    `The people to write to are those on the list without a link, and those whose link is not marked as sent. Everything in this box counts exactly them. Model version ${model.version}. `,
+    typical.source === 'file' ? `The typical gift, ${rm(Math.round(typical.value * 100))}, is the median over the people in the file who may be contacted. ` : null,
     `Where these figures come from: the gifts are the model’s estimates for the people to ask. Fees are ${FEE_PRESETS[s.preset]?.label ?? s.preset}’s published prices. `,
     channel?.costSen ? `A ${channel.short} message is counted at ${rm(channel.costSen)}, which is our assumption and not a quoted price. ` : 'Email is counted as free. ',
     'Refunds are not counted. ', m.range ? 'The range is a scenario, not a confidence interval: nobody has measured how donors in Malaysia answer. ' : null,
@@ -486,9 +546,23 @@ function drawFigures() {
   $('#typical').placeholder = `auto: ${Math.round(typicalFromFile())}`;
   tick($('#budget-picks'), s.budget); tick($('#channel'), s.channel); tick($('#preset'), s.preset); tick($('#mode'), s.mode);
   const more = change ? change.added.length - change.removed.length : 0;
-  fill($('#now'), h('b', {}, 'This month'), !list.length ? 'No donors on file yet.' : [h('strong', {}, plural(asked.length, 'person', 'people')), ` to ask out of ${count(list.length)}`, m ? [', ', h('strong', {}, money(...m.expected)), ' expected'] : null]);
-  fill($('#so-far'), !list.length ? 'No donors yet.' : [h('strong', {}, plural(asked.length, 'person', 'people')), ` to ask out of ${count(list.length)}`, m ? [', ', h('strong', {}, money(...m.expected)), ' expected'] : null, '. ',
+  fill($('#now'), h('b', {}, 'This month'), !list.length ? 'No donors on file yet.' : [h('strong', {}, plural(asked.length, 'person', 'people')), ` to ask out of ${count(list.length)}`, m ? [', ', h('strong', { class: 'nb' }, money(...m.expected)), ' expected'] : null]);
+  fill($('#so-far'), !list.length ? 'No donors yet.' : [h('strong', {}, plural(asked.length, 'person', 'people')), ` to ask out of ${count(list.length)}`, m ? [', ', h('strong', { class: 'nb' }, money(...m.expected)), ' expected'] : null, '. ',
     more ? `That is ${Math.abs(more)} ${more > 0 ? 'more' : 'fewer'} than before.` : change && change.added.length ? `${plural(change.added.length, 'name')} changed.` : null]);
+}
+/** How this month's places are used: the answer to "how many people can you ask", and where it stands. */
+function placesWords() {
+  const { s, linked, toSend, sent, answered, billCovered, todo } = seen, rest = linked.length - toSend.length - sent.length - answered.length - billCovered.length;
+  if (!s.budget) return 'no places set for this month';
+  if (!linked.length) return todo.length < s.budget ? `of ${plural(s.budget, 'place')}: nobody else can be asked` : `${plural(s.budget, 'place')}, none used yet`;
+  const parts = [[toSend, 'not sent yet'], [sent, 'sent'], [answered, 'answered'], [billCovered, 'for a covered bill']].filter(([list]) => list.length).map(([list, words]) => `${list.length.toLocaleString('en')} ${words}`);
+  if (rest) parts.push(`${rest} no longer to be asked`);
+  return `${plural(s.budget, 'place')}: ${linked.length.toLocaleString('en')} used (${parts.join(', ')}), ${Math.max(0, s.budget - linked.length).toLocaleString('en')} left`;
+}
+/** The one line above the list: how many people to write to, what is left after costs, and the places. Everything behind it can be opened under it. */
+function drawTopLine() {
+  const { list, asked, money: m } = seen, nb = (words) => h('strong', { class: 'nb' }, words);
+  fill($('#top-line'), !list.length ? 'No donors on file yet.' : [nb(plural(asked.length, 'person', 'people')), ' to write to', m && asked.length ? [' · ', h('strong', { class: 'nb' + (m.net.at(-1) < 0 ? ' loss' : '') }, money(...m.net)), ' after costs'] : null, ' · ', placesWords().replace(/^of /, '')]);
 }
 const typicalFromFile = () => fileMedianGift(seen.list) || 30;
 
@@ -547,7 +621,7 @@ function drawSettingsNotes() {
 }
 
 function drawNotes() {
-  const { list, asked, hasModel, mode, s } = seen, notes = [];
+  const { list, asked, hasModel, mode, s, linked } = seen, notes = [];
   if (list.length) {
     if (modelError) notes.push(h('div', { class: 'note warn', role: 'status' }, 'The model could not be loaded, so the list is ranked by the hand rule (largest past gift first). ', h('button', { class: 'link', onclick: init }, 'Try again')));
     if (mode === 'rule' && !modelError) notes.push(h('div', { class: 'note info' }, 'Ranked by the hand rule: largest past gift first. ',
@@ -595,6 +669,11 @@ function drawNotes() {
         seen.toSend.length ? h('button', { class: 'link', id: 'export-again', onclick: downloadMessages }, 'Download the current file') : h('button', { class: 'link', id: 'export-forget', onclick: () => { store.set('lastExport', null); render(); } }, 'I have deleted it')));
     }
     if (list.some((d) => !d.synthetic && d.name && seen.sharedNames.has(nameKey(d.name)))) notes.push(h('div', { class: 'note info', id: 'same-names' }, `${plural(seen.sharedNames.size, 'name is', 'names are')} carried by more than one donor ID. They are kept apart by ID, which is shown beside the name, and each is asked once at most.`));
+    if (list.some((d) => d.synthetic) && list.every((d) => d.synthetic || d.manual) && store.get('demo-loaded', null) !== today()) notes.push(h('div', { class: 'note info', id: 'old-demo' },
+      `These made-up donors were loaded ${store.get('demo-loaded', null) ? `on ${new Date(store.get('demo-loaded') + 'T12:00').toLocaleDateString('en-MY', { day: 'numeric', month: 'long', year: 'numeric' })}` : 'on an earlier day'}. Their gifts grow older every day, so the figures here drift away from those in our pictures and film. `,
+      h('button', { class: 'link', id: 'fresh-demo', onclick: () => loadDemo() }, 'Load fresh demo donors'), ' Donors you typed in and links you made stay.'));
+    if (linked.length >= s.budget && s.budget && seen.plan.some((r) => r.decision === 'over_budget')) notes.push(h('div', { class: 'note info', id: 'places-used' }, linked.length > s.budget ? `${plural(linked.length, 'link is', 'links are')} out, more than the ${plural(s.budget, 'place')} you set. ` : `All ${plural(s.budget, 'place')} of this month are used. `,
+      `A place does not come free when somebody answers, so that you never ask more people than you planned. It does when a link is taken back, and ${APPEAL_DAYS} days after the link was made.`));
     const dupes = findDuplicateDonors(list);
     if (dupes.length) notes.push(h('div', { class: 'note warn' }, `${dupes.length} donor${dupes.length > 1 ? 's look' : ' looks'} like a repeat of another row (same name and gifts), for example ${dupes[0].join(' and ')}. Check before asking twice.`));
   }
@@ -636,12 +715,12 @@ function pickView(name) { store.set('view', name); cardsShown = MORE_CARDS; rows
 /** The amounts to suggest to one donor for one bill: their own, but none above what the bill still needs. */
 const askFor = (r, bill) => (r.ladder && bill?.leftSen > 0 ? fitLadder(r.ladder, bill.leftSen, preset()).ladder : r.ladder);
 const ladderNow = (r) => seen.askOf.get(r.id)?.ladder ?? askFor(r, seen.billOf.get(r.id));
-const card = ([r, place]) => donorCard(r, { place, bill: seen.billOf.get(r.id), appeal: seen.askOf.get(r.id), ladder: ladderNow(r), showId: !!r.name && seen.sharedNames.has(nameKey(r.name)), marked: r.id === highlightId, onWhy: showDetail, onAppeal: createAppeal });
+const card = ([r, place]) => donorCard(r, { place, bill: seen.billOf.get(r.id), appeal: seen.askOf.get(r.id), state: seen.stands.get(r.id), ladder: ladderNow(r), showId: !!r.name && seen.sharedNames.has(nameKey(r.name)), marked: r.id === highlightId, onWhy: showDetail, onAppeal: createAppeal });
 const bulk = h('div', { id: 'bulk' }), bulkStatus = h('div', { id: 'bulk-status', role: 'status' });
 
 /** The people themselves: as cards in groups, as cards that match a filter or a name, or as one table. `fresh` lets new cards arrive with a small movement. */
 function drawPeople(fresh = false) {
-  const { plan, list, askOf } = seen, view = store.get('view', 'cards'), box = $('#plan'), of = { all: plan.length, ask: 0, asked: 0, later: 0, leave: 0 };
+  const { plan, list, askOf, toSend } = seen, view = store.get('view', 'cards'), box = $('#plan'), of = { all: plan.length, ask: 0, asked: 0, later: 0, leave: 0 };
   $('#finder').hidden = !list.length;
   if (!list.length) return void redraw(box, h('div', { class: 'empty' }, h('h3', {}, 'No donors yet'), h('p', {}, 'Load the demo file, upload a CSV, or add one donor by hand.'), h('button', { class: 'primary', onclick: () => openQuestion('log') }, 'Go to the gift log')));
   for (const r of plan) of[groupOf(r)] += 1;
@@ -649,7 +728,8 @@ function drawPeople(fresh = false) {
   redraw($('#tabs'), TABS.filter(([id]) => of[id]).map(([id, words]) => h('button', { type: 'button', id: 'tab-' + id, 'aria-pressed': String(id === tab && !query), onclick: () => pickTab(id) }, words, ' ', h('span', {}, of[id].toLocaleString('en')))));
   redraw($('#views'), switcher('How to show them', [['cards', 'Cards', 'cards'], ['table', 'Table', 'rows']], view, pickView));
 
-  const places = plan.map((r, i) => [r, i + 1]), q = query.toLocaleLowerCase('en');
+  let n = 0;
+  const places = plan.map((r) => [r, askOf.has(r.id) ? null : ++n]), q = query.toLocaleLowerCase('en');
   const found = q ? places.filter(([r]) => String(r.name ?? '').toLocaleLowerCase('en').includes(q) || String(r.id).toLocaleLowerCase('en').includes(q)) : tab === 'all' ? places : places.filter(([r]) => groupOf(r) === tab);
   const said = q ? h('div', { class: 'group-head' }, h('h3', { id: 'found' }, found.length ? `${plural(found.length, 'donor matches', 'donors match')} “${query}”` : `Nobody matches “${query}”`), h('p', {}, found.length ? null : 'Try a part of the name, or the donor’s ID.')) : null;
   const withBulk = !q && (tab === 'all' || tab === 'ask' || tab === 'asked') ? [bulk, bulkStatus] : null;
@@ -665,7 +745,7 @@ function drawPeople(fresh = false) {
   redraw(box,
     first.length ? rowOf('first', `Ask ${COUNT[first.length]} first`, 'The picture is the animal their gift would help.', first, { top: true }) : null,
     bulk, bulkStatus,
-    asked.length ? rowOf('asked', 'Asked so far', `${gave.length} of ${plural(asked.length, 'person', 'people')} gave through their link${gave.length ? `, ${rm(gave.reduce((t, a) => t + a.giftSen, 0))} in all` : ''}. Nobody is reminded.`, asked) : null,
+    asked.length ? rowOf('asked', 'People with a link', [toSend.length ? `${plural(toSend.length, 'link is', 'links are')} not marked as sent. ` : null, `${gave.length} of ${plural(asked.length, 'person', 'people')} gave through their link${gave.length ? `, ${rm(gave.reduce((t, a) => t + a.giftSen, 0))} in all` : ''}. Nobody is reminded.`], asked) : null,
     then.length ? rowOf('ask', 'Then these', 'Best prospects first. Each month’s money comes mostly from the top of the list.', then) : null,
     later.length ? rowOf('later', 'Worth asking later', 'Next in line if you can write to more people, or when next month comes.', later) : null,
     leave.length ? leaveAlone(leave, IN_ROW) : null);
@@ -693,16 +773,16 @@ const moreCards = (all) => (all > cardsShown ? h('p', { class: 'more-line' }, h(
 
 /** The same people as one table. For the whole file it opens on the people to ask and a few after them; a line under it says why the others are not asked. */
 function table(people, whole) {
-  const { asked, askOf, hasModel, list } = seen;
+  const { todo, askOf, stands, hasModel, list } = seen;
   // Under the top of the list stands everyone an appeal was made for, wherever they rank now.
-  const top = whole ? Math.max(rowsShown, Math.min(asked.length + NEXT_FEW, ASKS_SHOWN)) : Math.max(rowsShown, ASKS_SHOWN);
+  const top = whole ? Math.max(rowsShown, Math.min(todo.length + NEXT_FEW, ASKS_SHOWN)) : Math.max(rowsShown, ASKS_SHOWN);
   let kept = 0;
   const rows = people.filter(([r], i) => i < top || (whole && askOf.has(r.id) && ++kept <= ASKS_SHOWN));
   const synthetic = list.some((d) => d.synthetic);
   const cell = (name, label, ...content) => h('td', { class: 'c-' + name + (/chance|expected|last|largest|months|ask|^n$/.test(name) ? ' num' : ''), 'data-label': label }, content);
   const ago = (r) => (r.daysAgo !== null && r.daysAgo < TOO_RECENT_DAYS ? `${r.daysAgo} d ago` : r.recency === undefined ? '–' : `${r.recency} mo ago`);
   const badge = (r) => {
-    const a = askOf.get(r.id), [words, look] = a ? outcome(a, r) : [];
+    const a = askOf.get(r.id), [words, look] = a ? outcome(a, stands.get(r.id)) : [];
     return a ? h('span', { class: 'badge ' + (look === 'gave' ? 'paid' : look === 'quiet' ? 'skipped' : 'asked'), title: 'An appeal link was made for this donor.' }, words) : h('span', { class: 'badge ' + r.decision, title: r.reason }, DECISION[r.decision]);
   };
   return [h('div', { class: 'card' }, h('div', { class: 'table-wrap' }, h('table', { class: 'plan' },
@@ -710,7 +790,7 @@ function table(people, whole) {
       h('th', { class: 'num' }, 'Chance'), h('th', { class: 'num' }, 'Expected'), h('th', { class: 'num c-largest' }, 'Largest gift'), h('th', { class: 'num' }, 'Last gift'), h('th', { class: 'num c-months' }, 'Last gave'),
       h('th', { class: 'num' }, 'Ask for', ruleTag()), h('th', { class: 'c-rail' }, 'Pay by', ruleTag()), h('th', {}, h('span', { class: 'sr-only' }, 'Action')))),
     h('tbody', {}, rows.map(([r, place]) => h('tr', { id: 'row-' + r.id, class: r.id === highlightId ? 'highlight' : null },
-      cell('n', null, place),
+      cell('n', null, place ?? h('span', { title: 'Has a link, and keeps a place until it runs out' }, '–')),
       cell('donor', null, h('div', { class: 'who' }, face(r), h('div', {}, h('button', { class: 'link', title: r.name ?? r.id, onclick: () => showDetail(r) }, r.name ?? r.id), r.name && r.name !== r.id ? h('span', { class: 'id' }, r.id) : null))),
       cell('decision', null, badge(r), hasModel && r.outsideTestedRange && r.decision === 'ask' ? h('span', { title: 'Outside the range the model was tested on' }, ' ⚠') : null),
       cell('chance', 'Chance', r.chance !== undefined ? pct(r.chance) : '–'),
@@ -748,15 +828,16 @@ function carePanel(asked) {
     above.length ? [h('p', outside.length ? { style: 'margin-top:1rem' } : {}, `${plural(above.length, 'person', 'people')} to ask ${above.length === 1 ? 'has' : 'have'} given more than ${rm(above[0].amountCapSen)} in one gift. The model was fitted on smaller gifts and counts anything larger as that, so it understates what they may give.`), nameList(above, 4)] : null);
 }
 function drawChecks() {
-  const { asked, list, opts, mode, plan, states } = seen;
-  redraw($('#checks'), list.length ? [rulePanel(asked, list, opts, mode), carePanel(asked), selfCheck(plan, states)] : null);
+  const { asked, todo, list, opts, mode, plan, states } = seen;
+  redraw($('#checks'), list.length ? [rulePanel(todo, list, opts, mode), carePanel(asked), selfCheck(plan, states)] : null);
 }
 /** What this group's own recorded asks say about the model: first the level of response, then the ranking. */
 function selfCheck(plan, states) {
   // An appeal is counted once its 30 days are over, and not before, whatever has happened to it. Counting the gifts of
   // the first days while the people who have not answered yet are left out would make the response look many times
   // higher than it is: 100 early gifts from 2,000 asks are 5 in 100, not 100 in 100.
-  const closed = states.filter((a) => a.expired), running = states.filter((a) => !a.expired);
+  // A link that was never marked as sent says nothing about how people answer a message, so it is left out as well.
+  const over = states.filter((a) => a.expired), closed = over.filter((a) => a.messagedAt), unsent = over.filter((a) => !a.messagedAt), running = states.filter((a) => !a.expired);
   const level = responseLevel(closed.filter((a) => a.modelChance != null).map((a) => ({ modelChance: a.modelChance, gave: a.giftSen > 0 })));
   // Only appeals made under the ranking now in use: scores from different rankings cannot be compared with each other.
   // `modelScore` is the field appeals saved by an earlier version carry; they were ranked by the model alone.
@@ -767,8 +848,9 @@ function selfCheck(plan, states) {
 
   const gifts = (list) => list.filter((a) => a.giftSen > 0).length;
   const levelLine = [`${plural(states.length, 'appeal')} made in this browser. `,
-    closed.length ? `${plural(closed.length, 'has', 'have')} run ${closed.length === 1 ? 'its' : 'their'} ${APPEAL_DAYS} days: ${plural(gifts(closed), 'gift')}. ` : null,
-    running.length ? h('span', { id: 'still-running' }, `${plural(running.length, 'is', 'are')} still within ${running.length === 1 ? 'its' : 'their'} ${APPEAL_DAYS} days, with ${plural(gifts(running), 'gift')} so far. ${running.length === 1 ? 'It is' : 'They are'} not counted yet, in either direction: the first days’ gifts alone would make the response look far higher than it is. A link you made and did not send counts as “no gift” in the end, so take such links back. `) : null];
+    closed.length ? `${plural(closed.length, 'link was', 'links were')} sent and ${closed.length === 1 ? 'has' : 'have'} run ${closed.length === 1 ? 'its' : 'their'} ${APPEAL_DAYS} days: ${plural(gifts(closed), 'gift')}. ` : null,
+    running.length ? h('span', { id: 'still-running' }, `${plural(running.length, 'is', 'are')} still within ${running.length === 1 ? 'its' : 'their'} ${APPEAL_DAYS} days, with ${plural(gifts(running), 'gift')} so far. ${running.length === 1 ? 'It is' : 'They are'} not counted yet, in either direction: the first days’ gifts alone would make the response look far higher than it is. `) : null,
+    unsent.length ? h('span', { id: 'never-sent' }, `${plural(unsent.length, 'finished link was', 'finished links were')} never marked as sent, with ${plural(gifts(unsent), 'gift')}, and ${unsent.length === 1 ? 'is' : 'are'} left out. `, h('button', { class: 'link', id: 'were-sent', onclick: () => { markSent(unsent.map((a) => a.appealId)); render(); } }, unsent.length === 1 ? 'It was sent' : 'They were sent'), '. ') : null];
   if (level.asks >= level.minAsks && mean) {
     const per100 = Math.max(0.01, Math.min(100, Math.round(1000 * level.smoothed * mean) / 10));
     levelLine.push(` Of ${plural(level.asks, 'finished appeal')}, ${pct(level.rate)} brought a gift (95% interval ${pct(level.lo)} to ${pct(level.hi)}); the model expected ${level.expected.toFixed(1)} gifts and ${level.gifts} came. `,
@@ -797,8 +879,10 @@ function showDetail(r) {
     f ? h('dl', { class: 'why' },
       [...(scored ? [['Chance of a gift if asked now', pct(r.chance)], ['Gift size if they give', rm(Math.round(r.sizeSen))], ['Expected gift (chance × size)', rm(Math.round(r.expectedSen))],
         ['After fees and message cost', rm(Math.round(r.netSen))]] : []),
-      ['Past gifts', f.n_gifts], ['Total given', rm(Math.round(f.total * 100))], ['Last gift', rm(r.lastGiftSen)],
-      ['Largest gift', rm(r.largestGiftSen)], ['Last gave', `${monthName(r.lastMonth)}${r.daysAgo !== null ? ` (${plural(r.daysAgo, 'day')} ago)` : ''}`], ['Months since first gift', f.tenure_m]].map(([k, v]) => h('div', {}, h('dt', {}, k), h('dd', {}, v)))) : null,
+      ['Gifts up to today', r.nGifts], ['Given up to today', rm(r.totalSen)], ['Last gift', rm(r.lastGiftSen)],
+      ['Largest gift', rm(r.largestGiftSen)], ['Last gave', `${monthName(r.lastMonth)}${r.daysAgo !== null ? ` (${plural(r.daysAgo, 'day')} ago)` : ''}`], ['First gave', monthName(r.firstMonth)]].map(([k, v]) => h('div', {}, h('dt', {}, k), h('dd', {}, v)))) : null,
+    f ? h('p', { class: 'small muted', id: 'model-read' }, `What the model read: ${plural(f.n_gifts, 'gift')}, ${rm(Math.round(f.total * 100))} in all, up to the end of ${monthName(todayMonth() - 1)}. It never reads the month that is running, as in the tests. `,
+      `It takes the largest gift of a donor’s latest month as their last one: ${rm(Math.round(f.last * 100))}.`) : null,
     r.ladder ? h('p', {}, 'Suggested amounts: ', r.ladder.map(rm).join(', '), '. ', ruleTag(), h('br'), 'Cheapest way to pay ', rm(r.ladder[0]), ': ', r.rail.name, ' (fee ', rm(r.rail.feeSen), ', ', pct(r.rail.feeShare), '). ',
       r.rail.options.filter((o) => o.id !== r.rail.id).map((o) => `${o.name} would cost ${rm(o.feeSen)}`).join('; '), '.') : null,
     scored && r.responseScale !== 1 && f ? h('p', { class: 'small muted' }, `The chance is the model’s ${pct(r.modelChance)} rescaled to your own results: ${levelWords().replace(/^(at|counted as) /, '')}.`) : null,
@@ -834,72 +918,99 @@ async function makeAppeal(r, bill) {
   return made.appeal;
 }
 
-/**
- * "What a donor sees": opens the newest link that still leads to an open bill or, when there is none, makes one for the
- * first person on the list. `passing` is for a visitor another page sent here only for this: the Back button then leads
- * them to that page, not through this one.
- */
-async function openExample(passing = false) {
-  let a;
-  try {
-    const { todo, open, billOf, paused } = seen, first = todo[0];
-    a = seen.states.find((x) => !x.expired && open.some((b) => b.id === x.billId)) ?? (first && open.length && !paused ? await makeAppeal(first, billOf.get(first.id) ?? open[0]) : null);
-  } catch { /* the donor page then says how a link is made */ }
-  const to = a ? appealUrl(a) : 'give.html';
-  if (passing) location.replace(to); else location.href = to;
+/** Everything that leaves this browser when links are made, said before they are. `who` is one donor, or nothing for several. */
+function sharedWords(who) {
+  const number = who ? outsideIds([])(who.id) : null, plain = who && /^[\w#-]{1,12}$/.test(who.id) && number === who.id, name = who ? greetingName(who.name) : '';
+  const id = !who ? 'a donor number' : plain ? `the donor number ${who.id}` : 'a random number in place of the donor’s ID, which stays in this browser';
+  const last = who ? `their last gift (${rm(who.lastGiftSen)} in ${monthName(who.lastMonth)})` : 'the last gift';
+  return h('p', { class: 'small muted', id: 'what-is-sent' }, serverMode
+    ? `What is sent to the demo’s server${who ? '' : ' for each person'}: ${id}, ${who ? (name ? `the name to greet them by (${name})` : 'no name') : 'the name to greet them by'}, ${last}, the bill, the suggested amounts and which price list applies. The server signs this and keeps only the number and the bill; the name and the last gift travel inside the link. The gift log itself stays in this browser.`
+    : `Nothing is sent anywhere: the link is made in this browser. It carries ${id}, the bill and the suggested amounts.`);
 }
-$('#see-donor').onclick = (e) => { e.preventDefault(); openExample(); };
+/** Why a link is not to be sent, for each state of `standing` but 'ready'. */
+const CLOSED_WORDS = {
+  sent: ['Its message is marked as sent. ', 'This person is waiting to answer, and nobody is reminded.'],
+  gave: ['This person gave. ', 'The request is closed. Thank them: nobody is asked again within 90 days of a gift.'],
+  skipped: ['This person said “not this time”. ', 'The request is closed, and they are not reminded about it.'],
+  left: ['This person asked not to be contacted again. ', 'The request is closed. Please do not write to them.'],
+  covered: ['The bill of this link needs no more money. ', 'So its message is not to be sent. Take the link back to make one for another bill.'],
+  off: ['This person is no longer among the people to ask. ', 'So this message is not to be sent.'],
+};
 
-function createAppeal(r) {
-  try {
-    // A link that is still current is shown again. One that has run out is over: a new one can be made.
-    const existing = seen.askOf.get(r.id), before = existing ? null : seen.states.find((a) => a.donorId === r.id);
-    const open = openBills(), bills = allBills();
+/** The request to one donor: makes its link, shows what to send while it may be sent, and after that only what became of it. */
+function createAppeal(donor) {
+  const box = $('#detail'), out = h('div', {});
+  let shown;
+  const draw = (focus) => {
+    shown = seen.stands.get(donor.id);
+    const r = seen.plan.find((x) => x.id === donor.id) ?? donor, a = seen.askOf.get(r.id), who = r.name ?? r.id;
+    fill(out);
+    fill(box, h('div', { class: 'detail-head' }, face(r), h('h2', { id: 'dt-title', tabindex: -1 }, 'Appeal for ' + who)), a ? made(r, a) : choose(r), out,
+      h('div', { class: 'row', style: 'justify-content:flex-end;margin-top:.8rem' }, h('button', { onclick: () => $('#detail-dialog').close() }, 'Close')));
+    if (focus) $('#dt-title').focus({ preventScroll: true });
+  };
+  const failed = (err) => fill(out, h('div', { class: 'note bad', role: 'alert' }, err.message));
+
+  /** Before there is a link: which bill, what will be sent where, and the button. */
+  function choose(r) {
+    const before = seen.states.find((a) => a.donorId === r.id), open = seen.open;
+    if (!open.length) return h('div', { class: 'note info' }, 'No verified bill needs money right now. Add one on the ', h('a', { href: 'ledger.html' }, 'Bills and ledger'), ' page, or use “Reset the demo” at the bottom of the page to start again.');
     // The bill suggested on the donor's card is chosen already; another one is one click away.
-    let chosen = (seen.billOf.get(r.id) ?? open[0])?.id;
+    let chosen = (seen.billOf.get(r.id) ?? open[0]).id;
     const pick = h('div', { class: 'answers', id: 'bill-pick', role: 'radiogroup', 'aria-labelledby': 'bill-pick-words' });
     answers(pick, 'bill', open.map((b) => [b.id, `${b.animal}: ${b.need}`, `${rm(b.leftSen)} still needed`, h('img', { class: b.photo ? null : 'art', src: b.photo ?? b.art, alt: '', width: 80, height: 80 })]), chosen, (v) => { chosen = v; });
-    const out = h('div', {});
-    const show = (a) => {
-      const url = appealUrl(a), bill = bills.find((b) => b.id === a.billId);
-      const text = bill ? messageFor({ ...r, lastGiftSen: a.lastGiftSen ?? r.lastGiftSen, lastMonth: a.lastMonth ?? r.lastMonth }, bill, url) : url;
-      const copy = (what, label) => h('button', { onclick: (e) => navigator.clipboard?.writeText(what).then(() => { e.target.textContent = 'Copied'; }, () => {}) }, label);
-      const fitted = bill && r.ladder && a.ladder[0] < r.ladder[0];
-      fill(out, h('div', { class: 'note ok' }, 'Appeal link ready. This is what you would send by ', CHANNELS[settings().channel].short, '. The demo sends nothing itself.'),
-        h('p', { class: 'small', id: 'ask-words', style: 'margin:.5rem 0 0' }, `Suggested amount: ${rm(a.ladder[0])}`, fitted ? `, the gift that covers the rest of ${bill.animal}’s bill after the provider’s fee. This donor’s last gift was larger than what the bill still needs.` : '.',
-          ` Anything a donor gives above the bill is held for ${bill?.rescuer ?? 'the same rescuer'}’s next checked bill, and their page says so before they pay.`),
-        h('div', { class: 'linkbox mono', tabindex: 0, role: 'group', 'aria-label': 'The link' }, url),
-        h('p', { class: 'small muted', style: 'margin:.4rem 0 0' }, serverMode ? 'The link works on any device. Open it on a phone, and this page shows the gift within a few seconds.'
-          : 'Open it in this browser: in browser-only mode a gift made on another device stays on that device.'),
-        h('p', { class: 'small muted', style: 'margin:.6rem 0 .2rem' }, 'Message to go with it:'),
-        h('div', { class: 'msgbox' }, text),
-        h('div', { class: 'row', style: 'margin-top:.6rem' }, h('a', { href: url, target: '_blank', rel: 'noopener' }, h('button', { class: 'primary', type: 'button' }, 'Open as the donor')), copy(url, 'Copy link'), copy(text, 'Copy message')));
-    };
-    const make = h('button', { class: 'primary', disabled: seen.paused, onclick: async () => {
+    const may = r.decision === 'ask' && !seen.paused;
+    const make = h('button', { class: 'primary', disabled: !may, onclick: async () => {
       make.disabled = true;
-      try {
-        const a = await makeAppeal(r, open.find((b) => b.id === chosen));
-        fill(choose);
-        show(a); render();
-      } catch (err) { fill(out, h('div', { class: 'note bad', role: 'alert' }, err.message)); make.disabled = false; }
+      try { await makeAppeal(r, open.find((b) => b.id === chosen)); render(); draw(true); } catch (err) { failed(err); make.disabled = false; }
     } }, 'Create link');
-    const choose = h('div', {}, existing ? null : open.length
-      ? [before ? h('p', { class: 'small muted', id: 'asked-before', style: 'margin:0 0 .6rem' }, `Asked before, on ${new Date(before.createdAt).toLocaleDateString('en-MY', { day: 'numeric', month: 'short', year: 'numeric' })}: ${before.giftSen ? 'gave ' + rm(before.giftSen) : before.skipped ? 'said not this time' : 'no gift'}. That link has run out, so a new one can be made.`) : null,
-        h('p', { id: 'bill-pick-words', style: 'margin:0 0 .5rem' }, h('strong', {}, 'Which bill should this gift go to?')), pick, h('p', { class: 'small muted' }, 'The link is signed and tied to this donor and this bill. A donor is asked at most once every 30 days. No amount above what the bill still needs is suggested.'),
-        seen.paused ? h('div', { class: 'note bad', role: 'alert' }, 'One of your answers above the list cannot be used. Correct it first: no link is made from a list that rests on older answers.') : null, make]
-      : h('div', { class: 'note info' }, 'No verified bill needs money right now. Add one on the ', h('a', { href: 'ledger.html' }, 'Bills and ledger'), ' page, or use “Reset the demo” at the bottom of the page to start again.'));
-    fill($('#detail'), h('div', { class: 'detail-head' }, face(r), h('h2', { id: 'dt-title' }, 'Appeal for ' + (r.name ?? r.id))), choose, out,
-      h('div', { class: 'row', style: 'justify-content:flex-end;margin-top:.8rem' }, h('button', { onclick: () => $('#detail-dialog').close() }, 'Close')));
-    if (existing) show(existing);
+    return [before ? h('p', { class: 'small muted', id: 'asked-before', style: 'margin:0 0 .6rem' }, `Asked before, on ${new Date(before.createdAt).toLocaleDateString('en-MY', { day: 'numeric', month: 'short', year: 'numeric' })}: ${before.giftSen ? 'gave ' + rm(before.giftSen) : before.skipped ? 'said not this time' : 'no gift'}. That link has run out, so a new one can be made.`) : null,
+      h('p', { id: 'bill-pick-words', style: 'margin:0 0 .5rem' }, h('strong', {}, 'Which bill should this gift go to?')), pick,
+      h('p', { class: 'small muted' }, 'The link is signed and tied to this donor and this bill. A donor is asked at most once every 30 days. No amount above what the bill still needs is suggested.'), sharedWords(r),
+      seen.paused ? h('div', { class: 'note bad', role: 'alert' }, 'One of your answers above the list cannot be used. Correct it first: no link is made from a list that rests on older answers.')
+        : !may ? h('div', { class: 'note info' }, r.reason) : null, make];
+  }
+
+  /** With a link: the words to send while they may go out, and otherwise a record that can only be read. */
+  function made(r, a) {
+    const url = appealUrl(a), bill = allBills().find((b) => b.id === a.billId), state = seen.stands.get(r.id), ready = state === 'ready';
+    const steps = [['Link made', dayTime(a.createdAt)], ['Message', a.messagedAt ? `marked as sent ${dayTime(a.messagedAt)}` : 'not marked as sent'],
+      ['Answer', a.closedAt ? `${a.giftSen ? `gave ${rm(a.giftSen)}` : a.skipped ? 'not this time' : 'asked not to be contacted'}, ${dayTime(a.closedAt)}` : 'none so far']];
+    const history = h('dl', { class: 'why', id: 'ask-steps' }, steps.map(([k, v]) => h('div', {}, h('dt', {}, k), h('dd', {}, v))));
+    const mark = (at, words, id) => h('button', { id, type: 'button', onclick: () => { markSent([a.appealId], at); render(); draw(true); } }, words);
+    const see = (words, main) => h('a', { href: url, target: '_blank', rel: 'noopener' }, h('button', { class: main ? 'primary' : null, type: 'button' }, words));
+    if (!ready) return [h('div', { class: 'note info', id: 'ask-closed' }, h('strong', {}, CLOSED_WORDS[state][0]), CLOSED_WORDS[state][1]), history,
+      h('div', { class: 'row', style: 'margin-top:.8rem' }, see('See the donor’s page'),
+        state === 'sent' ? mark(null, 'It was not sent after all', 'not-sent') : null,
+        state === 'covered' ? h('button', { type: 'button', id: 'renew-one', disabled: seen.paused, onclick: async () => { await renewLinks([a.appealId]); draw(true); } }, 'Take the link back') : null)];
+    const text = bill ? messageFor({ ...r, lastGiftSen: a.lastGiftSen ?? r.lastGiftSen, lastMonth: a.lastMonth ?? r.lastMonth }, bill, url) : url;
+    const copy = (what, label) => h('button', { type: 'button', onclick: (e) => navigator.clipboard?.writeText(what).then(() => { e.target.textContent = 'Copied'; }, () => {}) }, label);
+    if (seen.paused) return [h('div', { class: 'note bad', role: 'alert' }, 'One of your answers above the list cannot be used. Correct it first: until then no message goes out from this list.'), history];
+    return [h('div', { class: 'note ok' }, 'Appeal link ready. This is what you would send by ', CHANNELS[settings().channel].short, '. The demo sends nothing itself.'),
+      h('p', { class: 'small', id: 'ask-words', style: 'margin:.5rem 0 0' }, `Suggested amount: ${rm(a.ladder[0])}`, bill && r.ladder && a.ladder[0] < r.ladder[0] ? `, the gift that covers the rest of ${bill.animal}’s bill after the provider’s fee. This donor’s last gift was larger than what the bill still needs.` : '.',
+        ` Anything a donor gives above the bill is held for ${bill?.rescuer ?? 'the same rescuer'}’s next checked bill, and their page says so before they pay.`),
+      h('div', { class: 'linkbox mono', tabindex: 0, role: 'group', 'aria-label': 'The link' }, url),
+      h('p', { class: 'small muted', style: 'margin:.4rem 0 0' }, serverMode ? 'The link works on any device. Open it on a phone, and this page shows the gift within a few seconds.'
+        : 'Open it in this browser: in browser-only mode a gift made on another device stays on that device.'),
+      h('p', { class: 'small muted', style: 'margin:.6rem 0 .2rem' }, 'Message to go with it:'),
+      h('div', { class: 'msgbox' }, text),
+      h('div', { class: 'row', style: 'margin:.6rem 0 1rem' }, see('Open as the donor', true), copy(url, 'Copy link'), copy(text, 'Copy message'), mark(Date.now(), 'I have sent it', 'mark-sent')), history];
+  }
+  try {
+    draw();
     $('#detail-dialog').showModal();
+    // An answer can come in while the words to send are on screen, also right after the link was made. They are then taken away at once.
+    onAnswer = () => { if (shown && seen.stands.get(donor.id) !== shown) draw(); };
   } catch (err) { fail(err); }
 }
+let onAnswer = null;
+$('#detail-dialog').addEventListener('close', () => { onAnswer = null; render(); });
 
 /** How a month's asks would be shared among the open bills, counting the open asks each bill already has. The rule is `shareAsks`. */
-function shareOut(todo, asked, askOf, open) {
+function shareOut(todo, waiting, askOf, open) {
   const already = {};
-  // Only asks that can still bring money count for their bill: not one that was answered with "not this time".
-  for (const r of asked) { const a = askOf.get(r.id); if (a && !a.closed) already[a.billId] = (already[a.billId] ?? 0) + Math.max(1, r.expectedSen ?? r.ladder[0] * 0.05); }
+  // `waiting` are the links that can still bring money: to be sent, or sent and not answered.
+  for (const r of waiting) { const a = askOf.get(r.id); already[a.billId] = (already[a.billId] ?? 0) + Math.max(1, r.expectedSen ?? r.ladder[0] * 0.05); }
   return shareAsks(todo, open, already);
 }
 /** “11 for Oyen, 7 for Milo and 3 for Kopi”, in the order of the bills given. */
@@ -914,21 +1025,29 @@ const csvCell = (v) => { const t = String(v ?? ''); return /[",\r\n]/.test(t) ||
 
 /** The green bar: what is left to do for everyone on the list, with one button for all links and one for the file with the messages. */
 function drawBulk() {
-  const { asked, todo, toSend, billCovered, askOf, paused } = seen, made = asked.length - todo.length, n = (x) => x.toLocaleString('en');
-  if (!asked.length) return void fill(bulk);
-  // People on the list whose link already has its answer: a gift (they then leave the list), or "not this time".
-  const answered = made - toSend.length - billCovered.length;
-  const aside = [answered > 0 ? `${plural(answered, 'person has', 'people have')} answered already and ${answered === 1 ? 'is' : 'are'} not in the file.` : null,
+  const { linked, todo, toSend, sent, answered, billCovered, askOf, paused } = seen, n = (x) => x.toLocaleString('en');
+  if (!todo.length && !linked.length) return void fill(bulk);
+  const aside = [toSend.length ? [`${plural(toSend.length, 'link is', 'links are')} not marked as sent. `, h('button', { class: 'link', id: 'bulk-sent', disabled: paused, onclick: () => noteSent(toSend.map((r) => askOf.get(r.id).appealId)) }, toSend.length === 1 ? 'Mark it as sent' : `Mark these ${n(toSend.length)} as sent`), '.'] : null,
+    sent.length ? `${plural(sent.length, 'is', 'are')} sent and waiting for an answer.` : null,
+    answered.length ? `${plural(answered.length, 'person has', 'people have')} answered already and ${answered.length === 1 ? 'is' : 'are'} not in the file.` : null,
     billCovered.length ? [`${plural(billCovered.length, 'link is', 'links are')} for a bill that is covered now, so ${billCovered.length === 1 ? 'its message is' : 'their messages are'} left out. `,
       h('button', { class: 'link', id: 'bulk-renew', disabled: paused, onclick: () => renewLinks(billCovered.map((r) => askOf.get(r.id).appealId)) }, billCovered.length === 1 ? 'Take it back to make a new one' : 'Take them back to make new ones'), '.'] : null];
   redraw(bulk, h('div', { class: 'bulk' },
-    h('span', { class: 'faces', 'aria-hidden': 'true' }, (todo.length ? todo : asked).slice(0, 5).map(face)),
-    h('div', {}, h('strong', {}, !made ? `${plural(asked.length, 'person', 'people')} to ask, one personal link each` : todo.length ? `${n(made)} of ${n(asked.length)} links made` : asked.length === 1 ? 'The link is made' : `All ${n(asked.length)} links are made`),
+    h('span', { class: 'faces', 'aria-hidden': 'true' }, (todo.length ? todo : linked).slice(0, 5).map(face)),
+    h('div', {}, h('strong', {}, !linked.length ? `${plural(todo.length, 'person', 'people')} to ask, one personal link each` : todo.length ? `${plural(linked.length, 'link')} made, ${n(todo.length)} still to make` : linked.length === 1 ? 'The link is made' : `All ${n(linked.length)} links are made`),
       h('p', {}, paused ? 'Paused: one of your answers cannot be used. Correct it, and these buttons work again.'
-        : todo.length ? 'Each link comes with the words to send. The demo sends nothing: you send the messages yourself.' : 'The file has one row per donor still to hear from: their link and the words to go with it. The demo sends nothing.'),
+        : todo.length ? 'Each link comes with the words to send. The demo sends nothing: you send the messages yourself.'
+        : toSend.length ? 'The file has one row per donor still to be written to: their link and the words to go with it. The demo sends nothing.' : 'Nobody is left to write to.'),
       aside.some(Boolean) ? h('p', { class: 'small', id: 'bulk-aside' }, aside.filter(Boolean).flatMap((x) => [x, ' '])) : null),
     h('div', { class: 'acts' }, toSend.length ? h('button', { id: 'bulk-download', class: todo.length ? null : 'sun', disabled: paused, onclick: downloadMessages }, `Download ${plural(toSend.length, 'message')} to send (CSV)`) : null,
       todo.length ? h('button', { id: 'bulk-make', class: 'sun', disabled: paused, onclick: planBulk }, `Prepare appeals for all ${n(todo.length)} people to ask`) : null)));
+}
+/** Only the person knows whether a message went out. What they say here is what the list, the costs and the checks on their own results go by. */
+function noteSent(ids) {
+  markSent(ids);
+  render();
+  fill(bulkStatus, h('div', { class: 'note act ok' }, h('span', {}, `Marked ${plural(ids.length, 'link')} as sent. ${ids.length === 1 ? 'It is' : 'They are'} no longer in the file or in the costs, and ${ids.length === 1 ? 'counts' : 'count'} in the checks on your own results once ${ids.length === 1 ? 'its' : 'their'} ${APPEAL_DAYS} days are over.`),
+    h('button', { id: 'bulk-unsent', onclick: () => { markSent(ids, null); render(); fill(bulkStatus); } }, 'Not sent after all')));
 }
 /** Takes back links whose bill needs no more money, where their donor has not opened a checkout, so that new ones can be made for a bill that does. */
 async function renewLinks(ids) {
@@ -955,7 +1074,7 @@ async function downloadMessages() {
     if (seen.paused) return;
   }
   const { toSend, askOf, s } = seen, bills = allBills(), onFile = new Map(donors().map((d) => [d.id, d])), now = Date.now(), rec = s.fileConsent;
-  if (!toSend.length) return void fill(bulkStatus, h('div', { class: 'note info', role: 'status' }, 'Nobody is left to write to: everyone with a link has answered, or their bill is covered.'));
+  if (!toSend.length) return void fill(bulkStatus, h('div', { class: 'note info', role: 'status' }, 'Nobody is left to write to: every link is marked as sent, has its answer, or is for a bill that is covered.'));
   // Why each person may be contacted, as far as the app was told. The file says when it was made: it is out of date as soon as somebody in it opts out.
   const consentOf = (d) => (!d ? '' : d.synthetic ? 'made-up demo donor' : consentUnsaid(d) ? (rec ? `recorded for the whole file by ${rec.by} on ${dayTime(rec.at)}: ${rec.basis}` : '') : d.manual ? 'yes, entered by hand' : 'yes in the gift log');
   const rows = toSend.map((r) => {
@@ -964,24 +1083,26 @@ async function downloadMessages() {
   });
   store.set('lastExport', { at: now, ids: rows.map((row) => row[0]) });
   const text = [['donor_id', 'name', 'ask_for_rm', 'for', 'link', 'message', 'consent_record', 'file_made_at'], ...rows].map((row) => row.map(csvCell).join(',')).join('\r\n');
-  const link = h('a', { href: URL.createObjectURL(new Blob(['\uFEFF' + text], { type: 'text/csv' })), download: `second-gift-appeals-${today()}.csv` });
-  document.body.append(link); link.click(); link.remove();
-  setTimeout(() => URL.revokeObjectURL(link.href), 10_000);
+  saveFile(`second-gift-appeals-${today()}.csv`, text);
+  const ids = toSend.map((r) => askOf.get(r.id).appealId);
+  render();
+  fill(bulkStatus, h('div', { class: 'note act info', id: 'after-download' }, h('span', {}, `The file has ${plural(ids.length, 'message')}. Once ${ids.length === 1 ? 'it has' : 'they have'} gone out, say so here: nobody is then written to twice, and a link that never went out is not counted as “no gift”.`),
+    h('button', { id: 'downloaded-sent', onclick: () => noteSent(ids) }, ids.length === 1 ? 'Mark it as sent' : `Mark these ${ids.length.toLocaleString('en')} as sent`)));
 }
 /** First the plan, in words, and a second button. Links are made only from that one. */
 function planBulk() {
   try {
-    const { todo, asked, askOf, paused } = seen, open = openBills();
+    const { todo, toSend, sent, askOf, paused } = seen, open = openBills();
     if (paused) return;
     if (!open.length) return void fill(bulkStatus, h('div', { class: 'note info' }, 'No verified bill needs money right now.'));
-    const pairs = shareOut(todo, asked, askOf, open);
+    const pairs = shareOut(todo, [...toSend, ...sent], askOf, open);
     const go = h('button', { class: 'primary', id: 'bulk-confirm', onclick: async () => {
       go.disabled = true;
       try { await makeLinks(pairs, open); } catch (err) { fail(err); }
     } }, `Make the ${plural(pairs.length, 'link')}`);
     fill(bulkStatus, h('div', { class: 'note info', id: 'bulk-plan' },
       h('p', {}, h('strong', {}, `This would make ${plural(pairs.length, 'link')}: ${splitWords(pairs, open)}. `),
-        `Asks are shared in proportion to what each of the ${plural(open.length, 'open bill')} still needs, best prospects first. Nothing is sent: you send the messages yourself. A person with a link is not asked again for ${APPEAL_DAYS} days.`),
+        `Asks are shared in proportion to what each of the ${plural(open.length, 'open bill')} still needs, best prospects first. Nothing is sent: you send the messages yourself. A person with a link is not asked again for ${APPEAL_DAYS} days.`), sharedWords(),
       h('div', { class: 'row' }, go, h('button', { onclick: () => fill(bulkStatus) }, 'Cancel'))));
     go.focus({ preventScroll: true });
     bulkStatus.scrollIntoView({ block: 'nearest' });
@@ -1019,8 +1140,8 @@ function openQuestion(name) {
   $('#quiz').scrollIntoView({ block: 'center', behavior: calm() ? 'auto' : 'smooth' });
 }
 /** Links that lead to one part of this page: from its top, from the menu and from the other pages. Says whether there was such a part. */
-function goTo(hash, arriving = false) {
-  const special = { '#example': () => openExample(arriving), '#own-log': () => openQuestion('log'), '#h-quiz': () => openQuestion('log'), '#add-donor': () => { openQuestion('log'); $('#add-donor').click(); } }[hash];
+function goTo(hash) {
+  const special = { '#example': () => location.replace('give.html#example'), '#own-log': () => openQuestion('log'), '#h-quiz': () => openQuestion('log'), '#add-donor': () => { openQuestion('log'); $('#add-donor').click(); } }[hash];
   if (special) { special(); return true; }
   const title = hash.length > 1 ? document.getElementById(hash.slice(1)) : null;
   if (!title) return false;
@@ -1045,10 +1166,13 @@ async function init() {
   if ((await recoverAppeals()).length) render();
   if (await closeStalePledges()) render();
   // Another page led to one part of this one. The address is cleaned first, so that the Back button comes to this page and stays.
-  if (location.hash) { const { hash } = location; history.replaceState(null, '', location.pathname + location.search); goTo(hash, true); }
+  if (location.hash) { const { hash } = location; history.replaceState(null, '', location.pathname + location.search); goTo(hash); }
 }
+// The people come first. What the one line above them rests on opens with a click, and stays open for whoever opened it.
+$('#costs').open = store.get('costs-open', false);
+$('#costs').ontoggle = (e) => store.set('costs-open', e.target.open);
 setupControls();
 if (store.get('donors') === undefined) loadDemo(true); else render();
 init();
 // A gift paid in another tab, or on another device in server mode, changes who should be asked: redraw when the ledger changes.
-onLedgerChange(() => { if (!document.querySelector('dialog[open]')) render(); });
+onLedgerChange(() => { if (!document.querySelector('dialog[open]')) render(); else if (onAnswer) { render(); onAnswer(); } });

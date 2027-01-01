@@ -11,7 +11,7 @@ const PARTS = {
 };
 /** What the menu of a narrow window adds: things to do, not places on a page. */
 const MORE = {
-  'index.html': [['index.html#add-donor', 'Add a donor by hand'], ['index.html#own-log', 'Use your own gift log'], ['index.html#example', 'What a donor sees']],
+  'index.html': [['index.html#add-donor', 'Add a donor by hand'], ['index.html#own-log', 'Try an anonymous CSV'], ['give.html#example', 'What a donor sees']],
   'ledger.html': [['ledger.html#add', 'Add a vet bill']],
   'about.html': [[REPO, 'Code on GitHub']],
 };

@@ -14,24 +14,24 @@ export const dayOf = (at) => new Date(at).toLocaleDateString('en-MY', { day: 'nu
 const since = (r) => (r.recency === undefined ? null : r.daysAgo !== null && r.daysAgo < TOO_RECENT_DAYS ? plural(r.daysAgo, 'day') : plural(r.recency, 'month'));
 const past = (r) => {
   if (r.lastGiftSen === undefined) return 'No gift on file.';
-  const n = r.features?.n_gifts, last = `${rm(r.lastGiftSen)} in ${monthName(r.lastMonth).replace(/^(...)\w*/, '$1')}.`;
+  const n = r.nGifts, last = `${rm(r.lastGiftSen)} in ${monthName(r.lastMonth).replace(/^(...)\w*/, '$1')}.`;
   // Two lines on every card, so that cards beside each other have their facts at the same height.
-  return n ? [h('span', {}, `Gave ${n === 1 ? 'once' : n === 2 ? 'twice' : `${n.toLocaleString('en')} times`}, ${rm(Math.round(r.features.total * 100))} in all.`), ' ', h('span', {}, `Last time ${last}`)] : `Last gave ${last}`;
+  return [h('span', {}, `Gave ${n === 1 ? 'once' : n === 2 ? 'twice' : `${n.toLocaleString('en')} times`}, ${rm(r.totalSen)} in all.`), ' ', h('span', {}, `Last time ${last}`)];
 };
-/** What an appeal has led to so far, in two or three words, and how the tag that says so looks. */
-export function outcome(a, r) {
-  if (r.decision === 'opted_out') return ['Asked to be left alone', 'quiet'];   // the last word, also from somebody who gave first
-  if (a.giftSen > 0) return [`Gave ${rm(a.giftSen)}`, 'gave'];
-  if (a.skipped) return ['Said not this time', 'quiet'];
-  return [a.closed ? 'No gift' : `Asked ${dayOf(a.createdAt)}`, ''];
-}
+/** Where an appeal stands, in two or three words, and how the tag that says so looks. `state` is one of those of `standing` in fundraiser.js. */
+export const outcome = (a, state) => ({
+  left: ['Asked to be left alone', 'quiet'],   // the last word, also from somebody who gave first
+  gave: [`Gave ${rm(a.giftSen)}`, 'gave'], skipped: ['Said not this time', 'quiet'],
+  sent: [`Sent ${dayOf(a.messagedAt)}`, ''], ready: [`Link made ${dayOf(a.createdAt)}`, ''],
+  covered: ['Bill is covered', 'quiet'], off: ['Not to be asked now', 'quiet'],
+}[state] ?? ['', 'quiet']);
 
 /**
  * One donor as a card. `place` is their rank, `bill` the vet bill their gift would go to, `appeal` the ask already made
- * for them, `marked` puts a yellow line around the card; `onWhy` and `onAppeal` open the two dialogs.
+ * for them and `state` how far it is, `marked` puts a yellow line around the card; `onWhy` and `onAppeal` open the two dialogs.
  */
-export function donorCard(r, { place, bill, appeal, ladder, showId, marked, onWhy, onAppeal }) {
-  const name = r.name ?? r.id, [tag, look] = appeal ? outcome(appeal, r) : r.decision === 'ask' ? [`${place}`, 'place'] : [DECISION[r.decision], 'quiet'];
+export function donorCard(r, { place, bill, appeal, state, ladder, showId, marked, onWhy, onAppeal }) {
+  const name = r.name ?? r.id, [tag, look] = appeal ? outcome(appeal, state) : r.decision === 'ask' ? [`${place}`, 'place'] : [DECISION[r.decision], 'quiet'];
   const ago = since(r), tint = ['', ' b', ' c', ' d'][tintOf(r.id)];
   return h('li', { id: 'row-' + r.id, class: 'donor-card' + (marked ? ' marked' : '') },
     h('div', { class: 'cover' + (bill ? '' : ' plain' + tint) }, bill ? h('img', { class: bill.photo ? null : 'art', src: bill.photo ?? bill.art, alt: '', width: 800, height: 600, loading: 'lazy' }) : null,
@@ -39,6 +39,7 @@ export function donorCard(r, { place, bill, appeal, ladder, showId, marked, onWh
     h('div', { class: 'words' },
       h('h4', {}, h('button', { class: 'link', title: 'Why this person is where they are', onclick: () => onWhy(r) }, name), showId ? h('small', { class: 'id' }, r.id) : null),
       h('p', { class: 'past' }, past(r)),
+      r.decision === 'ask' && !appeal ? h('p', { class: 'why-ask' }, h('b', {}, 'Why: '), r.reason) : null,
       r.chance !== undefined || r.largestGiftSen !== undefined ? facts([
         r.chance !== undefined ? [pct(r.chance), 'chance of a gift now'] : null,
         r.expectedSen !== undefined ? [rm(Math.round(r.expectedSen)), 'expected per ask'] : null,

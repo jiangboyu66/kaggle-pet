@@ -3,12 +3,12 @@
 // Browser-only mode: the page itself runs the checks, signs with the public demo key and plays the bank.
 // Server mode: the page asks the server, which holds the key, runs the same checks and keeps the record.
 // The pages call the functions below and do not need to know which mode they are in.
-import { store, ledger, api, serverMode, space, provider, withLimiter, deviceId, settings, closeStalePledges, adminCall, syncLedger, ledgerChanged, serverDown, DEMO_SECRET } from './app.js';
+import { store, ledger, api, serverMode, space, provider, withLimiter, deviceId, settings, closeStalePledges, adminCall, syncLedger, ledgerChanged, serverDown, outsideIds, todayMonth, DEMO_SECRET } from './app.js';
 import { isDown } from './remote.js';
 import { poller } from './core/poll.js';
 import { signAppeal, readAppeal } from './core/appeal.js';
 import { assessAppeal, releaseAppeal, assessPledge, recordFailedPayment, releasePledge } from './core/guard.js';
-import { splitCharge, TIP_SEN } from './core/rules.js';
+import { askLadder, splitCharge, TIP_SEN } from './core/rules.js';
 import { Ledger } from './core/ledger.js';
 import { hmacHex, canonical, randomId, b64url } from './core/crypto.js';
 
@@ -27,7 +27,8 @@ function forget(drafts) {
   const gone = new Set(drafts.map((a) => a.appealId)), left = unanswered().filter((a) => !gone.has(a.appealId));
   if (left.length) store.set(UNANSWERED, left); else store.remove(UNANSWERED);
 }
-const wire = (a) => ({ appealId: a.appealId, donorId: a.donorId, billId: a.billId, ladder: a.ladder, fees: a.fees, greet: { name: a.donorName, lastGiftSen: a.lastGiftSen, lastMonth: a.lastMonth } });
+/** What the server is told about one link, and all of it: the page says so, in these words, before a link is made. */
+const wire = (a, number) => ({ appealId: a.appealId, donorId: number(a.donorId), billId: a.billId, ladder: a.ladder, fees: a.fees, greet: { name: a.donorName, lastGiftSen: a.lastGiftSen, lastMonth: a.lastMonth } });
 
 /** Adds links to this browser's list, newest first, and never the same link twice. Returns how many were new. */
 export function keepAppeals(list) {
@@ -43,11 +44,11 @@ export function keepAppeals(list) {
  * server stores nothing and only says which of the links it holds. A draft that was answered for is forgotten.
  */
 async function askServer(drafts, recover = false) {
-  const out = [];
+  const out = [], number = outsideIds(drafts.map((a) => a.donorId));
   for (let i = 0; i < drafts.length; i += 200) {
     const part = drafts.slice(i, i + 200);
     let answer;
-    try { answer = await adminCall('POST', '/appeals', { appeals: part.map(wire), ...(recover ? { recover: true } : {}) }, { create: !recover }); } catch (err) {
+    try { answer = await adminCall('POST', '/appeals', { appeals: part.map((a) => wire(a, number)), ...(recover ? { recover: true } : {}) }, { create: !recover }); } catch (err) {
       // A refusal is an answer: nothing of this request was stored. Silence is not: these stay written down.
       if (!isDown(err)) { forget(drafts.slice(i)); throw err; }
       forget(drafts.slice(i + 200)); // those were never sent
@@ -89,12 +90,12 @@ export async function recoverAppeals() {
  */
 export async function makeAppeals(items) {
   if (!serverMode) {
-    const out = [];
+    const out = [], number = outsideIds(items.map((a) => a.donorId));
     for (const a of items) {
       const verdict = withLimiter((lim) => assessAppeal({ donorId: a.donorId, fundraiserId: 'demo-fundraiser', now: Date.now() }, lim));
       if (verdict.action !== 'allow') { out.push({ error: verdict.reasons.join(' ') }); continue; }
       const createdAt = Date.now();
-      out.push({ appeal: { ...a, createdAt, token: await signAppeal({ appealId: a.appealId, donorId: a.donorId, billId: a.billId, ladder: a.ladder, expires: createdAt + APPEAL_DAYS * DAY }, DEMO_SECRET) } });
+      out.push({ appeal: { ...a, createdAt, token: await signAppeal({ appealId: a.appealId, donorId: number(a.donorId), billId: a.billId, ladder: a.ladder, expires: createdAt + APPEAL_DAYS * DAY }, DEMO_SECRET) } });
     }
     return out;
   }
@@ -139,7 +140,19 @@ export async function refund(paymentId) {
   return ledger.applyCallback(cb.rawBody, cb.signature, cb.timestamp);
 }
 
+/** Notes that the message with each of these links was sent, or with `at` null that it was not after all. Only the person who sends them knows. */
+export function markSent(ids, at = Date.now()) {
+  const these = new Set(ids);
+  store.set('appeals', store.get('appeals', []).map((a) => { if (!these.has(a.appealId)) return a; const { messagedAt, ...rest } = a; return at ? { ...rest, messagedAt: at } : rest; }));
+}
+
 // ---------- the donor's side ----------
+/** The link of the example page: a made-up donor and one of the demo's own bills, signed in this page and kept in its memory. */
+export async function exampleLink() {
+  const appealId = 'ap_example', lastGiftSen = 5000;
+  store.set('appeals', [{ appealId, donorName: 'Aina Example', lastGiftSen, lastMonth: todayMonth() - 7 }]);
+  return signAppeal({ appealId, donorId: 'EXAMPLE', billId: 'bill-milo', ladder: askLadder(lastGiftSen), expires: Date.now() + DAY }, DEMO_SECRET);
+}
 let donorHead = 0; // how far this donor page has read the server's ledger
 
 /**

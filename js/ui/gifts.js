@@ -1,5 +1,5 @@
 // The gifts on the bills page: one card per gift with the four steps it goes through. Everything is read from the ledger's lines.
-import { h, rm, store, allBills } from '../app.js';
+import { h, rm, store, allBills, insideIds } from '../app.js';
 import { Ledger } from '../core/ledger.js';
 import { face } from './parts.js';
 
@@ -10,11 +10,11 @@ export const GROUPS = [['moving', 'On the way'], ['held', 'To check'], ['clinic'
 
 /** Every gift on the ledger, newest first: who, how much, for which bill, when each step was written down, and which group it is in. */
 export function giftsOf(entries) {
-  const names = new Map(store.get('donors', []).map((d) => [d.id, d.name])), flagged = new Set(Ledger.openFlags(entries).map((f) => f.donationId)), gifts = new Map();
+  const inside = insideIds(), names = new Map(store.get('donors', []).map((d) => [d.id, d.name])), flagged = new Set(Ledger.openFlags(entries).map((f) => f.donationId)), gifts = new Map();
   for (const e of entries) {
     if (!e.donationId || e.type === 'review') continue;
     const g = gifts.get(e.donationId) ?? { id: e.donationId, at: {} };
-    if (e.type === 'pledged') Object.assign(g, { donorId: e.donorId, name: names.get(e.donorId) ?? e.donorId, billId: e.billId, amountSen: e.amountSen });
+    if (e.type === 'pledged') Object.assign(g, { donorId: inside(e.donorId), name: names.get(inside(e.donorId)) ?? inside(e.donorId), billId: e.billId, amountSen: e.amountSen });
     g.at[e.type] = e.at; g.state = e.type;
     if (e.type === 'allocated') g.billId = e.billId;
     gifts.set(e.donationId, g);

@@ -20,10 +20,16 @@ const hasServer = typeof API_BASE === 'string' && /^https?:\/\/[^/]+/.test(API_B
 // It is kept on this device, ends by itself after 12 hours, and is said at the top and in the footer of every page.
 const CHOICE = 'second-gift:browser-only-until', CHOICE_HOURS = 12;
 const choiceUntil = () => { try { return Number(localStorage.getItem(CHOICE)) || 0; } catch { return 0; } };
+/**
+ * True on the example of a donor page (give.html#example). The example runs on its own: its donor is made up, everything
+ * it does is held in the memory of that one page, and no request is sent. So looking at it makes no link, uses up
+ * nobody's place on the list and adds nothing to any record.
+ */
+export const exampleMode = /\/give(\.html)?$/.test(location.pathname) && location.hash === '#example';
 /** True when this site has a server and the visitor chose the browser-only demo instead, for now. */
-export const withoutServer = hasServer && choiceUntil() > Date.now();
+export const withoutServer = hasServer && !exampleMode && choiceUntil() > Date.now();
 /** True when this copy of the site keeps its ledger on a server. */
-export const serverMode = hasServer && !withoutServer;
+export const serverMode = hasServer && !withoutServer && !exampleMode;
 function useBrowserOnly() {
   try { localStorage.setItem(CHOICE, String(Date.now() + CHOICE_HOURS * 3_600_000)); } catch { return; }
   location.reload();
@@ -44,7 +50,7 @@ const NS = serverMode ? 'second-gift:s1:' : 'second-gift:v1:';
 let usable = true;
 try { localStorage.setItem(NS + 'probe', '1'); localStorage.removeItem(NS + 'probe'); } catch { usable = false; }
 
-export const store = makeStore(usable ? localStorage : null, NS);
+export const store = makeStore(usable && !exampleMode ? localStorage : null, NS);
 
 /**
  * A date where the person is, as 'YYYY-MM-DD'. Date.toISOString() gives the date in UTC instead, which is still
@@ -58,6 +64,24 @@ export const todayMonth = () => monthIndex(new Date());
 export const deviceId = () => { let id = store.get('device'); if (!id) { id = randomId('dev'); store.set('device', id); } return id; };
 export const settings = () => ({ channel: 'email', budget: 25, preset: 'billplz_basic', mode: 'blend', typicalGift: null, responsePer100: null, fileConsent: false, ...store.get('settings', {}) });
 export const preset = () => FEE_PRESETS[settings().preset] ?? FEE_PRESETS.billplz_basic;
+
+// ---------- who a donor is, outside this browser ----------
+// A gift log may tell people apart by an email address, a phone number or a name. Such an id stays in this browser. In a
+// link, on the server and on the ledger the donor goes by a number made up here, and only this browser can lead it back.
+// A plain donor number (D-017, 1023) says nothing about anybody and is used as it is.
+const PLAIN_NUMBER = /^[A-Za-z]{0,4}[-_#]?\d{1,6}$|^M-[0-9a-z]{6}$/;
+/** Makes the numbers still missing for `ids`, and gives back the way from a donor's own id to the one used outside. */
+export function outsideIds(ids) {
+  const known = new Map(store.get('numbers', [])), before = known.size;
+  for (const id of ids) if (!PLAIN_NUMBER.test(id) && !known.has(id)) known.set(id, randomId('d'));
+  if (known.size > before) store.set('numbers', [...known]);
+  return (id) => known.get(id) ?? id;
+}
+/** The way back: from the id on the ledger to the donor's own id in this browser's gift log. */
+export function insideIds() {
+  const back = new Map(store.get('numbers', []).map(([id, number]) => [number, id]));
+  return (id) => back.get(id) ?? id;
+}
 
 // ---------- telling pages that the ledger changed ----------
 const listeners = new Set();
@@ -224,7 +248,7 @@ export function frame(active, { donorView = false, menu = null } = {}) {
     h('div', { class: 'demo-banner', role: 'region', 'aria-label': 'About this demo' }, h('strong', {}, 'Independent demo · Simulated payments · No money moves. '), 'Every donor, bill and clinic is fictional. Not affiliated with or operated by PetFinder.my.'),
     h('header', { class: 'top' },
       donorView ? h('span', { class: 'brand' }, 'Second Gift') : h('a', { class: 'brand', href: 'index.html' }, 'Second Gift'),
-      donorView ? h('span', { class: 'small muted' }, 'You are seeing what a donor sees. ', h('a', { href: 'index.html' }, 'Back to the fundraiser’s pages'))
+      donorView ? h('span', { class: 'small muted' }, exampleMode ? 'An example of what a donor sees. ' : 'You are seeing what a donor sees. ', h('a', { href: 'index.html' }, 'Back to the fundraiser’s pages'))
         : menu.bar), menu?.panels);
   document.body.prepend(...[head, menu?.side].filter(Boolean));
   menu?.ready(head);
@@ -238,7 +262,7 @@ export function frame(active, { donorView = false, menu = null } = {}) {
       h('button', { class: 'round up', type: 'button', 'aria-label': 'Back to the top', onclick: () => scrollTo({ top: 0, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }) })),
     h('div', { class: 'fine' },
       h('p', {}, 'Code: MIT. Text: CC BY 4.0. The photographs are public-domain stock pictures (CC0) with made-up stories, except those in the row of real animals: they come from PetFinder.my’s starter data for this competition, and no licence is given on them here. The bills of the real animals are made up. ',
-        !store.persistent() ? 'Your browser is blocking storage, so this demo will forget everything when you leave the page.'
+        exampleMode ? 'This example keeps nothing.' : !store.persistent() ? 'Your browser is blocking storage, so this demo will forget everything when you leave the page.'
           : serverMode ? 'The ledger of this demo is kept on a server. Donor lists and settings stay in your browser.' : 'This demo keeps its data in your browser only.'),
       h('p', { id: 'mode-line', class: serverMode && !withoutServer ? 'live' : null }, modeLine(), withoutServer ? [' ', h('button', { class: 'link', onclick: useServerAgain }, 'Try the server again')] : null),
       h('p', {}, h('button', { class: 'link', onclick: resetDemo }, 'Reset the demo'))))));
@@ -257,6 +281,7 @@ function showOffline() {
 }
 /** One line that says which of the two modes this page is in, and what that means for what it shows. */
 function modeLine() {
+  if (exampleMode) return 'An example: the donor is made up, and the ledger and the bank are simulated in the memory of this page. Nothing is sent, nothing is kept, and no server has confirmed anything shown here.';
   if (withoutServer) return `Browser-only mode, chosen on this device until ${new Date(choiceUntil()).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })} because the server did not answer: the ledger and the bank are both simulated inside this browser. No server has confirmed anything shown here.`;
   if (!serverMode) return 'Browser-only mode: the ledger and the bank are both simulated inside this browser. No server has confirmed anything shown here.';
   if (donorPage) return 'Server mode: this link was signed by a server, and the server, not this page, records what is paid.';

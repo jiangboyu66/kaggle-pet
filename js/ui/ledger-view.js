@@ -1,4 +1,4 @@
-import { frame, h, $, fill, rm, store, ledger, fail, today, allBills, closeStalePledges, KINDS, serverMode, serverInfo, space, onLedgerChange } from '../app.js';
+import { frame, h, $, fill, rm, store, ledger, fail, today, allBills, closeStalePledges, KINDS, serverMode, serverInfo, space, insideIds, onLedgerChange } from '../app.js';
 import { isStarter, practiceId } from '../records.js';
 import { refund, startAdminSync } from '../gateway.js';
 import { Ledger, MemoryStore, nameKey } from '../core/ledger.js';
@@ -197,12 +197,12 @@ function renderReview() {
   const open = Ledger.openFlags(entries);
   const loose = open.filter((f) => !held.includes(f.donationId)); // flags that are not about a gift waiting here
   if (!held.length && !loose.length) return void fill($('#review'), h('p', { class: 'muted' }, 'Nothing is waiting. Unusual gifts (very large, submitted within a second of the page opening, or a payment with no matching pledge) appear here instead of being assigned automatically. Until someone approves them they do not count towards a bill.'));
-  const names = new Map(store.get('donors', []).map((d) => [d.id, d.name]));
+  const inside = insideIds(), names = new Map(store.get('donors', []).map((d) => [d.id, d.name]));
   fill($('#review'), h('div', { class: 'held-list' },
     held.map((id) => {
       const pledged = entries.find((e) => e.donationId === id && e.type === 'pledged'), paid = entries.find((e) => e.donationId === id && e.type === 'paid');
-      const why = open.filter((f) => f.donationId === id).map((f) => f.reason).join(' ') || 'Paid but not yet assigned.', name = names.get(pledged.donorId) ?? pledged.donorId;
-      return h('div', { class: 'held' }, face({ id: pledged.donorId, name }), h('div', {}, h('h3', {}, `${rm(pledged.amountSen)} for ${animal(pledged.billId)}`), h('p', {}, `From ${name.replace(/\.$/, '')}. `, why)),
+      const why = open.filter((f) => f.donationId === id).map((f) => f.reason).join(' ') || 'Paid but not yet assigned.', id0 = inside(pledged.donorId), name = names.get(id0) ?? id0;
+      return h('div', { class: 'held' }, face({ id: id0, name }), h('div', {}, h('h3', {}, `${rm(pledged.amountSen)} for ${animal(pledged.billId)}`), h('p', {}, `From ${name.replace(/\.$/, '')}. `, why)),
         h('div', { class: 'acts' }, h('button', { class: 'primary', onclick: guard(() => ledger.allocate(id, pledged.billId)) }, 'Approve and assign'), h('button', { onclick: guard(() => refund(paid.paymentId)) }, 'Refund (simulated)')));
     }),
     loose.map((f) => h('div', { class: 'held' }, h('div', {}, h('h3', {}, `Entry #${f.seq}${f.amountSen ? ', ' + rm(f.amountSen) : ''}`), h('p', {}, f.reason)),
@@ -242,16 +242,17 @@ function renderLedger(gifts) {
 }
 function renderEntries(entries) {
   const label = (e) => (e.type === 'bill' ? BILL_STEP[e.event] : e.resolvesSeq ? 'checked' : STEP[e.type] ?? e.type);
-  const detail = (e) => e.type === 'pledged' ? `donor ${e.donorId}, for ${animal(e.billId)}, by ${RAIL_NAMES[e.rail] ?? e.rail}` + (e.tipSen ? `, of which ${rm(e.tipSen)} is for the platform` : '')
+  const inside = insideIds();   // people are named as the gift log does, also where the server knows them by a random number
+  const detail = (e) => e.type === 'pledged' ? `donor ${inside(e.donorId)}, for ${animal(e.billId)}, by ${RAIL_NAMES[e.rail] ?? e.rail}` + (e.tipSen ? `, of which ${rm(e.tipSen)} is for the platform` : '')
     : e.type === 'paid' ? `fee ${rm(e.feeSen)}${e.feeEstimated ? ' (estimated from the price list)' : ''}, ${e.sandbox ? 'sandbox ' : ''}payment ${short(e.paymentId)}`
     : e.type === 'allocated' ? `to ${animal(e.billId)}’s bill`
     : e.type === 'disbursed' ? `${rm(e.paidOutSen ?? e.amountSen)} to ${e.payee}, ref ${e.payoutRef}` + (e.surplusSen ? `. ${rm(e.surplusSen)} above the bill is held back` : '')
     : e.type === 'kept' ? `${animal(e.billId)}’s clinic was paid in full without this gift. All ${rm(e.surplusSen)} of it is held for the same rescuer’s next bill; none went to the clinic`
     : e.type === 'carried' ? `from the money above ${animal(e.fromBillId)}’s bill to ${animal(e.billId)}’s bill, recorded by ${e.by}`
     : e.type === 'carry-disbursed' ? `${rm(e.paidOutSen)} of carried-over money to ${e.payee}, ref ${e.payoutRef}`
-    : e.type === 'optout' ? `donor ${e.donorId} asked not to be contacted again`
-    : e.type === 'optin' ? `donor ${e.donorId} took that back: they may be contacted`
-    : e.type === 'skipped' ? `donor ${e.donorId} answered an appeal with “not this time”`
+    : e.type === 'optout' ? `donor ${inside(e.donorId)} asked not to be contacted again`
+    : e.type === 'optin' ? `donor ${inside(e.donorId)} took that back: they may be contacted`
+    : e.type === 'skipped' ? `donor ${inside(e.donorId)} answered an appeal with “not this time”`
     : e.type === 'bill' ? (e.event === 'submitted' ? `${e.animal}: ${e.need}. ${rm(e.totalSen)} at ${e.clinic}, invoice ${e.invoiceNo}, from ${e.rescuer}`
       : e.event === 'verified' ? `${animal(e.billId)}’s bill, checked by ${e.by}` : e.event === 'rejected' ? `${animal(e.billId)}’s bill, by ${e.by}: ${e.reason}` : `${animal(e.billId)}: ${e.text}`)
     : e.resolvesSeq ? `answers entry #${e.resolvesSeq}: ${e.reason}` : e.reason ?? '';
