@@ -273,7 +273,7 @@ function setupDonorDialog() {
 /** Puts the made-up donors on the list: on the first visit, so there is something to try at once, and from the button. */
 function loadDemo(firstVisit = false) {
   highlightId = null;
-  const list = demoDonors(todayMonth()), no = list.filter((d) => d.consent === false).length, unclear = list.filter((d) => d.consent === null).length;
+  const list = demoDonors(todayMonth(), today()), no = list.filter((d) => d.consent === false).length, unclear = list.filter((d) => d.consent === null).length;
   setDonors(list, `${firstVisit ? `${list.length} made-up donors are on the list already, so there is something to try straight away.` : `Loaded ${list.length} synthetic donors. They are made up, for trying the flow.`} As in a real file, ${plural(no, 'donor says', 'donors say')} no to being contacted and ${plural(unclear, 'has', 'have')} no clear yes: they are left alone.`);
 }
 
@@ -910,7 +910,7 @@ function splitWords(pairs, open) {
   return parts.length > 1 ? `${parts.slice(0, -1).join(', ')} and ${parts.at(-1)}` : parts[0] ?? '';
 }
 
-const csvCell = (v) => { const t = String(v ?? ''); return /[",\n]/.test(t) || /^[=+\-@]/.test(t) ? `"${(/^[=+\-@]/.test(t) ? '\'' : '') + t.replace(/"/g, '""')}"` : t; };
+const csvCell = (v) => { const t = String(v ?? ''); return /[",\r\n]/.test(t) || /^[=+\-@\t]/.test(t) ? `"${(/^[=+\-@\t]/.test(t) ? '\'' : '') + t.replace(/"/g, '""')}"` : t; };
 
 /** The green bar: what is left to do for everyone on the list, with one button for all links and one for the file with the messages. */
 function drawBulk() {
