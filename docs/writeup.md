@@ -35,7 +35,7 @@ The starter data has no donations; we used two public files of real giving, neit
 
 **Model and measure.** Logistic regression for the chance of a gift times ridge regression for its size, on 20 numbers computed from a gift log. The default order averages each donor's position under this model and under the best hand rule, largest ever gift first (equal gifts share places; no model involved). We judge by money per 1,000 asks when only the top 20% are asked (95% bootstrap intervals), not by AUC (0.61).
 
-**Main result.** At a 20% contact budget, the default blended ranking returned $74 more per 1,000 asks than the strongest simple rule in the first campaign (95% interval $35 to $118). In a second charity, with a reduced model, its advantage was an uncertain $85 (−$57 to +$205). We chose the blend after seeing both files; a third file's scoring is fixed in the notebook. Neither campaign measured how much would have been given without contact.
+**Main result.** At a 20% contact budget, the default blended ranking returned USD 74 more per 1,000 asks than the strongest simple rule in the first campaign (95% interval 35 to 118). In a second charity, with a reduced model, its advantage was an uncertain USD 85 (−57 to +205). We chose the blend after seeing both files; a third file's scoring is fixed in the notebook. Neither campaign measured how much would have been given without contact.
 
 |Top 20% asked, USD per 1,000 asks|Test 1|Test 2|
 |---|---|---|
@@ -46,9 +46,9 @@ The starter data has no donations; we used two public files of real giving, neit
 
 Test 1: KDD Cup 1998, lapsed donors of a US veterans' organisation; fitted on 95,412, scored on the 96,367 held out. Test 2: Karlan and List (2007), a US civil-liberties nonprofit; 25,175 donors never used for fitting; its file allows 7 inputs.
 
-**Why not the model alone.** On test 1 it led the rule by $109 ($55 to $164), more than the blend; on test 2 it raised 20% less than the rule at the top 20% and 40% less at the top 10%. So the app blends, and keeps the rule one click away. Likelihood alone (754) is no better than random: frequent givers give little. Gradient boosting was within noise; removed.
+**Why not the model alone.** On test 1 it led the rule by USD 109 (55 to 164), more than the blend; on test 2 it raised 20% less than the rule at the top 20% and 40% less at the top 10%. So the app blends, and keeps the rule one click away. Likelihood alone (754) is no better than random: frequent givers give little. Gradient boosting was within noise; removed.
 
-**How far it holds.** Across both charities, at every list size from 2% to 98%, the blend was never clearly behind the rule. Three harder looks at the top 20%: second charity, donors 4 to 27 months after their last gift, −$155 (−$316 to −$7); second charity, donors the app would ask (3 to 36 months), −$62 (−$217 to +$93); the pages' own code on 19,879 full gift histories from test 1, +$31 (−$37 to +$97). So: safer than the model alone, not reliably better than the rule.
+**How far it holds.** Across both charities, at every list size from 2% to 98%, the blend was never clearly behind the rule. Three harder looks at the top 20%: second charity, donors 4 to 27 months after their last gift, USD −155 (−316 to −7); second charity, donors the app would ask (3 to 36 months), −62 (−217 to +93); the pages' own code on 19,879 full gift histories from test 1, +31 (−37 to +97). So: safer than the model alone, not reliably better than the rule.
 
 **What a pilot must show.** The response level did not transfer (7.3% expected on the second charity, 2.1% gave), so money is a scenario range until a group enters its own figure or has 100 finished appeals. The notebook sizes a pilot with a random fifth unasked, measured in extra net money per 1,000 eligible donors: 2,200 donors show whether asking adds money; 74,000 show whether the app's order beats the rule.
 

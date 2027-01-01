@@ -42,20 +42,20 @@
 #
 # 1. On unseen donors of the organisation it was fitted on, the model raises more money per ask than every hand
 #    rule we tried (section 4). Scored by the rule of the 1998 competition this file comes from, on that
-#    competition's own validation donors, it keeps \$14,675 where the best of the 21 entries kept \$14,712. We use
+#    competition's own validation donors, it keeps USD 14,675 where the best of the 21 entries kept USD 14,712. We use
 #    that as a check on the size of our numbers, not as a result of ours.
 # 2. On the second organisation it does **not** beat the best hand rule where it matters most, at the top of the
 #    list (section 7). A model that looked good on one charity's data would have cost a second charity money.
 # 3. So the app does not rank by the model alone. Its default order is the average of two positions: the donor's
 #    position by the model and their position by the hand rule "largest ever gift first". **This default order is
-#    our main result.** With the top 20% asked it raised \$74 more per 1,000 asks than the best hand rule on the
-#    first organisation (95% interval \$35 to \$118) and \$85 more on the second, where the interval runs from
-#    -\$57 to +\$205 and so does not exclude zero. The model alone was \$109 ahead on the first and \$542 behind on
+#    our main result.** With the top 20% asked it raised USD 74 more per 1,000 asks than the best hand rule on the
+#    first organisation (95% interval USD 35 to 118) and USD 85 more on the second, where the interval runs from
+#    USD -57 to +205 and so does not exclude zero. The model alone was USD 109 ahead on the first and USD 542 behind on
 #    the second. Over both whole files the default order was never behind the hand rule, and it was ahead in six
 #    of eight comparisons, two of them only just. One cut of the second file that we made afterwards is less kind
-#    (-\$155, interval -\$316 to -\$7), and we show it (section 7). And on the second organisation's donors whom
-#    the app would actually ask (last gift 3 to 36 months before), the difference at the top 20% is -\$62 with an
-#    interval from -\$217 to +\$93: there the default order cannot be called better or worse than the hand rule.
+#    (USD -155, interval USD -316 to -7), and we show it (section 7). And on the second organisation's donors whom
+#    the app would actually ask (last gift 3 to 36 months before), the difference at the top 20% is USD -62 with an
+#    interval from USD -217 to +93: there the default order cannot be called better or worse than the hand rule.
 #    We chose this order after seeing both files.
 # 4. How many people answer does not carry over between organisations either. A group can measure its own level
 #    from about 100 asks. Catching a useless ranking takes about 10,000 asks with known outcomes and confirming a
@@ -492,7 +492,7 @@ plt.show()
 # ### Net of what an ask costs
 #
 # Asks are not free: a WhatsApp marketing message is charged per delivery, and every extra email costs some
-# subscribers. The 1998 mailing cost \$0.68 a piece. With a cost per ask, the decision is "ask if the expected gift
+# subscribers. The 1998 mailing cost USD 0.68 a piece. With a cost per ask, the decision is "ask if the expected gift
 # is above the cost", which needs predictions at the right level and not just a ranking.
 #
 # To be fair to the hand rule we give it its best cut-off: the lowest "largest ever gift" worth mailing, chosen on
@@ -547,12 +547,12 @@ print(capture.round(1).to_string())
 
 # %% [markdown]
 # **A check from outside.** The 1998 competition scored its 21 entries by exactly this sum over exactly these
-# 96,367 donors, so the figures can be put side by side. Mailing everyone gives \$10,560 in the organisers' table
-# and here, which confirms that we score the same way. The three best entries kept \$14,712, \$14,662 and \$13,954.
-# Our model keeps \$14,675.
+# 96,367 donors, so the figures can be put side by side. Mailing everyone gives USD 10,560 in the organisers' table
+# and here, which confirms that we score the same way. The three best entries kept USD 14,712, 14,662 and 13,954.
+# Our model keeps USD 14,675.
 #
 # What this does and does not show. We did not take part, the answers have been public for years, and we have
-# twenty-five years of hindsight. Our own interval runs from about \$12,200 to \$17,500, so the order among the top
+# twenty-five years of hindsight. Our own interval runs from about USD 12,200 to 17,500, so the order among the top
 # figures means nothing. It does show that a model of 42 numbers on 20 gift-log features is in the range of the
 # best entries, which had all 481 fields to work with. It is a check on the size of our numbers.
 #
@@ -658,14 +658,14 @@ for title, t in groups.items():
 # %% [markdown]
 # **What this shows.** Of fourteen groups, one has a gap larger than its sampling error, and only just: donors
 # silent for more than 20 months gave 8% more than predicted. Among fourteen comparisons one such gap is what
-# chance alone would produce. The two largest gaps in percent are among donors whose last gift was over \$25 and
+# chance alone would produce. The two largest gaps in percent are among donors whose last gift was over USD 25 and
 # donors who gave within the last 12 months. The model is 11% to 13% low there, inside intervals that are wide
 # because those groups are small and their gifts large.
 #
 # So this table does not show the model to be wrong in any group. It shows where the data are too thin to tell,
 # and that is where a mistake would cost most: among the largest donors. The app therefore shows a warning for
 # donors whose last gift is under 4 or over 27 months ago, which is outside anything in this file. It counts a
-# gift above \$100, the 99.5th percentile of the largest gift in this file, as \$100. And it never asks someone who
+# gift above USD 100, the 99.5th percentile of the largest gift in this file, as USD 100. And it never asks someone who
 # gave in the last 90 days, which is a rule and not a model result.
 
 # %% [markdown]
@@ -984,7 +984,7 @@ print("\nWhole file, the model alone against the hand rule: %s" % ", ".join("top
 #   the top 20%. On the test half alone the same figures are 40% and 20%. The blend shows no clear difference to
 #   the rule at those two sizes and is ahead at 30% and 50%, as on the test half.
 # * *Donors 4 to 27 months after their last gift.* Here the blend does less well. At the top 20% it is behind the
-#   hand rule, only just: \$155 less per 1,000 asks, interval \$316 to \$7 less, about 5%. At the top 10% there is
+#   hand rule, only just: USD 155 less per 1,000 asks, interval USD 316 to 7 less, about 5%. At the top 10% there is
 #   no clear difference, and it is ahead at 30% and 50%. The model alone is behind at 10%, 20% and 30%.
 # * *The other two groups.* Among donors who gave under 4 months before the letter, or over 27 months before,
 #   almost nothing is clear either way. The app does not ask people who gave in the last 90 days at all.
@@ -1050,16 +1050,16 @@ for label, score in (("hand rule", rule_b), ("blend", blend_b)):
 
 # %% [markdown]
 # **Reading this.** On the donors the app would ask, the difference changes sign. Over the whole test half the
-# blend raised \$85 more per 1,000 asks than the hand rule. Among the 19,753 donors whose last gift was 3 to 36
-# months old it raised \$62 less (interval -\$217 to +\$93 with the cut made first, as the app does), and with the
-# window read as 4 to 36 months, \$35 less (-\$176 to +\$117). Every one of these intervals includes zero, and so
+# blend raised USD 85 more per 1,000 asks than the hand rule. Among the 19,753 donors whose last gift was 3 to 36
+# months old it raised USD 62 less (interval USD -217 to +93 with the cut made first, as the app does), and with the
+# window read as 4 to 36 months, USD 35 less (USD -176 to +117). Every one of these intervals includes zero, and so
 # does the one for the whole half. Which of the two steps comes first makes almost no difference.
 #
 # Where did the lead over the whole half come from? The last two lines printed above answer it. Of the 5,035
-# places, the hand rule gave 1,151 to donors outside the window and the blend 1,248. Those places contributed \$611
-# of the hand rule's \$2,727 per 1,000 asks and \$735 of the blend's \$2,812: \$124 more for the blend. The places
-# inside the window contributed \$2,116 under the hand rule and \$2,077 under the blend: \$39 less. So the whole of
-# the \$85 came from people the app would never write to, those who had given in the last three months and those
+# places, the hand rule gave 1,151 to donors outside the window and the blend 1,248. Those places contributed USD 611
+# of the hand rule's USD 2,727 per 1,000 asks and USD 735 of the blend's USD 2,812: USD 124 more for the blend. The places
+# inside the window contributed USD 2,116 under the hand rule and USD 2,077 under the blend: USD 39 less. So the whole of
+# the USD 85 came from people the app would never write to, those who had given in the last three months and those
 # silent for more than three years.
 #
 # So, for the second organisation: at the top 20%, on the donors the app would actually ask, **we cannot say that
@@ -1184,15 +1184,15 @@ plt.show()
 #
 # * *The organisation the model was fitted on.* The two together are ahead of the hand rule at every list size
 #   from 8% to 96% of the file and behind at none. The model alone is ahead from 10% to 80%. Below 8% the lists
-#   are short and the intervals wide: the lowest point of the two together is \$22 less than the hand rule at the
-#   top 2%, with an interval from \$323 less to \$233 more.
+#   are short and the intervals wide: the lowest point of the two together is USD 22 less than the hand rule at the
+#   top 2%, with an interval from USD 323 less to USD 233 more.
 # * *The second organisation.* The model alone is behind the hand rule at every size from 6% to 20%. Its failure
 #   in the test above was not an accident of the four sizes we had picked. The two together are behind at no
 #   size. They are ahead at most sizes from 26% up; below that the interval spans zero almost everywhere. Their
-#   lowest point is \$92 less than the hand rule at the top 16%, with an interval from \$312 less to \$118 more.
-# * *At 10%, 20% and 40%.* On the first organisation the two together raise \$82, \$74 and \$28 more per 1,000 asks
-#   than the hand rule, and each interval excludes zero, at 10% by one dollar. On the second they raise \$282 and
-#   \$85 more at 10% and 20%, with intervals that span zero, and \$126 more at 40%, with one that does not.
+#   lowest point is USD 92 less than the hand rule at the top 16%, with an interval from USD 312 less to USD 118 more.
+# * *At 10%, 20% and 40%.* On the first organisation the two together raise USD 82, 74 and 28 more per 1,000 asks
+#   than the hand rule, and each interval excludes zero, at 10% by one dollar. On the second they raise USD 282 and
+#   85 more at 10% and 20%, with intervals that span zero, and USD 126 more at 40%, with one that does not.
 # * These intervals come from their own 1,000 draws, so they differ a little from those of the test above, which
 #   used 2,000. Where an interval ends within a few dollars of zero, read it as not clear.
 #
@@ -1223,8 +1223,8 @@ print(funnel.to_string(index=False))
 # %% [markdown]
 # **Reading the steps.** Choosing whom to ask does not mainly find more people who give. On the first organisation
 # the app's 200 include fewer givers than 200 picked at random, 8.6 against 10.1. What it finds is larger gifts:
-# \$27.84 on average against \$15.61, so \$240 against \$158. On the second organisation it finds more givers and
-# larger gifts, \$562 against \$179. The hand rule leans furthest towards large gifts and the model alone furthest
+# USD 27.84 on average against USD 15.61, so USD 240 against USD 158. On the second organisation it finds more givers and
+# larger gifts, USD 562 against USD 179. The hand rule leans furthest towards large gifts and the model alone furthest
 # towards people likely to give. A product that predicted only *whether* someone gives would pick the wrong 200,
 # which is the result of section 4 seen from the other side.
 
@@ -1269,15 +1269,15 @@ print(tail_table.to_string(index=False))
 
 # %% [markdown]
 # **Reading it.** On the first organisation nothing hangs on the tail. The largest 1% of gifts are 7% of the
-# money. Counting every gift at no more than \$100 lowers all three rankings by the same \$51, because the same
+# money. Counting every gift at no more than USD 100 lowers all three rankings by the same USD 51, because the same
 # large givers are at the top of every list, and the lead over the hand rule stays where it was. Counting gifts
-# at no more than \$25 makes the model's lead larger, \$151 instead of \$109: the advantage comes from ordinary
+# at no more than USD 25 makes the model's lead larger, USD 151 instead of USD 109: the advantage comes from ordinary
 # gifts, not from a lucky few.
 #
-# On the second organisation the tail is where the model alone loses. As given it is \$542 behind the hand rule.
-# With gifts counted at no more than \$50 the two are level (-\$76, interval -\$255 to +\$117). The hand rule finds
+# On the second organisation the tail is where the model alone loses. As given it is USD 542 behind the hand rule.
+# With gifts counted at no more than USD 50 the two are level (USD -76, interval USD -255 to +117). The hand rule finds
 # the large givers there and the model alone does not. The two together keep them: level with the hand rule as
-# given and at a cap of \$100, ahead of it at caps of \$50 and \$25.
+# given and at a cap of USD 100, ahead of it at caps of USD 50 and 25.
 #
 # This is a look we added after the main results, so it is a check on them and not a new test. The intervals come
 # from a fresh set of draws and differ by a few dollars from the tables above.
@@ -1533,7 +1533,7 @@ print("  question 2: %s donors (the design above: %s)" % tuple(f"{int(v):,}" for
 #   quarter of it would have come anyway, about 7,900; if half, about 26,700. The second organisation's gifts
 #   give nearly the same sizes: about 2,000, 7,000 and 23,700. We do not know how many such donors PetFinder.my
 #   has. We have asked nobody there.
-# * *Question 2 is not within reach of one campaign.* With the lead measured on the first organisation, \$74 per
+# * *Question 2 is not within reach of one campaign.* With the lead measured on the first organisation, USD 74 per
 #   1,000 asks, the pilot needs about 74,000 donors and about 15,000 messages. If the true lead is half of that
 #   it needs about 297,000 donors. On the second organisation the lead at this list size was not clear of zero,
 #   so the 163,000 shown is only what such a lead would take if it were real.
@@ -1863,8 +1863,8 @@ for amount in (10, 30, 100, 300, 1000, 10000, 100000):
 # * The app's feature builder reproduces the file's own fields for 99.8% of these 19,879 donors, on all 20
 #   features. The rest are donors whose "last gift" fields in the file do not match their listed gifts.
 # * Scored through the app's code path, these donors raise the same money as when scored the way the model was
-#   fitted: the two differ by \$1 to \$9 per 1,000 asks at every list size. The 60 donors whose score moves by more
-#   than 1% are the 43 whose fields do not match and 17 with a gift above \$100, which the app counts as \$100.
+#   fitted: the two differ by USD 1 to 9 per 1,000 asks at every list size. The 60 donors whose score moves by more
+#   than 1% are the 43 whose fields do not match and 17 with a gift above USD 100, which the app counts as USD 100.
 # * On this fifth of the file alone, the model is not clearly ahead of the hand rule: every interval includes
 #   zero. These are newer donors with short histories, and the group is a fifth the size of the holdout. Read
 #   this as a check of the code path, not as a second estimate of what the model is worth.
@@ -1928,16 +1928,16 @@ for name, t in readings.groupby("donors", sort=False):
 # %% [markdown]
 # **Reading this.**
 #
-# * *The whole KDD holdout.* Who is taken among equals matters here. The plain rule raises \$1,126 per 1,000 asks,
-#   the rule with the more recent giver first \$1,130, and the rule with the model's help \$1,152. The app's default
-#   order is ahead of all three, by \$74, \$71 and \$48, and each interval excludes zero. Against the helped rule the
-#   lead is a third smaller, which is why that rule should not be called a hand rule. (The first interval, \$36 to
-#   \$117, is not the \$35 to \$118 of section 7 because it comes from other bootstrap draws.)
+# * *The whole KDD holdout.* Who is taken among equals matters here. The plain rule raises USD 1,126 per 1,000 asks,
+#   the rule with the more recent giver first USD 1,130, and the rule with the model's help USD 1,152. The app's default
+#   order is ahead of all three, by USD 74, 71 and 48, and each interval excludes zero. Against the helped rule the
+#   lead is a third smaller, which is why that rule should not be called a hand rule. (The first interval, USD 36 to
+#   117, is not the USD 35 to 118 of section 7 because it comes from other bootstrap draws.)
 # * *The fifth of the holdout whose every gift is listed, through the app's code path.* The three readings are
-#   the same within a dollar, and the default order's lead of about \$20 is not clear: every interval includes
+#   the same within a dollar, and the default order's lead of about USD 20 is not clear: every interval includes
 #   zero. This agrees with what the cell above found for the model alone on these donors.
 # * *The second organisation's test half.* The three readings are the same within a dollar again, and the default
-#   order's \$85 is not clear against any of them.
+#   order's USD 85 is not clear against any of them.
 #
 # What we take from this. The baseline of our results is the plain rule, and it is the right one to name: it is
 # what a group can do with a spreadsheet. The app's switch is now that rule with the more recent giver first among
@@ -1961,14 +1961,14 @@ for name, t in readings.groupby("donors", sort=False):
 #
 # With no rescaling the JavaScript gives the figures of the Python row above, to the dollar, which is a second
 # check that the pages and this notebook score alike. With the rescaling a page applies, the default order's lead
-# is \$31, and its interval includes zero as well. The switch gave the same list with the model loaded and with no
+# is USD 31, and its interval includes zero as well. The switch gave the same list with the model loaded and with no
 # model at all.
 #
 # One thing this replay taught us. Of these 19,879 donors, 14,059 have exactly the same gift history as at least
 # one other donor, so the app can tell them apart by nothing but their id, and 396 such equals sit where the
 # default list ends. Which of them fall inside the list moves the result by tens of dollars: with the ids of our
-# file the list of whole people raises \$817, and a re-test that numbered the same donors differently reported
-# \$844. Neither is wrong and neither is the answer. The figures in the table let equals share the places, which
+# file the list of whole people raises USD 817, and a re-test that numbered the same donors differently reported
+# USD 844. Neither is wrong and neither is the answer. The figures in the table let equals share the places, which
 # is what any numbering gives on average. For a group using the app the id order does no harm, since equals are
 # equally worth asking. For a measurement it is noise, and a single list of whole people should not be quoted.
 
@@ -2058,7 +2058,7 @@ for where in dict.fromkeys([LIVE_MODEL, PUBLISHED_BRANCH]):
 # | The measure (dollars per 1,000 asks) and the list sizes 10%, 20%, 30%, 50% | Set in the first saved version, before any ranking was scored on the second organisation | Fixed before section 7, not changed since |
 # | 20 features instead of 9 | An earlier 9-feature version had already been scored on the KDD holdout, where it led the best hand rule by 5% to 7% | **Not a blind look.** Cross-validation inside the learning set picks the same variant (section 3), but the holdout in section 4 is a set we had seen before |
 # | Two-part model, not a classifier or boosting | All three scored side by side on the holdout (section 4); two-part and boosting also in cross-validation (section 3) | All are reported, including the ones we dropped |
-# | Scoring by the 1998 competition's rule | The rule and the \$0.68 a letter are the competition's own | An outside yardstick |
+# | Scoring by the 1998 competition's rule | The rule and the USD 0.68 a letter are the competition's own | An outside yardstick |
 # | Second organisation, 7-feature model fitted on KDD only | The KDD results. The Karlan-List file had been opened once before, for the matching-grant question in section 9 | A first look for this model, and the one that showed it failing |
 # | Ranking by model and hand rule together, by position | Both files in full | **Thought of after the failure.** Not a blind test |
 # | The weight 0.5 | Set by the rule in section 7 on development data, by someone who had seen everything | Not changed since it was first set |
@@ -2066,7 +2066,7 @@ for where in dict.fromkeys([LIVE_MODEL, PUBLISHED_BRANCH]):
 # | Whole second file; donors 4 to 27 months after their last gift | Everything above | Added because a review asked. Extra looks |
 # | Every list size; the 10%, 20%, 40% table | Everything above | Added late, at the project owner's request. Extra looks |
 # | The donors the app would ask (last gift 3 to 36 months); three readings of "the hand rule" | Everything above, and a re-test of the published results | Added on 24 December 2026 because that re-test asked. Extra looks |
-# | Gifts counted at no more than \$100, \$50, \$25 | Everything above | Added last. A check on the main results, not a new test |
+# | Gifts counted at no more than USD 100, 50, 25 | Everything above | Added last. A check on the main results, not a new test |
 # | The thresholds of the two checks (100 asks, 10,000 asks) | Chosen from the tables in section 8 | Choices, not test results |
 # | The pilot in section 8 | Nothing has been run | A proposal |
 #
