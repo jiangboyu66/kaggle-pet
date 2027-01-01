@@ -14,8 +14,17 @@ function prng(seed) {
 const FIRST = ['Aina', 'Wei Ling', 'Arjun', 'Farah', 'Jia Hui', 'Kumar', 'Siti', 'Daniel', 'Mei', 'Hafiz', 'Priya', 'Jun', 'Nurul', 'Ethan', 'Lakshmi', 'Amir', 'Xin Yi', 'Ravi', 'Zara', 'Chong'];
 const LAST = 'ABCDEFGHJKLMNOPRSTWY';
 
-/** 120 synthetic donors with gift dates relative to today, so the demo never goes stale. */
-export function demoDonors(todayMonth, count = 120) {
+const DAY_MS = 86_400_000;
+/**
+ * 120 synthetic donors with gift dates relative to today, so the demo never goes stale.
+ * A gift three months back is 65 to 120 days old, depending on the day of the month. The 90-day rule would then leave
+ * alone another number of people at the start of a month than at its end. So whoever last gave one or two months ago is
+ * always inside the 90 days, whoever gave before that never is, and the demo shows the same list on every day.
+ * @param {number} todayMonth  year * 12 + month  @param {string} today  YYYY-MM-DD
+ */
+export function demoDonors(todayMonth, today, count = 120) {
+  const now = Date.parse(today), daysBack = (n) => new Date(now - n * DAY_MS).toISOString().slice(0, 10);
+  const steady = (date, ago) => { const old = (now - Date.parse(date)) / DAY_MS; return ago <= 2 && old >= 90 ? daysBack(89) : ago >= 3 && old < 90 ? daysBack(90) : date; };
   const r = prng(20270301), dayOf = prng(20270302), agreed = prng(20270303); // days and consent come from their own streams, so adding them changed no gift
   const pick = (list) => list[Math.floor(r() * list.length)];
   const dateIn = (month) => { const y = Math.floor((month - 1) / 12), m = month - y * 12; return `${y}-${String(m).padStart(2, '0')}-${String(1 + Math.floor(dayOf() * 28)).padStart(2, '0')}`; };
@@ -27,7 +36,7 @@ export function demoDonors(todayMonth, count = 120) {
     const gifts = [];
     for (let k = 0; k < Math.min(n, 14); k++) {
       const amount = pick([0.5, 1, 1, 1, 1, 1.5, 2]) * typical;
-      gifts.push({ month: todayMonth - ago, amount, date: dateIn(todayMonth - ago) });
+      gifts.push({ month: todayMonth - ago, amount, date: steady(dateIn(todayMonth - ago), ago) });
       ago += 1 + Math.floor(r() * 9);
     }
     // Like a real file with a consent column: most said yes, a few said no, and for a few the cell is empty.
