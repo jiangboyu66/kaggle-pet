@@ -173,7 +173,7 @@ function chooser(message) {
   // A bill can fill up between the day a link is made and the day it is opened, so this is worked out here, each time.
   const under = appeal.ladder.filter((sen) => sen < cover);
   // Otherwise "cover the rest" is offered when it is within reach of what this donor is being asked for.
-  const offerCover = under.length < appeal.ladder.length || cover <= 3 * top;
+  const offerCover = cover <= MAX_GIFT_SEN && (under.length < appeal.ladder.length || cover <= 3 * top);
   const custom = h('input', { type: 'number', id: 'custom', min: MIN_ASK_SEN / 100, max: MAX_GIFT_SEN / 100, step: 1, inputmode: 'decimal', placeholder: 'Other amount (RM)', 'aria-label': 'Other amount in RM', style: 'width:100%' });
   const info = h('p', { class: 'small muted' });
   const pay = h('button', { class: 'primary cta', onclick: startPayment }, 'Give');
@@ -316,12 +316,12 @@ function thankYouCard(b, isCovered) {
   pic.onerror = () => { save.disabled = false; };
   pic.src = b.stock ? b.photo : b.art;
   g.textAlign = 'center'; g.fillStyle = '#101411';
-  g.font = `800 78px ${DISPLAY}`; g.fillText(isCovered ? `${b.animal}’s vet bill is paid for` : `I chipped in for ${b.animal}`, size / 2, 724, size - 140);
+  g.font = `600 78px ${DISPLAY}`; g.fillText(isCovered ? `${b.animal}’s vet bill is paid for` : `I chipped in for ${b.animal}`, size / 2, 724, size - 140);
   g.font = '42px system-ui, sans-serif'; g.fillStyle = '#59605a';
   g.fillText(isCovered ? `${people(t.givers)} covered ${rm(b.totalSen)}. I was one of them.` : `${rm(Math.max(0, b.totalSen - t.countedSen))} of the ${rm(b.totalSen)} vet bill is still to go.`, size / 2, 800, size - 140);
   g.fillText(b.need, size / 2, 862, size - 140);
   // The brand: the bow and the name, centred as one line.
-  g.font = `800 48px ${DISPLAY}`; g.fillStyle = '#101411';
+  g.font = `600 48px ${DISPLAY}`; g.fillStyle = '#101411';
   const name = 'Second Gift', mark = 60, gap = 18, x0 = (size - (mark + gap + g.measureText(name).width)) / 2;
   drawMark(g, x0, 966 - 47, mark); g.textAlign = 'left'; g.fillText(name, x0 + mark + gap, 966); g.textAlign = 'center';
   g.font = '28px system-ui, sans-serif'; g.fillStyle = '#59605a'; g.fillText(b.record ? 'Demo. The bill is fictional.' : 'Demo. The animal and the bill are fictional.', size / 2, 1026);

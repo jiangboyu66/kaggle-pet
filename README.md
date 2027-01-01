@@ -89,7 +89,7 @@ Needs Node 22.13 or newer. The site has no build step.
 
 ```sh
 npm install        # only needed for the browser tests and the film
-npm test           # 190 unit tests: notebook-to-JavaScript parity, the list of real animals against its source, the ledger, the rules, the server against an in-memory database, the pages' module lists, the watch, the server's self-check
+npm test           # 194 unit tests: notebook-to-JavaScript parity, the list of real animals against its source, the ledger, the rules, the server against an in-memory database, the pages' module lists, the watch, the server's self-check
 npm run serve      # http://localhost:8080, browser-only mode
 npm run e2e        # a real browser drives the whole flow in browser-only mode
 npm run e2e:server # the same against the server in Cloudflare's local runtime, fundraiser and donor on separate devices (needs `npm install` in server/)
@@ -105,7 +105,7 @@ npm run film -- out             # films the product as it runs: out/walkthrough.
 
 To deploy the server and switch the site to server mode, follow [`server/README.md`](server/README.md).
 
-To rebuild the model, install the library versions that built the shipped file (`pip install -r notebook/requirements.txt`, Python 3.13) and run the notebook; it downloads the two public datasets it names and takes about eight minutes. Its last check compares the file the live demo serves with the one it has just written and answers three things apart: the same file, the same predictions, the same lists and money. With other library versions the coefficients can differ in the seventh digit; the check then says so. To repeat the replay above, run the notebook with `SECOND_GIFT_DUMP_LOGS=1` and then `npm run replay -- <out>/kdd_gift_logs_private.json`; that file holds donors' gift histories and must not be published. It writes `model.json`, `scenarios.json` (the cost scenarios of the write-up) and four fixture files. Copy the first two to `site/model/` and the fixtures to `tests/fixtures/`, then run `npm test`. Two full runs give byte-identical files.
+To rebuild the model, install the library versions that built the shipped file (`pip install -r notebook/requirements.txt`, Python 3.13) and run the notebook; it downloads the two public datasets it names and takes three to eight minutes. Its last check compares the file the live demo serves with the one it has just written and answers three things apart: the same file, the same predictions, the same lists and money. With other library versions the coefficients can differ in the seventh digit; the check then says so. To repeat the replay above, run the notebook with `SECOND_GIFT_DUMP_LOGS=1` and then `npm run replay -- <out>/kdd_gift_logs_private.json`; that file holds donors' gift histories and must not be published. It writes `model.json`, `scenarios.json` (the cost scenarios of the write-up) and four fixture files. Copy the first two to `site/model/` and the fixtures to `tests/fixtures/`, then run `npm test`. Two full runs give byte-identical files.
 
 ## Layout
 

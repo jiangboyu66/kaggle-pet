@@ -41,7 +41,7 @@ An independent review has **not** been done. The prompt for one, to be run by th
 ## What only a person can do, and has not been done yet
 
 - Open a Billplz sandbox account and connect it (optional; the adapter has only been run against Billplz's published examples).
-- Run the notebook on Kaggle and make it public.
+- Make the notebook public on Kaggle. (The assistant ran it there privately on 1 January 2027, in the owner's signed-in browser, at the owner's request to carry on.)
 - Record a voice for the film, or upload it as it is, and submit the write-up.
 - Send the data-use notice for KDD Cup 1998.
 - Find five people to try the product, and talk to rescuers, shelters or donors. **Neither has happened.** No document here claims otherwise.
@@ -59,7 +59,7 @@ An independent review has **not** been done. The prompt for one, to be run by th
 
 ## How the assistant's work was checked
 
-- 190 unit tests pass on the committed code, and two browser tests drive the whole flow: one in browser-only mode, one against the server with the fundraiser and the donor on separate devices. The second runs in Cloudflare's local runtime and, since 23 December 2026, also through the public pages against the deployed server.
+- 194 unit tests pass on the committed code, and two browser tests drive the whole flow: one in browser-only mode, one against the server with the fundraiser and the donor on separate devices. The second runs in Cloudflare's local runtime and, since 23 December 2026, also through the public pages against the deployed server.
 - Since 23 December 2026 the unit tests and the browser-only flow also run on GitHub's machines on every push (`.github/workflows/tests.yml`), where the assistant cannot touch the result. The first browser run there failed and found a real fault: tables that scrolled sideways under a wider system font.
 - The notebook was run from start to finish; the model file, the cost cases and the four fixture files it wrote are byte for byte the ones the site and the tests use. The last full run was on 24 December 2026, after the changes a re-test asked for; its last check found the live demo serving the very file that run wrote.
 - A re-test report the owner sent on 24 December 2026 had re-run the notebook and the app's ranking code. It found faults the assistant's own tests had not: money above a bill that could not be carried to the next bill, a race that could make two links for one donor, a "hand rule" switch that used the model to order equal gifts, and a result that changes sign on the donors the app would actually ask. Each was reproduced, fixed and given a test, and the less favourable result is now in the notebook, the pages and the write-up. The assistant does not know how that report was made, so it is not counted as an independent review.
@@ -67,4 +67,4 @@ An independent review has **not** been done. The prompt for one, to be run by th
 - After the owner deployed server 1.0.4 on 24 December 2026, the assistant ran the self-check, the two-device test and the watch against it. The self-check passed, but its 20 checks touched none of the rules 1.0.4 had added, so the assistant added twelve that do, confirmed that seven of them fail against the code of 1.0.3, ran all 32 on the deployed server three times, and gave the script tests of its own.
 - On 30 December 2026 the owner asked for the code to be reviewed again. The assistant read the server and the rules line by line and tried each suspicion before changing anything. It walked the ledger through about a million random steps and checked every one: no sen was lost or paid twice. It found and fixed four faults its earlier tests had missed: a clean-up on the server that could have used up a busy day's free allowance, a checkout that could stay stuck, the same donor counted twice when an e-mail or phone number was written differently in a CSV, and a donor's name in the narrow list that moved away from the pointer. Each has a test now. This was the assistant checking its own work, not an independent review.
 - A film script that asserts what it shows: `scripts/make-walkthrough.mjs` stops if the product does not show what the captions say.
-- Not checked anywhere but on the build machine: the notebook on Kaggle, and the Billplz adapter against Billplz's sandbox. On Cloudflare the server was checked from outside only; nobody on the project but the owner can see its dashboard.
+- Not checked anywhere but on the build machine: the Billplz adapter against Billplz's sandbox. On Cloudflare the server was checked from outside only; nobody on the project but the owner can see its dashboard.
